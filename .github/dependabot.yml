@@ -1,0 +1,18 @@
+# Dependabot version updates.
+# Only GitHub Actions is configured for now: no package manifests exist yet.
+# Add these entries when each app is scaffolded (Phases 1 and 4):
+#   - package-ecosystem: "npm"  directory: "/"  (npm workspaces root)
+#   - package-ecosystem: "pip"  directory: "/services/language"
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "develop"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    labels:
+      - "dependencies"

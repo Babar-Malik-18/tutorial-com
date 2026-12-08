@@ -1,0 +1,68 @@
+# ── Environment & secrets ─────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+credentials*.json
+service-account*.json
+
+# ── Node.js / Next.js ─────────────────────────────────
+node_modules/
+.next/
+out/
+dist/
+build/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── Testing & coverage ────────────────────────────────
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# ── Python (Flask language service / Streamlit) ───────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.streamlit/secrets.toml
+# Downloaded speech-to-text models (large, regenerated locally)
+services/language/models/
+
+# ── Logs & runtime data ───────────────────────────────
+logs/
+*.log
+*.pid
+*.seed
+tmp/
+.cache/
+uploads/
+
+# ── OS & editor files ─────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+~$*
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

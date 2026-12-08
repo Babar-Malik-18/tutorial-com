@@ -1,0 +1,4 @@
+# Default owner for everything in the repository.
+# Note: CODEOWNERS review enforcement requires branch protection, which is not
+# available for private repositories on GitHub Free (see docs/GOVERNANCE.md).
+*   @Babar-Malik-18

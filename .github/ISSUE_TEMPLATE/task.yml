@@ -1,0 +1,47 @@
+name: Task
+description: A planned unit of work from the approved scope or phase checklist.
+title: "[Task]: "
+labels: ["task"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What needs to be done?
+    validations:
+      required: true
+  - type: input
+    id: srs
+    attributes:
+      label: SRS reference
+      description: Requirement / use case / screen IDs (e.g. M5-FE-2, UC-05, D07).
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      options:
+        - "Phase 0: Readiness"
+        - "Phase 1: Frontend foundation"
+        - "Phase 2: Frontend implementation"
+        - "Phase 3: Frontend verification"
+        - "Phase 4: Backend foundation"
+        - "Phase 5: Feature integration"
+        - "Phase 6: Testing / QA"
+        - "Phase 7: Deployment & documentation"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Dependencies / notes

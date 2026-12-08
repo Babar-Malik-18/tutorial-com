@@ -1,0 +1,519 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"surface-container-low":"#eff4ff","on-primary-container":"#eeefff","on-secondary":"#ffffff","brand-logo":"#1D4ED8","error-container":"#ffdad6","surface-bright":"#f8f9ff","on-secondary-container":"#1d3989","tertiary-fixed-dim":"#81d1f0","status-warning-bg":"#FFEDD5","secondary-fixed":"#dce1ff","tertiary":"#005c74","outline-variant":"#c3c6d7","primary":"#004ac6","on-surface-variant":"#434655","background":"#f8f9ff","primary-fixed":"#dbe1ff","on-tertiary-fixed-variant":"#004d62","inverse-on-surface":"#eaf1ff","status-success-text":"#166534","inverse-primary":"#b4c5ff","on-background":"#0b1c30","tertiary-fixed":"#b9eaff","primary-fixed-dim":"#b4c5ff","page-bg":"#F8FAFC","status-draft-text":"#475569","on-tertiary-fixed":"#001f29","surface-dim":"#cbdbf5","status-warning-text":"#9A3412","secondary-container":"#8fa7fe","on-error-container":"#93000a","ai-sky":"#0EA5E9","status-info-text":"#2563EB","on-surface":"#0b1c30","secondary":"#4059aa","deep-teal":"#0E5A6E","surface-container-high":"#dce9ff","secondary-fixed-dim":"#b6c4ff","error":"#ba1a1a","surface-card":"#FFFFFF","border-subtle":"#E2E8F0","on-secondary-fixed":"#00164e","surface-container-highest":"#d3e4fe","text-heading":"#0F172A","on-secondary-fixed-variant":"#264191","tertiary-container":"#137692","surface-variant":"#d3e4fe","on-primary-fixed":"#00174b","status-success-bg":"#DCFCE7","surface-tint":"#0053db","on-primary-fixed-variant":"#003ea8","status-danger-text":"#991B1B","primary-container":"#2563eb","text-body":"#475569","outline":"#737686","on-error":"#ffffff","status-info-bg":"#E8F0FE","on-tertiary-container":"#dcf4ff","status-danger-bg":"#FEE2E2","inverse-surface":"#213145","surface-container-lowest":"#ffffff","surface":"#f8f9ff","on-tertiary":"#ffffff","status-draft-bg":"#F1F5F9","surface-container":"#e5eeff","on-primary":"#ffffff"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-xl":"2rem","space-md":"1rem","space-lg":"1.5rem","gutter":"1.5rem","space-sm":"0.5rem","space-xs":"0.25rem","margin":"1.5rem"},"fontFamily":{"body-lg":["Inter"],"body-md-medium":["Inter"],"body-md-bold":["Inter"],"caption-sm":["Inter"],"headline-lg":["Inter"],"caption-md":["Inter"],"body-md":["Inter"],"headline-sm":["Inter"],"headline-md":["Inter"],"display-hero":["Inter"]},"fontSize":{"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"body-md-medium":["14px",{"lineHeight":"20px","fontWeight":"500"}],"body-md-bold":["14px",{"lineHeight":"20px","fontWeight":"700"}],"caption-sm":["11px",{"lineHeight":"14px","letterSpacing":"0.025em","fontWeight":"600"}],"headline-lg":["24px",{"lineHeight":"32px","fontWeight":"700"}],"caption-md":["12px",{"lineHeight":"16px","fontWeight":"500"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"headline-sm":["18px",{"lineHeight":"26px","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","fontWeight":"600"}],"display-hero":["32px",{"lineHeight":"40px","fontWeight":"700"}]}}}};</script></head><body class="bg-page-bg text-on-surface font-body-md text-body-md"><header class="fixed top-0 left-0 right-0 h-16 bg-surface-card border-b border-border-subtle z-50 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button aria-label="Toggle Sidebar" class="flex items-center justify-center p-space-xs rounded-lg text-text-heading hover:bg-surface-container-low hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-[24px]">menu</span></button><a class="flex items-center gap-space-sm" href="#"><img alt="logo.png" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1WZIDkC32TekkUmA-erabwEOyC7b1uLHuqJYkVnbFGlc0kiudulaeWHO7eAs_GMVE2_9qxPfZ4B-WhDMOUbgBWwleJl_EaSRGGkI9so_gIb_2jSLKpm-TBFSwEYu4aMDCWi46K03nlm-A2NUePD12FZl1z7kaegd-3Imp82XS3yCDAzA5uOvO2goRS5IgDI9HGS_mH9O9CeR7z2NUwitAHt-ls8RK6n7CHQXf1RmxzCzDzeRy_NXpBFQ70qS53I3eMoEapVrbKZqb0"></a></div><div class="flex-1 max-w-[520px] mx-space-lg"><div class="flex items-center w-full h-10 rounded-full border border-border-subtle bg-page-bg pl-space-md pr-space-xs focus-within:border-primary-container focus-within:bg-surface-card transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)]"><span class="material-symbols-outlined text-[20px] text-text-body mr-space-sm">search</span><input class="flex-1 bg-transparent border-0 outline-none font-body-md text-body-md text-text-heading placeholder:text-outline" placeholder="Search for courses, videos, tutors..." type="text"><button class="h-7 px-space-md rounded-full bg-surface-card border border-border-subtle font-caption-md text-caption-md text-text-heading hover:bg-surface-container-low hover:text-primary transition-colors" type="button">Search</button></div></div><div class="flex items-center gap-space-md"><button class="flex items-center gap-space-xs h-9 px-space-md rounded-xl border border-border-subtle bg-surface-card font-body-md-medium text-body-md-medium text-text-heading hover:bg-surface-container-low hover:border-primary transition-all" type="button"><span class="material-symbols-outlined text-[18px] text-primary-container">add</span><span>Create</span></button><div class="relative flex items-center"><button aria-label="Notifications" class="p-space-xs rounded-full text-text-body hover:bg-surface-container-low hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">notifications</span></button><span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-surface-card"></span></div><div class="w-8 h-8 rounded-full bg-gradient-to-br from-primary-container to-deep-teal flex items-center justify-center font-caption-sm text-caption-sm text-on-primary font-bold shadow-sm select-none">BA</div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><aside class="fixed left-0 top-16 bottom-0 w-60 bg-surface-card border-r border-border-subtle z-40 flex flex-col justify-between py-space-md"><div class="flex flex-col flex-1 px-space-sm"><nav class="flex flex-col gap-1" data-active-classes="bg-status-info-bg text-status-info-text font-body-md-medium text-body-md-medium rounded-full"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="tutor-dashboard" href="#"><span class="material-symbols-outlined text-[20px]">space_dashboard</span><span>Tutor Dashboard</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="content" href="#"><span class="material-symbols-outlined text-[20px]">video_library</span><span>Content</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="upload" href="#"><span class="material-symbols-outlined text-[20px]">upload_file</span><span>Upload</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="monetization" href="#"><span class="material-symbols-outlined text-[20px]">monetization_on</span><span>Monetization</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="earnings" href="#"><span class="material-symbols-outlined text-[20px]">payments</span><span>Earnings</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="withdrawals" href="#"><span class="material-symbols-outlined text-[20px]">account_balance_wallet</span><span>Withdrawals</span></a></nav><div class="my-space-md border-t border-border-subtle"></div><div class="px-space-xs"><button class="w-full flex items-center justify-center gap-space-sm h-9 px-space-md rounded-full border border-border-subtle bg-surface-card font-body-md-medium text-body-md-medium text-text-heading hover:bg-surface-container-low hover:text-primary transition-all" type="button"><span class="material-symbols-outlined text-[18px]">swap_horiz</span><span>Switch to Student</span></button></div><div class="my-space-md border-t border-border-subtle"></div><div class="px-space-sm"><div class="font-caption-sm text-caption-sm text-outline uppercase tracking-wider mb-space-sm font-bold">AI Assistant</div><nav class="flex flex-col gap-1" data-active-classes="bg-status-info-bg text-status-info-text font-body-md-medium text-body-md-medium rounded-full"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="asktutor-ai-chat" href="#"><span class="material-symbols-outlined text-[20px] text-ai-sky">smart_toy</span><span>AskTutor AI Chat</span></a></nav></div></div></aside><div class="pl-60"><main class="w-full min-h-screen pt-16 bg-page-bg"><div class="flex flex-col w-full pb-20">
+<!-- Top Breadcrumb & Status Bar -->
+<div class="px-space-xl py-space-md flex items-center justify-between">
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<a class="hover:text-primary transition-colors" href="#">Courses</a>
+<span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span>
+<a class="hover:text-primary transition-colors" href="#">Content</a>
+<span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span>
+<span class="font-body-md-medium text-body-md-medium text-text-heading">Create Course</span>
+</div>
+<div class="flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-status-draft-bg font-caption-md text-caption-md text-status-draft-text">
+<span class="material-symbols-outlined text-[16px] text-status-success-text">cloud_done</span>
+<span>Draft auto-saved 2 mins ago</span>
+</div>
+</div>
+<!-- Page Header & Stepper Section -->
+<div class="px-space-xl pb-space-lg">
+<div class="flex flex-col gap-1 mb-space-lg">
+<h1 class="font-display-hero text-display-hero text-text-heading tracking-tight">Create Course</h1>
+<p class="font-body-md text-body-md text-text-body">
+        Build your structured curriculum with sections, video lectures, and downloadable resources.
+      </p>
+</div>
+<!-- Stepper (3-step) -->
+<div class="w-full bg-surface-card rounded-xl p-space-md shadow-sm">
+<div class="grid grid-cols-3 items-center relative">
+<!-- Connecting Track Underlay -->
+<div class="absolute left-[15%] right-[15%] top-1/2 -translate-y-1/2 h-1 bg-surface-container-high -z-0">
+<div class="h-full bg-primary-container w-1/2 transition-all duration-300"></div>
+</div>
+<!-- Step 1: Completed -->
+<div class="flex items-center gap-space-md relative z-10 pl-space-md">
+<div class="w-10 h-10 rounded-full bg-status-success-bg text-status-success-text flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-status-success-text uppercase tracking-wider font-bold">Step 1 • Completed</span>
+<span class="font-body-md-bold text-body-md-bold text-text-heading">Course Details</span>
+</div>
+</div>
+<!-- Step 2: Active (Curriculum) -->
+<div class="flex items-center gap-space-md relative z-10 justify-center">
+<div class="w-10 h-10 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-md">
+<span class="font-body-md-bold text-body-md-bold">2</span>
+</div>
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-primary-container uppercase tracking-wider font-bold">Step 2 • In Progress</span>
+<span class="font-body-md-bold text-body-md-bold text-text-heading">Curriculum - Modules &amp; lessons</span>
+</div>
+</div>
+<!-- Step 3: Upcoming -->
+<div class="flex items-center gap-space-md relative z-10 justify-end pr-space-md">
+<div class="w-10 h-10 rounded-full bg-surface-container-high text-outline flex items-center justify-center">
+<span class="font-body-md-bold text-body-md-bold">3</span>
+</div>
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-outline uppercase tracking-wider font-bold">Step 3 • Upcoming</span>
+<span class="font-body-md text-body-md text-text-body">Review &amp; Submit - Final verification</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Main 2-Column Work Area (60% / 40%) -->
+<div class="px-space-xl flex gap-space-lg items-start">
+<!-- LEFT COLUMN: Curriculum Structure (~60%) -->
+<div class="flex-1 flex flex-col gap-space-lg min-w-0">
+<!-- Curriculum Overview Header -->
+<div class="flex items-center justify-between bg-surface-card p-space-md rounded-xl shadow-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[24px]">account_tree</span>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-text-heading">Course Structure</h2>
+<p class="font-caption-md text-caption-md text-text-body">2 Sections • 6 Lessons • Total run time 1h 45m</p>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="flex items-center gap-space-xs h-9 px-space-md rounded-xl bg-surface-card text-text-heading hover:bg-surface-container-low transition-colors shadow-sm font-body-md-medium text-body-md-medium" type="button">
+<span class="material-symbols-outlined text-[18px]">add_box</span>
+<span>+ Add Section</span>
+</button>
+<button class="flex items-center gap-space-xs h-9 px-space-md rounded-xl bg-primary-container text-on-primary hover:bg-primary transition-colors shadow-sm font-body-md-medium text-body-md-medium" type="button">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>+ Add Lesson</span>
+</button>
+</div>
+</div>
+<!-- SECTION 1 CARD -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Section Header -->
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline cursor-grab hover:text-text-heading transition-colors text-[20px]">drag_indicator</span>
+<button class="p-1 rounded hover:bg-surface-container text-text-body transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+</button>
+<div class="flex items-center gap-space-xs">
+<span class="font-caption-sm text-caption-sm bg-surface-container px-2 py-0.5 rounded text-text-heading font-bold">SECTION 1</span>
+<h3 class="font-headline-sm text-headline-sm text-text-heading font-semibold">Introduction to Full Stack Architecture</h3>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-caption-md text-caption-md text-text-body mr-space-xs">3 Lessons (49m)</span>
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-container-low transition-colors" title="Edit Section Title" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-error-container/20 transition-colors" title="Delete Section" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+<!-- Section 1 Lessons List -->
+<div class="flex flex-col gap-space-sm">
+<!-- Lesson 1.1 -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-page-bg rounded-xl hover:shadow-sm transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-outline cursor-grab group-hover:text-text-heading transition-colors text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-text-heading font-body-md-bold text-body-md-bold shrink-0">
+                1
+              </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">1. Course Overview &amp; Prerequisites</span>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    08:45
+                  </span>
+<span>•</span>
+<span>MP4 1080p</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Lesson 1.2 (Currently Editing Active State) -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-status-info-bg rounded-xl shadow-sm ring-2 ring-primary-container/40 transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-primary cursor-grab text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-primary-container text-on-primary flex items-center justify-center font-body-md-bold text-body-md-bold shrink-0 shadow-sm">
+                2
+              </div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-sm">
+<span class="font-body-md-bold text-body-md-bold text-primary truncate">2. Setting up Node.js, Express &amp; TypeScript</span>
+<span class="px-2 py-0.5 rounded-full bg-primary-container text-on-primary font-caption-sm text-caption-sm shadow-xs flex items-center gap-1 shrink-0">
+<span class="material-symbols-outlined text-[12px]">lock_open</span>
+                    Free Demo Lesson
+                  </span>
+</div>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    18:20
+                  </span>
+<span>•</span>
+<span>1 PDF Resource Attached</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-primary bg-surface-card shadow-xs transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Lesson 1.3 -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-page-bg rounded-xl hover:shadow-sm transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-outline cursor-grab group-hover:text-text-heading transition-colors text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-text-heading font-body-md-bold text-body-md-bold shrink-0">
+                3
+              </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">3. Client-Server Architecture &amp; RESTful APIs</span>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    22:15
+                  </span>
+<span>•</span>
+<span>MP4 1080p</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 2 CARD -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm flex flex-col gap-space-md">
+<!-- Section Header -->
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline cursor-grab hover:text-text-heading transition-colors text-[20px]">drag_indicator</span>
+<button class="p-1 rounded hover:bg-surface-container text-text-body transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">keyboard_arrow_down</span>
+</button>
+<div class="flex items-center gap-space-xs">
+<span class="font-caption-sm text-caption-sm bg-surface-container px-2 py-0.5 rounded text-text-heading font-bold">SECTION 2</span>
+<h3 class="font-headline-sm text-headline-sm text-text-heading font-semibold">Database Design &amp; MongoDB Integration</h3>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-caption-md text-caption-md text-text-body mr-space-xs">3 Lessons (66m)</span>
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-container-low transition-colors" title="Edit Section Title" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-error-container/20 transition-colors" title="Delete Section" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+<!-- Section 2 Lessons List -->
+<div class="flex flex-col gap-space-sm">
+<!-- Lesson 2.1 -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-page-bg rounded-xl hover:shadow-sm transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-outline cursor-grab group-hover:text-text-heading transition-colors text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-text-heading font-body-md-bold text-body-md-bold shrink-0">
+                1
+              </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">1. Document Databases vs Relational DBs</span>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    15:30
+                  </span>
+<span>•</span>
+<span>Schema definitions</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Lesson 2.2 -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-page-bg rounded-xl hover:shadow-sm transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-outline cursor-grab group-hover:text-text-heading transition-colors text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-text-heading font-body-md-bold text-body-md-bold shrink-0">
+                2
+              </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">2. Connecting MongoDB with Mongoose Schema</span>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    24:10
+                  </span>
+<span>•</span>
+<span>Atlas cluster setup</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Lesson 2.3 -->
+<div class="flex items-center justify-between p-space-sm pl-space-md bg-page-bg rounded-xl hover:shadow-sm transition-all group">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="material-symbols-outlined text-outline cursor-grab group-hover:text-text-heading transition-colors text-[18px]">drag_indicator</span>
+<div class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-text-heading font-body-md-bold text-body-md-bold shrink-0">
+                3
+              </div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">3. CRUD Operations &amp; API Route Controllers</span>
+<div class="flex items-center gap-space-sm font-caption-md text-caption-md text-text-body">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+                    26:50
+                  </span>
+<span>•</span>
+<span>Postman testing suite</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-md">
+<span class="px-2.5 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-success-text"></span>
+                Uploaded
+              </span>
+<div class="flex items-center gap-1">
+<button class="p-1.5 rounded-lg text-outline hover:text-primary hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">edit</span>
+</button>
+<button class="p-1.5 rounded-lg text-outline hover:text-error hover:bg-surface-card transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Dashed Add Section Button -->
+<button class="w-full py-4 rounded-xl bg-surface-card hover:bg-surface-container-low transition-all flex items-center justify-center gap-space-sm text-text-body hover:text-primary shadow-sm group" type="button">
+<span class="w-7 h-7 rounded-full bg-surface-container-high group-hover:bg-primary-container group-hover:text-on-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[18px]">add</span>
+</span>
+<span class="font-body-md-medium text-body-md-medium">+ Add New Section</span>
+</button>
+</div>
+<!-- RIGHT COLUMN: Sticky Lesson Editor (~40%) -->
+<div class="w-[480px] shrink-0 sticky top-20 bg-surface-card rounded-xl p-space-lg shadow-md flex flex-col gap-space-lg">
+<!-- Editor Header -->
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<div class="p-2 rounded-lg bg-surface-container text-primary-container">
+<span class="material-symbols-outlined text-[20px]">movie_edit</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-text-heading">Lesson Editor</h3>
+<span class="font-caption-sm text-caption-sm text-primary font-bold">Editing Lesson 1.2</span>
+</div>
+</div>
+<span class="px-2.5 py-1 rounded-full bg-status-info-bg font-caption-sm text-caption-sm text-status-info-text font-semibold">
+          Section 1
+        </span>
+</div>
+<!-- Field: Lesson Title -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-body-md-medium text-body-md-medium text-text-heading flex items-center justify-between">
+<span>Lesson Title <span class="text-error">*</span></span>
+<span class="font-caption-sm text-caption-sm text-outline">48 / 80</span>
+</label>
+<input class="w-full h-10 px-space-md rounded-xl bg-page-bg text-text-heading font-body-md text-body-md focus:bg-surface-card focus:outline-none transition-all shadow-inner" type="text" value="Setting up Node.js, Express &amp; TypeScript">
+</div>
+<!-- Field: Upload Video / Preview Box -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-body-md-medium text-body-md-medium text-text-heading flex items-center justify-between">
+<span>Video Asset</span>
+<button class="font-caption-sm text-caption-sm text-primary-container hover:underline font-bold" type="button">Replace Video</button>
+</label>
+<div class="p-space-md rounded-xl bg-page-bg flex gap-space-md items-center">
+<!-- Thumbnail Mockup -->
+<div class="relative w-28 h-18 rounded-lg overflow-hidden bg-slate-800 shrink-0 shadow-sm flex items-center justify-center">
+<img class="w-full h-full object-cover opacity-80" data-alt="A clean developer code editor workspace glowing with blue and violet syntax highlighting on a modern laptop screen, dark technical aesthetic, software engineering classroom backdrop" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBLPougRYTE0RiC5roPZjQ1aEBexcz9X51P11VG-Q8-ArZI2UIGXxaUfp8I8lSyyzhHHoZfQJLVLIv0wVRfOGGSeqpS_68uPySmw0xsiDoC6Ee04twlxmUj_QGupiso30u19T7UUPBoV9Ip43LB6MQHaSe-Ia93G9yrED7FVmyPNS0PUS7n3xMQwRxPloVdcnX74KcwP7If8BgjIBtkd-rXfewCWrynUdngmyTfh_hJKNWRKGCdwJiriQ">
+<div class="absolute inset-0 bg-text-heading/40 flex items-center justify-center">
+<span class="material-symbols-outlined text-on-primary text-[24px]">play_circle</span>
+</div>
+<span class="absolute bottom-1 right-1 font-caption-sm text-caption-sm px-1 rounded bg-black/80 text-on-primary text-[10px]">18:20</span>
+</div>
+<!-- Video File Metadata -->
+<div class="flex flex-col min-w-0 flex-1">
+<span class="font-body-md-bold text-body-md-bold text-text-heading truncate">lesson-1-2-node-setup.mp4</span>
+<span class="font-caption-md text-caption-md text-text-body">1080p 60fps • 342 MB</span>
+<div class="mt-1 flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-status-success-text"></span>
+<span class="font-caption-sm text-caption-sm text-status-success-text font-bold uppercase">Transcoded &amp; Ready</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Field: Attach Notes (Downloadable PDF) -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-body-md-medium text-body-md-medium text-text-heading flex items-center justify-between">
+<span>Downloadable Resources</span>
+<span class="font-caption-sm text-caption-sm text-outline">PDF, ZIP, MD up to 50MB</span>
+</label>
+<div class="flex items-center justify-between p-space-sm pl-space-md rounded-xl bg-page-bg">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded-lg bg-error-container/30 text-error flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[18px]">picture_as_pdf</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md-medium text-body-md-medium text-text-heading truncate">Node-Express-Setup-Guide.pdf</span>
+<span class="font-caption-md text-caption-md text-text-body">1.4 MB • Document</span>
+</div>
+</div>
+<button class="p-1 rounded-lg text-outline hover:text-error transition-colors" title="Remove PDF" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+<button class="w-full py-2.5 rounded-xl bg-surface-card hover:bg-surface-container-low transition-colors flex items-center justify-center gap-space-xs text-text-body font-caption-md text-caption-md font-semibold mt-1" type="button">
+<span class="material-symbols-outlined text-[16px]">upload_file</span>
+<span>Attach Another File</span>
+</button>
+</div>
+<!-- Field: Subtitles Status -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-body-md-medium text-body-md-medium text-text-heading">Subtitles &amp; Captions</span>
+<span class="px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-bold">
+            English (Ready)
+          </span>
+</div>
+<div class="p-space-sm rounded-xl bg-page-bg flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">closed_caption</span>
+<div class="flex flex-col">
+<span class="font-body-md-medium text-body-md-medium text-text-heading">Auto-generate captions</span>
+<span class="font-caption-md text-caption-md text-text-body">Speech-to-text transcript sync</span>
+</div>
+</div>
+<!-- Toggle Active Switch -->
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox">
+<div class="w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+</div>
+<!-- Callout Toggle Box: Free Demo Lesson -->
+<div class="p-space-md rounded-xl bg-status-info-bg flex items-start justify-between gap-space-md">
+<div class="flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[22px] mt-0.5">lock_open</span>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-md-bold text-body-md-bold text-text-heading">Free Demo Lesson</span>
+<span class="px-1.5 py-0.2 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm text-[10px] uppercase">Active</span>
+</div>
+<p class="font-caption-md text-caption-md text-text-body mt-1">
+              Allow potential students to preview this lesson for free before purchasing the course. Encourages enrollment.
+            </p>
+</div>
+</div>
+<!-- Toggle Switch ON -->
+<label class="relative inline-flex items-center cursor-pointer shrink-0 mt-1">
+<input checked="" class="sr-only peer" type="checkbox">
+<div class="w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+<!-- Bottom Actions in Editor Card -->
+<div class="flex items-center gap-space-sm pt-space-xs">
+<button class="flex-1 h-10 rounded-xl bg-primary-container hover:bg-primary text-on-primary font-body-md-bold text-body-md-bold shadow-sm transition-all flex items-center justify-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[18px]">save</span>
+<span>Save Lesson Changes</span>
+</button>
+<button class="px-space-md h-10 rounded-xl bg-surface-container hover:bg-surface-container-high text-text-heading font-body-md-medium text-body-md-medium transition-colors" type="button">
+          Cancel
+        </button>
+</div>
+</div>
+</div>
+<!-- Persistent Bottom Action Dock -->
+<div class="fixed bottom-0 left-60 right-0 h-16 bg-surface-card shadow-xl px-space-xl flex items-center justify-between z-30">
+<!-- Left Exit Action -->
+<button class="flex items-center gap-space-xs px-space-md py-2 rounded-xl text-text-body hover:text-text-heading hover:bg-surface-container-low transition-colors font-body-md-medium text-body-md-medium" type="button">
+<span class="material-symbols-outlined text-[20px]">save</span>
+<span>Save draft &amp; exit</span>
+</button>
+<!-- Right Flow Buttons -->
+<div class="flex items-center gap-space-md">
+<button class="flex items-center gap-space-xs h-10 px-space-lg rounded-xl bg-surface-card hover:bg-surface-container-low text-text-heading font-body-md-bold text-body-md-bold shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span>Back to Details</span>
+</button>
+<button class="flex items-center gap-space-xs h-10 px-space-xl rounded-xl bg-primary-container hover:bg-primary text-on-primary font-body-md-bold text-body-md-bold shadow-md transition-all" type="button">
+<span>Continue to Review &amp; Submit</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div></main></div>
+
+</body></html>

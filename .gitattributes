@@ -1,0 +1,19 @@
+# New text files are stored and checked out with LF line endings.
+* text=auto eol=lf
+
+# Existing design mockups are preserved byte-for-byte (no line-ending conversion).
+Frontend[[:space:]]Mockups/** -text
+
+# Binary files: never converted or diffed as text.
+*.docx binary
+*.pdf  binary
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.mp4  binary
+*.webm binary
+*.woff binary
+*.woff2 binary

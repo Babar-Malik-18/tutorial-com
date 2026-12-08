@@ -1,0 +1,808 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+          "error-container": "#ffdad6",
+          "inverse-surface": "#213145",
+          "status-danger-text": "#991B1B",
+          "on-primary-container": "#eeefff",
+          "on-secondary": "#ffffff",
+          "on-background": "#0b1c30",
+          "error": "#ba1a1a",
+          "secondary-container": "#8fa7fe",
+          "on-primary-fixed-variant": "#003ea8",
+          "surface-bright": "#f8f9ff",
+          "on-primary": "#ffffff",
+          "surface-container-high": "#dce9ff",
+          "on-primary-fixed": "#00174b",
+          "status-warning-text": "#9A3412",
+          "surface-container-lowest": "#ffffff",
+          "surface-card": "#FFFFFF",
+          "deep-teal": "#0E5A6E",
+          "tertiary": "#005c74",
+          "primary": "#004ac6",
+          "page-bg": "#F8FAFC",
+          "primary-fixed-dim": "#b4c5ff",
+          "primary-fixed": "#dbe1ff",
+          "border-subtle": "#E2E8F0",
+          "on-secondary-container": "#1d3989",
+          "on-tertiary": "#ffffff",
+          "surface-container-low": "#eff4ff",
+          "surface-container": "#e5eeff",
+          "on-error-container": "#93000a",
+          "status-success-text": "#166534",
+          "on-surface-variant": "#434655",
+          "status-warning-bg": "#FFEDD5",
+          "on-secondary-fixed-variant": "#264191",
+          "primary-container": "#2563eb",
+          "tertiary-container": "#137692",
+          "on-surface": "#0b1c30",
+          "secondary-fixed-dim": "#b6c4ff",
+          "surface-container-highest": "#d3e4fe",
+          "inverse-on-surface": "#eaf1ff",
+          "status-info-text": "#2563EB",
+          "ai-sky": "#0EA5E9",
+          "status-danger-bg": "#FEE2E2",
+          "on-tertiary-fixed": "#001f29",
+          "on-error": "#ffffff",
+          "surface-variant": "#d3e4fe",
+          "status-success-bg": "#DCFCE7",
+          "secondary": "#4059aa",
+          "surface": "#f8f9ff",
+          "on-tertiary-container": "#dcf4ff",
+          "outline-variant": "#c3c6d7",
+          "text-heading": "#0F172A",
+          "status-draft-text": "#475569",
+          "inverse-primary": "#b4c5ff",
+          "on-secondary-fixed": "#00164e",
+          "surface-tint": "#0053db",
+          "tertiary-fixed": "#b9eaff",
+          "secondary-fixed": "#dce1ff",
+          "tertiary-fixed-dim": "#81d1f0",
+          "status-draft-bg": "#F1F5F9",
+          "background": "#f8f9ff",
+          "outline": "#737686",
+          "text-body": "#475569",
+          "on-tertiary-fixed-variant": "#004d62",
+          "status-info-bg": "#E8F0FE",
+          "surface-dim": "#cbdbf5",
+          "brand-logo": "#1D4ED8"
+        },
+        "borderRadius": {
+          "DEFAULT": "0.25rem",
+          "lg": "0.5rem",
+          "xl": "0.75rem",
+          "full": "9999px"
+        },
+        "spacing": {
+          "space-lg": "1.5rem",
+          "space-xl": "2rem",
+          "margin": "1.5rem",
+          "space-sm": "0.5rem",
+          "gutter": "1.5rem",
+          "space-xs": "0.25rem",
+          "space-md": "1rem"
+        },
+        "fontFamily": {
+          "headline-sm": [
+            "Inter"
+          ],
+          "caption-md": [
+            "Inter"
+          ],
+          "headline-md": [
+            "Inter"
+          ],
+          "body-md-medium": [
+            "Inter"
+          ],
+          "body-md-bold": [
+            "Inter"
+          ],
+          "headline-lg": [
+            "Inter"
+          ],
+          "body-lg": [
+            "Inter"
+          ],
+          "caption-sm": [
+            "Inter"
+          ],
+          "body-md": [
+            "Inter"
+          ],
+          "display-hero": [
+            "Inter"
+          ]
+        },
+        "fontSize": {
+          "headline-sm": [
+            "18px",
+            {
+              "lineHeight": "26px",
+              "fontWeight": "600"
+            }
+          ],
+          "caption-md": [
+            "12px",
+            {
+              "lineHeight": "16px",
+              "fontWeight": "500"
+            }
+          ],
+          "headline-md": [
+            "20px",
+            {
+              "lineHeight": "28px",
+              "fontWeight": "600"
+            }
+          ],
+          "body-md-medium": [
+            "14px",
+            {
+              "lineHeight": "20px",
+              "fontWeight": "500"
+            }
+          ],
+          "body-md-bold": [
+            "14px",
+            {
+              "lineHeight": "20px",
+              "fontWeight": "700"
+            }
+          ],
+          "headline-lg": [
+            "24px",
+            {
+              "lineHeight": "32px",
+              "fontWeight": "700"
+            }
+          ],
+          "body-lg": [
+            "16px",
+            {
+              "lineHeight": "24px",
+              "fontWeight": "400"
+            }
+          ],
+          "caption-sm": [
+            "11px",
+            {
+              "lineHeight": "14px",
+              "letterSpacing": "0.025em",
+              "fontWeight": "600"
+            }
+          ],
+          "body-md": [
+            "14px",
+            {
+              "lineHeight": "20px",
+              "fontWeight": "400"
+            }
+          ],
+          "display-hero": [
+            "32px",
+            {
+              "lineHeight": "40px",
+              "fontWeight": "700"
+            }
+          ]
+        }
+      }
+    }
+  }</script></head><body class="bg-page-bg font-body-md text-text-body antialiased"><header class="fixed top-0 left-0 right-0 h-16 bg-surface-card border-b border-border-subtle z-50 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button class="p-1.5 rounded-lg text-text-body hover:bg-page-bg hover:text-text-heading transition-colors focus:outline-none" type="button"><span class="material-symbols-outlined text-[24px]">menu</span></button><div class="flex items-center gap-2.5"><img alt="logo.png" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida/AEtjO1WZIDkC32TekkUmA-erabwEOyC7b1uLHuqJYkVnbFGlc0kiudulaeWHO7eAs_GMVE2_9qxPfZ4B-WhDMOUbgBWwleJl_EaSRGGkI9so_gIb_2jSLKpm-TBFSwEYu4aMDCWi46K03nlm-A2NUePD12FZl1z7kaegd-3Imp82XS3yCDAzA5uOvO2goRS5IgDI9HGS_mH9O9CeR7z2NUwitAHt-ls8RK6n7CHQXf1RmxzCzDzeRy_NXpBFQ70qS53I3eMoEapVrbKZqb0"></div><span class="px-2 py-0.5 rounded-full bg-status-info-bg text-brand-logo font-caption-sm text-caption-sm tracking-wide uppercase">Admin</span></div><div class="flex items-center gap-space-md"><button class="relative p-2 rounded-full text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" type="button"><span class="material-symbols-outlined text-[22px]">notifications</span><span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-error ring-2 ring-surface-card"></span></button><div class="h-6 w-px bg-border-subtle"></div><div class="flex items-center gap-3"><div class="text-right hidden sm:block"><div class="font-body-md-bold text-body-md-bold text-text-heading leading-tight">Sarah Khan</div><div class="font-caption-md text-caption-md text-text-body">Super Admin</div></div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="fixed left-0 top-16 bottom-0 w-60 bg-surface-card border-r border-border-subtle z-40 flex flex-col justify-between overflow-y-auto"><div class="p-space-sm pt-space-md flex-1"><nav class="flex flex-col gap-1" data-active-classes="bg-status-info-bg text-primary-container font-body-md-bold"><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[20px]">dashboard</span><span>Dashboard</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="content-approvals" href="#"><span class="material-symbols-outlined text-[20px]">fact_check</span><span>Content Approvals</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="all-content" href="#"><span class="material-symbols-outlined text-[20px]">video_library</span><span>All Content</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="users" href="#"><span class="material-symbols-outlined text-[20px]">group</span><span>Users</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="payments" href="#"><span class="material-symbols-outlined text-[20px]">payments</span><span>Payments</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="withdrawals" href="#"><span class="material-symbols-outlined text-[20px]">account_balance_wallet</span><span>Withdrawals</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="reports" href="#"><span class="material-symbols-outlined text-[20px]">bar_chart</span><span>Reports</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="complaints" href="#"><span class="material-symbols-outlined text-[20px]">report_problem</span><span>Complaints</span></a><a class="flex items-center gap-3 px-3.5 py-2.5 rounded-full font-body-md-medium text-body-md-medium text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" data-path="system-settings" href="#"><span class="material-symbols-outlined text-[20px]">settings</span><span>System Settings</span></a></nav></div><div class="p-space-sm pb-space-md border-t border-border-subtle bg-surface-card"><div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-page-bg"><div class="flex items-center gap-2.5"><span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-status-success-bg opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-status-success-text"></span></span><div class="flex flex-col"><span class="font-caption-sm text-caption-sm text-text-heading uppercase tracking-wider">System Status</span><span class="font-caption-md text-caption-md text-status-success-text">Operational</span></div></div><span class="material-symbols-outlined text-[18px] text-text-body">cloud_done</span></div></div></aside><div class="pl-60"><main class="w-full min-h-screen pt-16 bg-page-bg px-space-lg py-space-lg"><div class="flex flex-col w-full">
+<!-- Page Header -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-space-lg">
+<div>
+<div class="flex items-center gap-space-sm mb-1">
+<h1 class="font-headline-lg text-headline-lg text-text-heading tracking-tight">Withdrawal Requests</h1>
+<span class="px-2.5 py-0.5 rounded-full bg-status-info-bg text-status-info-text font-caption-sm text-caption-sm tracking-wide font-semibold uppercase">Finance &amp; Payouts</span>
+</div>
+<p class="font-body-md text-body-md text-text-body">Review and approve tutor revenue disbursement requests, verify available balances, and audit payout accounts.</p>
+</div>
+<div class="flex items-center gap-space-sm self-start md:self-auto">
+<button class="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-surface-card text-text-heading font-body-md-medium text-body-md-medium shadow-sm hover:bg-page-bg transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px] text-text-body">download</span>
+<span>Export Payouts CSV</span>
+</button>
+<button class="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-container text-on-primary font-body-md-bold text-body-md-bold shadow-sm hover:bg-primary transition-all shadow-primary-container/20" type="button">
+<span class="material-symbols-outlined text-[18px]">bolt</span>
+<span>+ Batch Process</span>
+</button>
+</div>
+</div>
+<!-- KPI Summary Cards -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md mb-space-lg">
+<!-- Card 1 -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between">
+<div class="absolute -right-3 -top-3 w-16 h-16 bg-status-warning-bg/40 rounded-full blur-xl pointer-events-none"></div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-caption-md text-caption-md text-text-body uppercase tracking-wider font-semibold">Pending Requests</span>
+<span class="w-8 h-8 rounded-lg bg-status-warning-bg text-status-warning-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">pending_actions</span>
+</span>
+</div>
+<div class="font-display-hero text-display-hero text-text-heading font-bold mb-1">7 Requests</div>
+</div>
+<div class="flex items-center gap-2 text-status-warning-text font-caption-md text-caption-md mt-2">
+<span class="font-bold text-text-heading">Total $1,420.00</span>
+<span class="w-1 h-1 rounded-full bg-status-warning-text"></span>
+<span class="font-semibold">3 High Priority</span>
+</div>
+</div>
+<!-- Card 2 -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between">
+<div class="absolute -right-3 -top-3 w-16 h-16 bg-status-success-bg/40 rounded-full blur-xl pointer-events-none"></div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-caption-md text-caption-md text-text-body uppercase tracking-wider font-semibold">Processed This Month</span>
+<span class="w-8 h-8 rounded-lg bg-status-success-bg text-status-success-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+</span>
+</div>
+<div class="font-display-hero text-display-hero text-text-heading font-bold mb-1">$8,940.00</div>
+</div>
+<div class="flex items-center gap-2 text-status-success-text font-caption-md text-caption-md mt-2">
+<span class="font-semibold">34 Tutors paid</span>
+<span class="w-1 h-1 rounded-full bg-status-success-text"></span>
+<span>100% SLA met</span>
+</div>
+</div>
+<!-- Card 3 -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between">
+<div class="absolute -right-3 -top-3 w-16 h-16 bg-status-info-bg/40 rounded-full blur-xl pointer-events-none"></div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-caption-md text-caption-md text-text-body uppercase tracking-wider font-semibold">Avg Processing Time</span>
+<span class="w-8 h-8 rounded-lg bg-status-info-bg text-status-info-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">timer</span>
+</span>
+</div>
+<div class="font-display-hero text-display-hero text-text-heading font-bold mb-1">6.4 hrs</div>
+</div>
+<div class="flex items-center gap-2 text-status-info-text font-caption-md text-caption-md mt-2">
+<span class="font-semibold">Target &lt; 24 hrs</span>
+<span class="w-1 h-1 rounded-full bg-status-info-text"></span>
+<span class="text-text-body">Super-fast SLA</span>
+</div>
+</div>
+<!-- Card 4 -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm relative overflow-hidden flex flex-col justify-between">
+<div class="absolute -right-3 -top-3 w-16 h-16 bg-status-danger-bg/40 rounded-full blur-xl pointer-events-none"></div>
+<div>
+<div class="flex items-center justify-between mb-2">
+<span class="font-caption-md text-caption-md text-text-body uppercase tracking-wider font-semibold">Held / Flagged</span>
+<span class="w-8 h-8 rounded-lg bg-status-danger-bg text-status-danger-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[18px]">flag</span>
+</span>
+</div>
+<div class="font-display-hero text-display-hero text-text-heading font-bold mb-1">1 Request</div>
+</div>
+<div class="flex items-center gap-2 text-status-danger-text font-caption-md text-caption-md mt-2">
+<span class="font-bold">$250.00</span>
+<span class="w-1 h-1 rounded-full bg-status-danger-text"></span>
+<span class="truncate">Account name mismatch</span>
+</div>
+</div>
+</div>
+<!-- Filter & Action Bar -->
+<div class="bg-surface-card rounded-xl p-space-md shadow-sm mb-space-lg flex flex-col gap-space-md">
+<!-- Tabs & Action Bar -->
+<div class="flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex items-center gap-1.5 p-1 bg-surface-container-low rounded-lg">
+<button class="flex items-center gap-2 px-3.5 py-1.5 rounded-md bg-surface-card text-text-heading font-body-md-bold text-body-md-bold shadow-sm transition-all" type="button">
+<span>Pending</span>
+<span class="px-2 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm">7</span>
+</button>
+<button class="flex items-center gap-2 px-3.5 py-1.5 rounded-md text-text-body hover:text-text-heading font-body-md-medium text-body-md-medium transition-colors" type="button">
+<span>Approved</span>
+<span class="px-2 py-0.5 rounded-full bg-status-draft-bg text-status-draft-text font-caption-sm text-caption-sm">34</span>
+</button>
+<button class="flex items-center gap-2 px-3.5 py-1.5 rounded-md text-text-body hover:text-text-heading font-body-md-medium text-body-md-medium transition-colors" type="button">
+<span>Rejected</span>
+<span class="px-2 py-0.5 rounded-full bg-status-draft-bg text-status-draft-text font-caption-sm text-caption-sm">2</span>
+</button>
+</div>
+<div class="text-caption-md text-caption-md text-text-body flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-primary-container">info</span>
+<span>Batch clearing schedule runs twice daily</span>
+</div>
+</div>
+<!-- Controls Row -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-sm items-center">
+<div class="md:col-span-5 relative">
+<span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-text-body text-[18px]">search</span>
+<input class="w-full h-10 pl-10 pr-4 rounded-lg bg-surface-container-low text-text-heading font-body-md text-body-md focus:bg-surface-card focus:outline-none focus:ring-2 focus:ring-primary-container/20 transition-all placeholder:text-text-body/60" placeholder="Search by tutor name, request ID, account..." type="text">
+</div>
+<div class="md:col-span-3">
+<div class="relative">
+<select class="w-full h-10 px-3 pr-8 rounded-lg bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium appearance-none focus:outline-none focus:bg-surface-card cursor-pointer">
+<option>All Methods (Bank, Wallet)</option>
+<option>Bank Alfalah</option>
+<option>Standard Chartered</option>
+<option>Meezan Bank</option>
+<option>JazzCash</option>
+<option>Easypaisa</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-text-body pointer-events-none text-[18px]">expand_more</span>
+</div>
+</div>
+<div class="md:col-span-2">
+<div class="relative">
+<select class="w-full h-10 px-3 pr-8 rounded-lg bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium appearance-none focus:outline-none focus:bg-surface-card cursor-pointer">
+<option>All Amounts</option>
+<option>&lt; $100</option>
+<option>$100 - $300</option>
+<option>&gt; $300</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-text-body pointer-events-none text-[18px]">expand_more</span>
+</div>
+</div>
+<div class="md:col-span-2">
+<div class="relative">
+<select class="w-full h-10 px-3 pr-8 rounded-lg bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium appearance-none focus:outline-none focus:bg-surface-card cursor-pointer">
+<option>Oldest First</option>
+<option>Newest First</option>
+<option>Amount: High to Low</option>
+<option>Amount: Low to High</option>
+</select>
+<span class="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-text-body pointer-events-none text-[18px]">sort</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Two Column Workspace: Table (68%) & Inspector Drawer (32%) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Left Column: Payout Requests Table (~68%) -->
+<div class="lg:col-span-8 bg-surface-card rounded-xl shadow-sm overflow-hidden flex flex-col">
+<div class="overflow-x-auto">
+<table class="w-full text-left">
+<thead>
+<tr class="bg-surface-container-low/60 text-text-body font-caption-sm text-caption-sm uppercase tracking-wider">
+<th class="py-3 px-3.5 w-10 text-center">
+<input class="rounded text-primary-container focus:ring-0 focus:outline-none cursor-pointer w-4 h-4 bg-surface-card" type="checkbox">
+</th>
+<th class="py-3 px-3">Tutor &amp; Request ID</th>
+<th class="py-3 px-3">Amount</th>
+<th class="py-3 px-3">Method</th>
+<th class="py-3 px-3">Requested On</th>
+<th class="py-3 px-3">Balance Verified</th>
+<th class="py-3 px-3">Status</th>
+<th class="py-3 px-3 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y-0 text-body-md font-body-md">
+<!-- Row 1: Active / Highlighted -->
+<tr class="bg-status-info-bg/40 hover:bg-status-info-bg/60 transition-colors cursor-pointer group">
+<td class="py-3.5 px-3.5 text-center">
+<input checked="" class="rounded text-primary-container focus:ring-0 focus:outline-none cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary-container text-on-primary font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    BA
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading flex items-center gap-1.5 truncate">
+<span>Babar Ali</span>
+<span class="material-symbols-outlined text-[14px] text-status-info-text">verified</span>
+</div>
+<div class="font-caption-sm text-caption-sm text-primary-container font-mono">#REQ-9421 • ID: 232048</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $310.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">Bank Alfalah</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">Acc: ****4921</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 26, 2026</div>
+<div class="font-caption-sm text-caption-sm text-status-warning-text font-medium">08:30 AM (4h ago)</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">verified_user</span>
+<span>Verified ($310.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="hover:bg-page-bg transition-colors cursor-pointer">
+<td class="py-3.5 px-3.5 text-center">
+<input class="rounded text-primary-container focus:ring-0 cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-secondary-container text-on-secondary-container font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    AS
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">Dr. Alan Smith</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">#REQ-9418 • ID: 230911</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $450.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">Standard Chartered</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">Acc: ****8812</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 25, 2026</div>
+<div class="font-caption-sm text-caption-sm text-text-body">04:15 PM</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Verified ($620.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="hover:bg-page-bg transition-colors cursor-pointer">
+<td class="py-3.5 px-3.5 text-center">
+<input class="rounded text-primary-container focus:ring-0 cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-tertiary-container text-on-tertiary font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    TG
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">Tech Guru</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">#REQ-9415 • ID: 230554</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $280.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">JazzCash Wallet</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">0300-****192</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 25, 2026</div>
+<div class="font-caption-sm text-caption-sm text-text-body">11:00 AM</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Verified ($410.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="hover:bg-page-bg transition-colors cursor-pointer">
+<td class="py-3.5 px-3.5 text-center">
+<input class="rounded text-primary-container focus:ring-0 cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-primary text-on-primary font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    CA
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">CodeAcademy</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">#REQ-9411 • ID: 231402</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $180.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">Easypaisa Wallet</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">0345-****883</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 25, 2026</div>
+<div class="font-caption-sm text-caption-sm text-text-body">09:20 AM</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Verified ($180.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="hover:bg-page-bg transition-colors cursor-pointer">
+<td class="py-3.5 px-3.5 text-center">
+<input class="rounded text-primary-container focus:ring-0 cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-deep-teal text-on-tertiary font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    AM
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">AI Masters</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">#REQ-9408 • ID: 231889</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $120.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">Meezan Bank</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">Acc: ****3301</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 24, 2026</div>
+<div class="font-caption-sm text-caption-sm text-text-body">06:40 PM</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Verified ($290.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+<!-- Row 6 -->
+<tr class="hover:bg-page-bg transition-colors cursor-pointer">
+<td class="py-3.5 px-3.5 text-center">
+<input class="rounded text-primary-container focus:ring-0 cursor-pointer w-4 h-4" type="checkbox">
+</td>
+<td class="py-3.5 px-3">
+<div class="flex items-center gap-2.5">
+<div class="w-8 h-8 rounded-full bg-secondary text-on-secondary font-body-md-bold text-body-md-bold flex items-center justify-center shrink-0">
+                    CG
+                  </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">CyberSec Guru</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">#REQ-9399 • ID: 232110</div>
+</div>
+</div>
+</td>
+<td class="py-3.5 px-3 font-body-md-bold text-body-md-bold text-text-heading whitespace-nowrap">
+                $80.00
+              </td>
+<td class="py-3.5 px-3">
+<div class="font-body-md-medium text-body-md-medium text-text-heading truncate">JazzCash Wallet</div>
+<div class="font-caption-sm text-caption-sm text-text-body font-mono">0312-****901</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<div class="font-body-md text-body-md text-text-heading">Apr 24, 2026</div>
+<div class="font-caption-sm text-caption-sm text-text-body">02:15 PM</div>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Verified ($80.00 Avail)</span>
+</span>
+</td>
+<td class="py-3.5 px-3 whitespace-nowrap">
+<span class="px-2.5 py-0.5 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+                  Pending
+                </span>
+</td>
+<td class="py-3.5 px-3 text-right whitespace-nowrap">
+<div class="flex items-center justify-end gap-1.5">
+<button class="px-2.5 py-1 rounded bg-primary-container text-on-primary font-caption-sm text-caption-sm font-semibold hover:bg-primary transition-colors" type="button">Approve</button>
+<button class="px-2 py-1 rounded bg-surface-card text-text-body font-caption-sm text-caption-sm font-semibold hover:bg-page-bg transition-colors" type="button">Reject</button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer with Pagination -->
+<div class="p-space-md bg-surface-container-low/40 flex items-center justify-between">
+<div class="font-caption-md text-caption-md text-text-body">
+          Showing <span class="font-semibold text-text-heading">1 - 6</span> of <span class="font-semibold text-text-heading">7</span> pending requests
+        </div>
+<div class="flex items-center gap-1">
+<button class="w-8 h-8 rounded-lg bg-primary-container text-on-primary font-caption-md text-caption-md font-semibold flex items-center justify-center" type="button">1</button>
+<button class="w-8 h-8 rounded-lg bg-surface-card text-text-body font-caption-md text-caption-md font-semibold hover:bg-page-bg flex items-center justify-center transition-colors" type="button">2</button>
+<button class="h-8 px-2.5 rounded-lg bg-surface-card text-text-body font-caption-md text-caption-md font-semibold hover:bg-page-bg flex items-center gap-1 transition-colors" type="button">
+<span>Next</span>
+<span class="material-symbols-outlined text-[14px]">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Right Column: Payout Inspection Detail Drawer (~32%) -->
+<div class="lg:col-span-4 bg-surface-card rounded-xl shadow-sm p-space-md flex flex-col gap-space-md">
+<!-- Drawer Header -->
+<div class="flex items-start justify-between">
+<div>
+<div class="flex items-center gap-2">
+<span class="font-caption-sm text-caption-sm text-primary-container font-mono uppercase tracking-wider font-semibold">Payout Inspector</span>
+<span class="w-1.5 h-1.5 rounded-full bg-status-warning-text animate-pulse"></span>
+</div>
+<div class="flex items-baseline gap-2 mt-1">
+<h2 class="font-headline-md text-headline-md text-text-heading font-bold">$310.00</h2>
+<span class="font-caption-md text-caption-md text-text-body font-mono">#REQ-9421</span>
+</div>
+</div>
+<button class="p-1 rounded-lg text-text-body hover:bg-page-bg hover:text-text-heading transition-colors" type="button">
+<span class="material-symbols-outlined text-[20px]">close</span>
+</button>
+</div>
+<!-- Tutor Identity Card -->
+<div class="bg-surface-container-low p-3.5 rounded-xl flex flex-col gap-3">
+<div class="flex items-center gap-3">
+<div class="w-11 h-11 rounded-full bg-primary-container text-on-primary font-headline-sm text-headline-sm flex items-center justify-center font-bold shadow-sm">
+            BA
+          </div>
+<div class="min-w-0">
+<div class="font-body-md-bold text-body-md-bold text-text-heading flex items-center gap-1">
+<span class="truncate">Babar Ali</span>
+<span class="material-symbols-outlined text-[16px] text-status-info-text">verified</span>
+</div>
+<div class="font-caption-md text-caption-md text-text-body truncate">@babarali232048</div>
+<div class="font-caption-sm text-caption-sm text-deep-teal font-medium">Software Engineering Student &amp; Verified Tutor</div>
+</div>
+</div>
+<div class="grid grid-cols-2 gap-2 pt-2 bg-surface-card/60 p-2.5 rounded-lg">
+<div>
+<span class="font-caption-sm text-caption-sm text-text-body">Platform Gross</span>
+<div class="font-body-md-bold text-body-md-bold text-text-heading">$482.50</div>
+</div>
+<div>
+<span class="font-caption-sm text-caption-sm text-text-body">Lifetime Paid</span>
+<div class="font-body-md-bold text-body-md-bold text-text-heading">$100.00</div>
+</div>
+<div>
+<span class="font-caption-sm text-caption-sm text-status-success-text font-semibold">Available Balance</span>
+<div class="font-body-md-bold text-body-md-bold text-status-success-text">$310.00</div>
+</div>
+<div>
+<span class="font-caption-sm text-caption-sm text-text-body">Pending Clearance</span>
+<div class="font-body-md-bold text-body-md-bold text-text-body">$72.50</div>
+</div>
+</div>
+</div>
+<!-- Payout Destination Card -->
+<div class="bg-surface-container-low p-3.5 rounded-xl flex flex-col gap-2.5">
+<div class="flex items-center justify-between">
+<span class="font-caption-sm text-caption-sm text-text-body uppercase tracking-wider font-semibold">Destination Bank</span>
+<span class="px-2 py-0.5 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">check_circle</span>
+<span>100% Identity Match</span>
+</span>
+</div>
+<div>
+<div class="font-body-md-bold text-body-md-bold text-text-heading">Bank Alfalah Limited</div>
+<div class="font-caption-md text-caption-md text-text-body">Account Title: <span class="font-semibold text-text-heading">Babar Ali</span> (Matches KYC)</div>
+<div class="font-caption-sm text-caption-sm text-text-heading font-mono bg-surface-card p-1.5 rounded mt-1.5 break-all">
+            PK36ALFH0001234567894921
+          </div>
+</div>
+</div>
+<!-- Financial Integrity Audit Checklist -->
+<div class="flex flex-col gap-2">
+<span class="font-caption-sm text-caption-sm text-text-body uppercase tracking-wider font-semibold">Financial Integrity Audit</span>
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low text-caption-md font-caption-md">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-status-success-text text-[18px]">verified</span>
+<span class="text-text-heading">Eligible for Monetization (&gt;5k views)</span>
+</div>
+<span class="font-semibold text-status-success-text font-caption-sm text-caption-sm">Passed</span>
+</div>
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low text-caption-md font-caption-md">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-status-success-text text-[18px]">account_balance</span>
+<span class="text-text-heading">Sufficient Available Balance ($310 ≥ $310)</span>
+</div>
+<span class="font-semibold text-status-success-text font-caption-sm text-caption-sm">Passed</span>
+</div>
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low text-caption-md font-caption-md">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-status-success-text text-[18px]">gavel</span>
+<span class="text-text-heading">No open student complaints</span>
+</div>
+<span class="font-semibold text-status-success-text font-caption-sm text-caption-sm">Clean</span>
+</div>
+<div class="flex items-center justify-between p-2 rounded-lg bg-surface-container-low text-caption-md font-caption-md">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-status-success-text text-[18px]">badge</span>
+<span class="text-text-heading">Tax &amp; Identity accreditation</span>
+</div>
+<span class="font-semibold text-status-success-text font-caption-sm text-caption-sm">Active</span>
+</div>
+</div>
+</div>
+<!-- Action Buttons in Drawer -->
+<div class="flex flex-col gap-2 pt-2">
+<button class="w-full py-2.5 rounded-lg bg-primary-container text-on-primary font-body-md-bold text-body-md-bold shadow-md hover:bg-primary transition-all flex items-center justify-center gap-2" type="button">
+<span class="material-symbols-outlined text-[18px]">send</span>
+<span>Approve Payout ($310.00)</span>
+</button>
+<button class="w-full py-2 rounded-lg bg-status-danger-bg text-status-danger-text font-body-md-bold text-body-md-bold hover:bg-error-container transition-colors flex items-center justify-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[18px]">block</span>
+<span>Reject Request</span>
+</button>
+<button class="w-full py-1 text-center font-caption-md text-caption-md text-text-body hover:text-text-heading transition-colors underline decoration-border-subtle underline-offset-4" type="button">
+          Place on Temporary Audit Hold
+        </button>
+</div>
+</div>
+</div>
+<!-- Bottom Compliance Banner -->
+<div class="mt-space-lg bg-surface-card rounded-xl p-space-md shadow-sm flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-xl bg-status-info-bg text-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[22px]">policy</span>
+</div>
+<div class="flex-1">
+<h3 class="font-body-md-bold text-body-md-bold text-text-heading">Automated Financial Reconciliation SLA</h3>
+<p class="font-body-md text-body-md text-text-body">
+        Approved requests are batched to partner banking rails at <span class="font-semibold text-text-heading">14:00</span> and <span class="font-semibold text-text-heading">22:00 PKT</span> daily. Ensure account titles strictly align with verified tutor identity records.
+      </p>
+</div>
+<div class="hidden sm:flex items-center gap-2 shrink-0">
+<span class="w-2 h-2 rounded-full bg-status-success-text animate-ping"></span>
+<span class="font-caption-sm text-caption-sm text-status-success-text font-semibold uppercase tracking-wider">Gateway Live</span>
+</div>
+</div>
+</div></main></div>
+
+</body></html>

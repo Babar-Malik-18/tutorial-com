@@ -1,0 +1,481 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta content="width=device-width, initial-scale=1.0" name="viewport"><meta content="web_dashboard" name="shell-type"><link href="https://fonts.googleapis.com" rel="preconnect"><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script><script id="tailwind-config">tailwind.config={"darkMode":"class","theme":{"extend":{"colors":{"surface-container-low":"#eff4ff","on-primary-container":"#eeefff","on-secondary":"#ffffff","brand-logo":"#1D4ED8","error-container":"#ffdad6","surface-bright":"#f8f9ff","on-secondary-container":"#1d3989","tertiary-fixed-dim":"#81d1f0","status-warning-bg":"#FFEDD5","secondary-fixed":"#dce1ff","tertiary":"#005c74","outline-variant":"#c3c6d7","primary":"#004ac6","on-surface-variant":"#434655","background":"#f8f9ff","primary-fixed":"#dbe1ff","on-tertiary-fixed-variant":"#004d62","inverse-on-surface":"#eaf1ff","status-success-text":"#166534","inverse-primary":"#b4c5ff","on-background":"#0b1c30","tertiary-fixed":"#b9eaff","primary-fixed-dim":"#b4c5ff","page-bg":"#F8FAFC","status-draft-text":"#475569","on-tertiary-fixed":"#001f29","surface-dim":"#cbdbf5","status-warning-text":"#9A3412","secondary-container":"#8fa7fe","on-error-container":"#93000a","ai-sky":"#0EA5E9","status-info-text":"#2563EB","on-surface":"#0b1c30","secondary":"#4059aa","deep-teal":"#0E5A6E","surface-container-high":"#dce9ff","secondary-fixed-dim":"#b6c4ff","error":"#ba1a1a","surface-card":"#FFFFFF","border-subtle":"#E2E8F0","on-secondary-fixed":"#00164e","surface-container-highest":"#d3e4fe","text-heading":"#0F172A","on-secondary-fixed-variant":"#264191","tertiary-container":"#137692","surface-variant":"#d3e4fe","on-primary-fixed":"#00174b","status-success-bg":"#DCFCE7","surface-tint":"#0053db","on-primary-fixed-variant":"#003ea8","status-danger-text":"#991B1B","primary-container":"#2563eb","text-body":"#475569","outline":"#737686","on-error":"#ffffff","status-info-bg":"#E8F0FE","on-tertiary-container":"#dcf4ff","status-danger-bg":"#FEE2E2","inverse-surface":"#213145","surface-container-lowest":"#ffffff","surface":"#f8f9ff","on-tertiary":"#ffffff","status-draft-bg":"#F1F5F9","surface-container":"#e5eeff","on-primary":"#ffffff"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"space-xl":"2rem","space-md":"1rem","space-lg":"1.5rem","gutter":"1.5rem","space-sm":"0.5rem","space-xs":"0.25rem","margin":"1.5rem"},"fontFamily":{"body-lg":["Inter"],"body-md-medium":["Inter"],"body-md-bold":["Inter"],"caption-sm":["Inter"],"headline-lg":["Inter"],"caption-md":["Inter"],"body-md":["Inter"],"headline-sm":["Inter"],"headline-md":["Inter"],"display-hero":["Inter"]},"fontSize":{"body-lg":["16px",{"lineHeight":"24px","fontWeight":"400"}],"body-md-medium":["14px",{"lineHeight":"20px","fontWeight":"500"}],"body-md-bold":["14px",{"lineHeight":"20px","fontWeight":"700"}],"caption-sm":["11px",{"lineHeight":"14px","letterSpacing":"0.025em","fontWeight":"600"}],"headline-lg":["24px",{"lineHeight":"32px","fontWeight":"700"}],"caption-md":["12px",{"lineHeight":"16px","fontWeight":"500"}],"body-md":["14px",{"lineHeight":"20px","fontWeight":"400"}],"headline-sm":["18px",{"lineHeight":"26px","fontWeight":"600"}],"headline-md":["20px",{"lineHeight":"28px","fontWeight":"600"}],"display-hero":["32px",{"lineHeight":"40px","fontWeight":"700"}]}}}};</script></head><body class="bg-page-bg text-on-surface font-body-md text-body-md antialiased"><header class="fixed top-0 left-0 right-0 h-16 bg-surface-card border-b border-border-subtle z-50 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><button aria-label="Toggle Sidebar" class="flex items-center justify-center p-space-xs rounded-lg text-text-heading hover:bg-surface-container-low hover:text-primary transition-colors" type="button"><span class="material-symbols-outlined text-[24px]">menu</span></button><a class="flex items-center gap-space-sm" href="#"><img alt="logo.png" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBEW5RwHycTVYcnwRyUfIf8hu_IbfYLvc-HCu_6zaxo3q28HKoeMIvMkRlMQg4elskbFclOVzCr69Us1VMDG28s6OqW_WQGSqFBQsG7pvyDc-k9VWSpyRfvWQinpI_9lbwrraIyBdOXQ66qCweHQtyiup8knIMUwPfHwisAyqJNkurh7S5Ovjs8Ro21sOYF_vCGjSaSo8c18umuQJNBKpgfE097T63bo6qAGvSSpvxYJ9GXZ_q-gSAs2NCpPaRocfnoI-I"></a></div><div class="flex-1 max-w-[520px] mx-space-lg"><div class="flex items-center w-full h-10 rounded-full border border-border-subtle bg-page-bg pl-space-md pr-space-xs focus-within:border-primary-container focus-within:bg-surface-card transition-all shadow-[0_1px_2px_rgba(0,0,0,0.03)]"><span class="material-symbols-outlined text-[20px] text-text-body mr-space-sm">search</span><input class="flex-1 bg-transparent border-0 outline-none font-body-md text-body-md text-text-heading placeholder:text-outline focus:ring-0" placeholder="Search for courses, videos, tutors..." type="text"><button class="h-7 px-space-md rounded-full bg-surface-card border border-border-subtle font-caption-md text-caption-md text-text-heading hover:bg-surface-container-low hover:text-primary transition-colors" type="button">Search</button></div></div><div class="flex items-center gap-space-md"><button class="flex items-center gap-space-xs h-9 px-space-md rounded-xl border border-border-subtle bg-surface-card font-body-md-medium text-body-md-medium text-text-heading hover:bg-surface-container-low hover:border-primary transition-all shadow-sm" type="button"><span class="material-symbols-outlined text-[18px] text-primary-container font-semibold">add</span><span>Create</span></button><div class="relative flex items-center"><button aria-label="Notifications" class="p-space-xs rounded-full text-text-body hover:bg-surface-container-low hover:text-primary transition-colors flex items-center justify-center" type="button"><span class="material-symbols-outlined text-[22px]">notifications</span></button><span class="absolute top-1 right-1 w-2 h-2 rounded-full bg-error ring-2 ring-surface-card"></span></div><div class="w-8 h-8 rounded-full bg-gradient-to-br from-primary-container to-deep-teal flex items-center justify-center font-caption-sm text-caption-sm text-on-primary font-bold shadow-sm select-none">BA</div><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center cursor-pointer"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><aside class="fixed left-0 top-16 bottom-0 w-60 bg-surface-card border-r border-border-subtle z-40 flex flex-col justify-between py-space-md"><div class="flex flex-col flex-1 px-space-sm"><nav class="flex flex-col gap-1"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="tutor-dashboard" href="#"><span class="material-symbols-outlined text-[20px]">space_dashboard</span><span>Tutor Dashboard</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full bg-status-info-bg text-status-info-text font-body-md-medium text-body-md-medium shadow-xs" data-path="content" href="#"><span class="material-symbols-outlined text-[20px]">video_library</span><span>Content</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="upload" href="#"><span class="material-symbols-outlined text-[20px]">upload_file</span><span>Upload</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="monetization" href="#"><span class="material-symbols-outlined text-[20px]">monetization_on</span><span>Monetization</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="earnings" href="#"><span class="material-symbols-outlined text-[20px]">payments</span><span>Earnings</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="withdrawals" href="#"><span class="material-symbols-outlined text-[20px]">account_balance_wallet</span><span>Withdrawals</span></a></nav><div class="my-space-md border-t border-border-subtle"></div><div class="px-space-xs"><button class="w-full flex items-center justify-center gap-space-sm h-9 px-space-md rounded-full border border-border-subtle bg-surface-card font-body-md-medium text-body-md-medium text-text-heading hover:bg-surface-container-low hover:text-primary transition-all" type="button"><span class="material-symbols-outlined text-[18px]">swap_horiz</span><span>Switch to Student</span></button></div><div class="my-space-md border-t border-border-subtle"></div><div class="px-space-sm"><div class="font-caption-sm text-caption-sm text-outline uppercase tracking-wider mb-space-sm font-bold">AI Assistant</div><nav class="flex flex-col gap-1"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-full text-text-body hover:bg-surface-container-low hover:text-on-surface transition-colors" data-path="asktutor-ai-chat" href="#"><span class="material-symbols-outlined text-[20px] text-ai-sky">smart_toy</span><span>AskTutor AI Chat</span></a></nav></div></div></aside><div class="pl-60"><main class="w-full min-h-screen pt-16 bg-page-bg"><div class="flex flex-col w-full pb-28">
+<div class="px-space-xl pt-space-lg flex flex-col gap-space-lg max-w-[1440px] mx-auto w-full">
+<!-- Breadcrumb & Top Bar -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs font-caption-md text-caption-md text-text-body">
+<a class="hover:text-primary transition-colors" href="#">Dashboard</a>
+<span class="material-symbols-outlined text-[14px] text-outline">chevron_right</span>
+<span class="text-text-heading font-body-md-medium text-body-md-medium">Manage Content</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-info-bg font-caption-sm text-caption-sm text-status-info-text">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+          Tutor Studio • Babar Ali
+        </span>
+</div>
+</div>
+<!-- Page Header & Action CTA Buttons -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md">
+<div>
+<h1 class="font-display-hero text-display-hero text-text-heading tracking-tight">Content</h1>
+<p class="font-body-md text-body-md text-text-body mt-1">Manage your uploaded programming courses, video lectures, and track review statuses.</p>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="flex items-center gap-space-xs h-10 px-space-md rounded-xl bg-surface-card hover:bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium shadow-xs transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px] text-text-body">video_call</span>
+<span>+ Upload Video</span>
+</button>
+<button class="flex items-center gap-space-xs h-10 px-space-lg rounded-xl bg-primary-container hover:bg-primary text-on-primary font-body-md-bold text-body-md-bold shadow-sm transition-all" type="button">
+<span class="material-symbols-outlined text-[20px]">add_box</span>
+<span>+ Create Course</span>
+</button>
+</div>
+</div>
+<!-- Quick Stats Bento Banner -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-space-md">
+<div class="bg-surface-card p-space-md rounded-xl shadow-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-text-body uppercase tracking-wider">Total Catalog</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-lg text-headline-lg text-text-heading">8</span>
+<span class="font-caption-sm text-caption-sm text-text-body">Items</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-xl bg-surface-container-low text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">video_library</span>
+</div>
+</div>
+<div class="bg-surface-card p-space-md rounded-xl shadow-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-status-success-text uppercase tracking-wider font-semibold">Published Courses</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-lg text-headline-lg text-text-heading">3</span>
+<span class="font-caption-sm text-caption-sm text-status-success-text font-medium">Live on platform</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-xl bg-status-success-bg text-status-success-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">check_circle</span>
+</div>
+</div>
+<div class="bg-surface-card p-space-md rounded-xl shadow-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-status-warning-text uppercase tracking-wider font-semibold">In QA Review</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-lg text-headline-lg text-text-heading">2</span>
+<span class="font-caption-sm text-caption-sm text-status-warning-text font-medium">Avg ~12 hrs wait</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-xl bg-status-warning-bg text-status-warning-text flex items-center justify-center">
+<span class="material-symbols-outlined text-[22px]">pending_actions</span>
+</div>
+</div>
+<div class="bg-status-danger-bg p-space-md rounded-xl shadow-xs flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-caption-sm text-caption-sm text-status-danger-text uppercase tracking-wider font-bold">Action Required</span>
+<div class="flex items-baseline gap-2 mt-1">
+<span class="font-headline-lg text-headline-lg text-status-danger-text font-bold">1</span>
+<span class="font-caption-sm text-caption-sm text-status-danger-text underline cursor-pointer hover:opacity-80">Feedback Available</span>
+</div>
+</div>
+<div class="w-10 h-10 rounded-xl bg-surface-card text-error flex items-center justify-center shadow-xs">
+<span class="material-symbols-outlined text-[22px]">error</span>
+</div>
+</div>
+</div>
+<!-- Navigation Tabs & View Mode Selector -->
+<div class="flex items-center justify-between bg-surface-card px-space-md py-space-xs rounded-xl shadow-xs">
+<div class="flex items-center gap-space-xs">
+<button class="relative px-space-md py-2.5 font-body-md text-body-md text-text-body hover:text-text-heading transition-colors flex items-center gap-2" type="button">
+<span>Videos</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-container-low text-text-body font-caption-sm text-caption-sm">14</span>
+</button>
+<button class="relative px-space-md py-2.5 font-body-md-bold text-body-md-bold text-primary flex items-center gap-2" type="button">
+<span>Courses</span>
+<span class="px-2 py-0.5 rounded-full bg-status-info-bg text-status-info-text font-caption-sm text-caption-sm">8</span>
+<span class="absolute bottom-0 left-space-md right-space-md h-0.5 bg-primary-container rounded-full"></span>
+</button>
+</div>
+<div class="flex items-center gap-space-xs text-text-body font-caption-md text-caption-md">
+<span class="flex items-center gap-1 text-status-success-text">
+<span class="material-symbols-outlined text-[16px]">cloud_done</span>
+<span>Auto-sync enabled</span>
+</span>
+</div>
+</div>
+<!-- Filters & Search Toolbar -->
+<div class="bg-surface-card p-space-md rounded-xl shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-space-md">
+<!-- Search Input -->
+<div class="relative flex-1 max-w-md">
+<span class="material-symbols-outlined absolute left-3 top-2.5 text-[20px] text-outline">search</span>
+<input class="w-full h-10 pl-10 pr-4 rounded-xl bg-surface-container-low font-body-md text-body-md text-text-heading placeholder:text-outline focus:outline-none focus:bg-surface-card transition-all" placeholder="Search by course title or keyword..." type="text">
+</div>
+<!-- Filter Chips & Dropdowns -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<!-- Status Chips -->
+<div class="flex items-center p-1 bg-surface-container-low rounded-xl gap-1">
+<button class="px-3 py-1.5 rounded-lg bg-surface-card font-body-md-bold text-body-md-bold text-text-heading shadow-xs" type="button">
+            All (8)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-text-body hover:text-text-heading font-body-md text-body-md transition-colors" type="button">
+            Draft (2)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-text-body hover:text-text-heading font-body-md text-body-md transition-colors" type="button">
+            Pending (2)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-text-body hover:text-text-heading font-body-md text-body-md transition-colors" type="button">
+            Approved (3)
+          </button>
+<button class="px-3 py-1.5 rounded-lg text-text-body hover:text-text-heading font-body-md text-body-md transition-colors" type="button">
+            Rejected (1)
+          </button>
+</div>
+<!-- Subject Dropdown -->
+<div class="relative">
+<button class="h-10 px-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-text-heading font-body-md-medium text-body-md-medium flex items-center gap-2 transition-colors" type="button">
+<span>Subject: All</span>
+<span class="material-symbols-outlined text-[18px] text-text-body">expand_more</span>
+</button>
+</div>
+<!-- Sort Dropdown -->
+<div class="relative">
+<button class="h-10 px-space-md rounded-xl bg-surface-container-low hover:bg-surface-container text-text-heading font-body-md-medium text-body-md-medium flex items-center gap-2 transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px] text-text-body">sort</span>
+<span>Recently updated</span>
+<span class="material-symbols-outlined text-[18px] text-text-body">expand_more</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Content Table Container -->
+<div class="bg-surface-card rounded-xl shadow-xs overflow-visible">
+<div class="w-full overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-low text-text-body font-caption-sm text-caption-sm uppercase tracking-wider select-none">
+<th class="py-3.5 px-space-md pl-space-lg font-bold" scope="col">Course / Title</th>
+<th class="py-3.5 px-space-md font-bold" scope="col">Type</th>
+<th class="py-3.5 px-space-md font-bold" scope="col">Status</th>
+<th class="py-3.5 px-space-md font-bold text-right" scope="col">Views</th>
+<th class="py-3.5 px-space-md font-bold text-right" scope="col">Likes</th>
+<th class="py-3.5 px-space-md font-bold text-right" scope="col">Comments</th>
+<th class="py-3.5 px-space-md font-bold" scope="col">Last Updated</th>
+<th class="py-3.5 px-space-md pr-space-lg font-bold text-center" scope="col">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y-0 text-text-heading font-body-md text-body-md">
+<!-- ROW 1: Pending Review -->
+<tr class="hover:bg-surface-container-low/50 transition-colors group">
+<td class="py-space-md px-space-md pl-space-lg">
+<div class="flex items-center gap-space-md min-w-[320px]">
+<div class="relative w-28 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container shadow-xs">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Digital art representing Full Stack Web Development with sleek modern tech glowing blue neon cables connecting React and Node.js logos on a deep dark workbench with soft futuristic studio lighting in navy and electric blue palette." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBObM0yd9qiqPpW2EhFWFGqeCCQ3pVK6dGHlUoz2C1MGuemC63N4Zimb64JzEbMEQmYTk8PuVBrH7WcHGgT25rFRjfkOjypRv9tdfGc0uaqlCNNp5eqavOqDUomi7FJS0kzMDf4SApYyOoNYHKB_EhNGfR_zDZMklwWyj29lmvpI9Y8ofYbpxS_sxiuu0VRwMCJRJ11UTC8cNEvdRlzm2bKbKhfsYkKQ29iJ5Yg4pjPzIvMRRXV2aAtlQ">
+<span class="absolute bottom-1 right-1 bg-inverse-surface/85 backdrop-blur-xs text-surface font-caption-sm text-caption-sm px-1.5 py-0.5 rounded">6h 40m</span>
+<span class="absolute top-1 left-1 bg-primary-container text-on-primary font-caption-sm text-[9px] uppercase font-bold px-1 rounded">FULL COURSE</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-text-heading group-hover:text-primary transition-colors truncate" title="Full Stack Web Development with React &amp; Node.js">
+                      Full Stack Web Development with React &amp; Node.js
+                    </span>
+<div class="flex items-center gap-2 mt-1 text-text-body font-caption-md text-caption-md">
+<span>2 sections</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span>6 lessons</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span class="px-2 py-0.5 rounded bg-surface-container-low text-primary-container font-medium">Web Dev</span>
+</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-status-info-bg text-status-info-text font-caption-sm text-caption-sm font-semibold">
+                  Paid ($24.99)
+                </span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-warning-bg text-status-warning-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+                  Pending Review
+                </span>
+</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-text-body font-caption-md text-caption-md">
+                Today, 10:45 AM
+              </td>
+<td class="py-space-md px-space-md pr-space-lg text-center whitespace-nowrap">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg hover:bg-surface-container-low text-text-body hover:text-text-heading flex items-center justify-center transition-colors mx-auto" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- ROW 2: Approved -->
+<tr class="hover:bg-surface-container-low/50 transition-colors group bg-surface-card">
+<td class="py-space-md px-space-md pl-space-lg">
+<div class="flex items-center gap-space-md min-w-[320px]">
+<div class="relative w-28 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container shadow-xs">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Editorial programming educational thumbnail for Complete Python Masterclass with clean aesthetic gradient of purple and subtle yellow coding blocks and snake symbol, soft high key ambient studio illumination." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCieLtEq_wGHBtbwJKHvjph_toMScH-1SGfHzNi7pa6tk-9C6PijM61uz-Sq3MsqdV0MZ3wa3EOCLSTlisSlChdid0wSYmYPkLY9G7YWTpESwyW6YxcEeueGvtqcH9JGdWofBPwAZsaYhvuSxwZdIIKCxDm1Hk_OayTpqoXwbfZdDMctpLcpIE2TvkKNc75jiPwTV1wpLVYg14VSF7VmDvRIGlAHz35EhXn2c1fjxIEi-73QreEi98Sog">
+<span class="absolute bottom-1 right-1 bg-inverse-surface/85 backdrop-blur-xs text-surface font-caption-sm text-caption-sm px-1.5 py-0.5 rounded">18h 15m</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-text-heading group-hover:text-primary transition-colors truncate" title="Complete Python Masterclass for Beginners">
+                      Complete Python Masterclass for Beginners
+                    </span>
+<div class="flex items-center gap-2 mt-1 text-text-body font-caption-md text-caption-md">
+<span>8 sections</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span>48 lessons</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span class="px-2 py-0.5 rounded bg-surface-container-low text-primary font-medium">Python</span>
+</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-status-info-bg text-status-info-text font-caption-sm text-caption-sm font-semibold">
+                  Paid ($24.99)
+                </span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                  Approved
+                </span>
+</td>
+<td class="py-space-md px-space-md text-right font-body-md-bold text-body-md-bold text-text-heading">2,450</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">312</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">48</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-text-body font-caption-md text-caption-md">
+                Oct 14, 2024
+              </td>
+<td class="py-space-md px-space-md pr-space-lg text-center whitespace-nowrap">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg hover:bg-surface-container-low text-text-body hover:text-text-heading flex items-center justify-center transition-colors mx-auto" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- ROW 3: Rejected (WITH OPEN ACTIVE DROPDOWN MENU STATE) -->
+<tr class="bg-surface-container-low/40 transition-colors group relative">
+<td class="py-space-md px-space-md pl-space-lg">
+<div class="flex items-center gap-space-md min-w-[320px]">
+<div class="relative w-28 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container shadow-xs">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Editorial visual abstract artwork depicting React hooks and application state architecture in soft blush pink, teal and navy abstract atomic geometric orbits and clean vector symbols on structured grid." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAIjVqwyHTZH0nS75Zqwww8ZmmHU1KN2uA9eqI9reuY11S_IlFtSwjgisk6CLqwgih1metSFQayATshoDXXksSWcnw5JNQpxdSqC4kNPBq21rumdX2K9oiWmvX2VIZtsdOTwMyXOlNUFegBuySx6cX3qM4kZjZ4GHQ8J5No7U7KsQrGisykvd2xadstywDcfvWv6BbtuD1_jCvykbtTumJx9de-k2Di12wCZduVYNgNThR-t2cc5tmHqA">
+<span class="absolute bottom-1 right-1 bg-inverse-surface/85 backdrop-blur-xs text-surface font-caption-sm text-caption-sm px-1.5 py-0.5 rounded">3h 50m</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-text-heading group-hover:text-primary transition-colors truncate" title="React Hooks Essentials &amp; State Architecture">
+                      React Hooks Essentials &amp; State Architecture
+                    </span>
+<div class="flex items-center gap-2 mt-1 text-text-body font-caption-md text-caption-md">
+<span>3 sections</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span>12 lessons</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span class="px-2 py-0.5 rounded bg-surface-container-low text-primary-container font-medium">Web Dev</span>
+</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+                  Free
+                </span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-danger-bg text-status-danger-text font-caption-sm text-caption-sm font-bold">
+<span class="material-symbols-outlined text-[14px]">error</span>
+                  Rejected
+                </span>
+</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">0</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-text-body font-caption-md text-caption-md">
+                Oct 12, 2024
+              </td>
+<td class="py-space-md px-space-md pr-space-lg text-center whitespace-nowrap relative">
+<!-- Action Button in Active Focus -->
+<button aria-label="Close menu" class="w-8 h-8 rounded-lg bg-surface-container-high text-primary flex items-center justify-center shadow-xs mx-auto" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+<!-- OPEN DROPDOWN POPOVER MENU (Explicit requirement) -->
+<div class="absolute right-6 top-14 w-56 bg-surface-card rounded-xl shadow-xl py-2 z-50 text-left flex flex-col">
+<a class="flex items-center gap-2.5 px-space-md py-2 text-text-heading hover:bg-surface-container-low font-body-md-medium text-body-md-medium transition-colors" href="#">
+<span class="material-symbols-outlined text-[18px] text-text-body">edit</span>
+<span>Edit Course</span>
+</a>
+<!-- Feedback action highlighted -->
+<a class="flex items-center justify-between px-space-md py-2 bg-status-danger-bg/50 hover:bg-status-danger-bg text-status-danger-text font-body-md-bold text-body-md-bold transition-colors" href="#">
+<div class="flex items-center gap-2.5">
+<span class="material-symbols-outlined text-[18px] text-error">feedback</span>
+<span>View Feedback</span>
+</div>
+<span class="w-2 h-2 rounded-full bg-error animate-ping"></span>
+</a>
+<a class="flex items-center gap-2.5 px-space-md py-2 text-text-heading hover:bg-surface-container-low font-body-md text-body-md transition-colors" href="#">
+<span class="material-symbols-outlined text-[18px] text-text-body">content_copy</span>
+<span>Duplicate Draft</span>
+</a>
+<div class="my-1.5 border-t border-border-subtle"></div>
+<button class="w-full text-left flex items-center gap-2.5 px-space-md py-2 text-error hover:bg-status-danger-bg font-body-md-medium text-body-md-medium transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+<span>Delete Course</span>
+</button>
+</div>
+</td>
+</tr>
+<!-- ROW 4: Draft -->
+<tr class="hover:bg-surface-container-low/50 transition-colors group bg-surface-card">
+<td class="py-space-md px-space-md pl-space-lg">
+<div class="flex items-center gap-space-md min-w-[320px]">
+<div class="relative w-28 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container shadow-xs">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Editorial conceptual illustration of Docker containers and Kubernetes clusters orchestrating cloud servers in mint green and deep teal palette with crisp geometric isometric server racks." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBDlSb3g595yVM3NdZscOvCDCCgqzkwRrkh2uT6V197tujVTJUDXy7kVoBBcWrGvADm7WgWUKheqpWQ_tSoHlnwi0Qn_5NDe3TNYsyaNLMC6jOFa_jXDtxXkcWPxKzLNx0E0EvDtO8xc6octc1BKxzXoai8UpiNMDJtuNptgQMmeU6pqeIMrViXOP56iCNHOftB3X9Dv3EKNI0mGf_UFq_njMh2vm8lmA6sFR9FYKsi0D8x0_QNK_SUxQ">
+<span class="absolute bottom-1 right-1 bg-inverse-surface/85 backdrop-blur-xs text-surface font-caption-sm text-caption-sm px-1.5 py-0.5 rounded">9h 20m</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-text-heading group-hover:text-primary transition-colors truncate" title="Docker &amp; Kubernetes for Production Microservices">
+                      Docker &amp; Kubernetes for Production Microservices
+                    </span>
+<div class="flex items-center gap-2 mt-1 text-text-body font-caption-md text-caption-md">
+<span>4 sections</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span>18 lessons</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span class="px-2 py-0.5 rounded bg-surface-container-low text-tertiary font-medium">Cloud &amp; DevOps</span>
+</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-status-info-bg text-status-info-text font-caption-sm text-caption-sm font-semibold">
+                  Paid ($19.99)
+                </span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-draft-bg text-status-draft-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">draft</span>
+                  Draft
+                </span>
+</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">—</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">—</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">—</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-text-body font-caption-md text-caption-md">
+                Oct 08, 2024
+              </td>
+<td class="py-space-md px-space-md pr-space-lg text-center whitespace-nowrap">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg hover:bg-surface-container-low text-text-body hover:text-text-heading flex items-center justify-center transition-colors mx-auto" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</td>
+</tr>
+<!-- ROW 5: Approved -->
+<tr class="hover:bg-surface-container-low/50 transition-colors group bg-surface-card">
+<td class="py-space-md px-space-md pl-space-lg">
+<div class="flex items-center gap-space-md min-w-[320px]">
+<div class="relative w-28 h-16 rounded-lg overflow-hidden shrink-0 bg-surface-container shadow-xs">
+<img class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" data-alt="Editorial visual tech design of Building Scalable Web Applications showing distributed network architecture nodes flowing in glowing cyan and blue neon on minimalist white floor." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAJf81CRtsk0xgNhjE81w_Ca8TK2mX15qpC6vwA4LLpSY5vu04douLoVeOxayJo5gCVjxN5ND371SCIOAhw95D6b0qcui_mQC-5lUXzB6khlcmrapBXGr_V7Ln3ELphgNo7yGzUtEiNktXi5Yv0nQXtIqNxp4v6s1CoSQISnyE7WlUZVqc7hMiXwMvNTzFRXSjvWx6vJuXx4LLOqUsUiVdFKoNFv2ccRcMnbuGvC8rO8m0qP4KlYPXAzA">
+<span class="absolute bottom-1 right-1 bg-inverse-surface/85 backdrop-blur-xs text-surface font-caption-sm text-caption-sm px-1.5 py-0.5 rounded">45m</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-text-heading group-hover:text-primary transition-colors truncate" title="Building Scalable Web Applications - Part 1">
+                      Building Scalable Web Applications - Part 1
+                    </span>
+<div class="flex items-center gap-2 mt-1 text-text-body font-caption-md text-caption-md">
+<span>1 lesson</span>
+<span class="w-1 h-1 rounded-full bg-outline"></span>
+<span class="px-2 py-0.5 rounded bg-surface-container-low text-primary-container font-medium">Web Dev</span>
+</div>
+</div>
+</div>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center px-2.5 py-1 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+                  Free
+                </span>
+</td>
+<td class="py-space-md px-space-md whitespace-nowrap">
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-status-success-bg text-status-success-text font-caption-sm text-caption-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                  Approved
+                </span>
+</td>
+<td class="py-space-md px-space-md text-right font-body-md-bold text-body-md-bold text-text-heading">1,890</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">245</td>
+<td class="py-space-md px-space-md text-right font-body-md text-body-md text-text-body">34</td>
+<td class="py-space-md px-space-md whitespace-nowrap text-text-body font-caption-md text-caption-md">
+                Sep 28, 2024
+              </td>
+<td class="py-space-md px-space-md pr-space-lg text-center whitespace-nowrap">
+<button aria-label="Row actions" class="w-8 h-8 rounded-lg hover:bg-surface-container-low text-text-body hover:text-text-heading flex items-center justify-center transition-colors mx-auto" type="button">
+<span class="material-symbols-outlined text-[20px]">more_vert</span>
+</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Footer & Pagination -->
+<div class="p-space-md bg-surface-card flex flex-col sm:flex-row items-center justify-between gap-space-md">
+<span class="font-body-md text-body-md text-text-body">
+          Showing <span class="font-body-md-medium text-body-md-medium text-text-heading">1</span> to <span class="font-body-md-medium text-body-md-medium text-text-heading">5</span> of <span class="font-body-md-medium text-body-md-medium text-text-heading">8</span> courses
+        </span>
+<div class="flex items-center gap-space-xs">
+<button class="flex items-center justify-center w-9 h-9 rounded-xl bg-surface-container-low text-outline cursor-not-allowed opacity-60" disabled="" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<button class="flex items-center justify-center w-9 h-9 rounded-xl bg-primary-container text-on-primary font-body-md-bold text-body-md-bold shadow-xs" type="button">
+            1
+          </button>
+<button class="flex items-center justify-center w-9 h-9 rounded-xl hover:bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium transition-colors" type="button">
+            2
+          </button>
+<button class="flex items-center justify-center w-9 h-9 rounded-xl hover:bg-surface-container-low text-text-heading font-body-md-medium text-body-md-medium transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Feedback Notice Alert Banner for Course 3 -->
+<div class="p-space-md bg-status-danger-bg rounded-xl flex items-start gap-space-md shadow-xs">
+<div class="w-10 h-10 rounded-xl bg-surface-card text-error flex items-center justify-center shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[24px]">flag</span>
+</div>
+<div class="flex-1">
+<div class="flex items-center gap-2">
+<h2 class="font-headline-sm text-headline-sm text-status-danger-text">Review Feedback Pending Attention</h2>
+<span class="px-2 py-0.5 rounded bg-surface-card text-error font-caption-sm text-caption-sm font-bold uppercase">Action Required</span>
+</div>
+<p class="font-body-md text-body-md text-text-body mt-1">
+          Your course <span class="font-body-md-bold text-body-md-bold text-text-heading">"React Hooks Essentials &amp; State Architecture"</span> was rejected by the content review team due to audio distortion in Section 2, Lesson 3. Review the timeline markers and resubmit whenever ready.
+        </p>
+</div>
+<button class="shrink-0 h-9 px-space-md rounded-xl bg-surface-card text-status-danger-text hover:bg-surface-container-low font-body-md-bold text-body-md-bold shadow-xs transition-colors" type="button">
+        Open Feedback Log
+      </button>
+</div>
+</div>
+</div></main></div>
+<!-- Persistent Bottom Action Dock -->
+<div class="fixed bottom-0 left-60 right-0 h-16 bg-surface-card border-t border-border-subtle shadow-[0_-4px_12px_rgba(0,0,0,0.06)] px-space-xl flex items-center justify-between z-30">
+<!-- Left Exit Action -->
+<button class="flex items-center gap-space-xs px-space-md py-2 rounded-xl text-text-body hover:text-text-heading hover:bg-surface-container-low transition-colors font-body-md-medium text-body-md-medium" type="button">
+<span class="material-symbols-outlined text-[20px]">save</span>
+<span>Save draft &amp; exit</span>
+</button>
+<!-- Right Flow Buttons -->
+<div class="flex items-center gap-space-md">
+<button class="flex items-center gap-space-xs h-10 px-space-lg rounded-xl bg-surface-card border border-border-subtle hover:bg-surface-container-low hover:border-outline-variant text-text-heading font-body-md-bold text-body-md-bold shadow-xs transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">arrow_back</span>
+<span>Back to Details</span>
+</button>
+<button class="flex items-center gap-space-xs h-10 px-space-xl rounded-xl bg-primary-container hover:bg-primary text-on-primary font-body-md-bold text-body-md-bold shadow-sm transition-all" type="button">
+<span>Continue to Review &amp; Submit</span>
+<span class="material-symbols-outlined text-[18px]">arrow_forward</span>
+</button>
+</div>
+</div>
+
+
+</body></html>

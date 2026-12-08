@@ -1,0 +1,52 @@
+name: Bug report
+description: Something does not work as specified.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Log in as Student
+        2. Open ...
+        3. Click ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+      description: What should happen? Cite the SRS requirement if known (e.g. M4-FE-2).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Frontend (web), Backend (api), Language service (Flask), Documentation, Repository / CI]
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: User role affected
+      multiple: true
+      options: [Guest, Student, Tutor, Content Checker, Administrator, N/A]
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Browser and version, OS, screen width, branch/commit
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or logs
+      description: Remove any secrets or personal data before pasting.

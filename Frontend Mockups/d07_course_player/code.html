@@ -1,0 +1,573 @@
+<!DOCTYPE html><html class="h-full" lang="en" style="width: 1280px; height: 1024px; overflow: hidden; position: relative;"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Tutorial.com - Home</title>
+<!-- Google Fonts: Inter -->
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Tailwind CSS CDN -->
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              navy: '#1E3A8A',
+              teal: '#0E5A6E',
+              blue: '#2563EB',
+              activeBg: '#E8F0FE',
+            }
+          }
+        }
+      }
+    }
+  </script>
+<!-- Custom Scrollbar & Utilities Styling -->
+<style data-purpose="scrollbar-and-globals">
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    /* Sleek custom scrollbars matching desktop web app standards */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+<meta content="web_dashboard" name="shell-type"></head>
+<body class="bg-[#F8FAFC] text-slate-800 antialiased h-full overflow-hidden flex flex-col">
+<!-- BEGIN: TopNavigation -->
+<header class="h-16 bg-white border-b border-[#E2E8F0] sticky top-0 z-50 px-5 flex items-center justify-between flex-shrink-0" data-purpose="main-header">
+<!-- Left Section: Menu Toggle & Brand Logo -->
+<div class="flex items-center gap-4 flex-shrink-0">
+<button aria-label="Toggle sidebar" class="p-2 text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors" type="button">
+<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+<path d="M4 6h16M4 12h16M4 18h16" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</button>
+<a class="flex items-center gap-2" href="#">
+<img alt="Tutorial.com" class="h-8 w-auto object-contain" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAHKqtc_zDg3Y82X76L1r9ypv6nUnkKSfecZEDbNoSZ7IiexH6MQalhNerZgbqhBd5le_LA943C7WdYS27iaMfjyeW7th_2P4Bg4x5mnIBytlVEen-ueubO3Intwrq2MvI80aT0yYZbi2qIbq97P0NyPV4isJdMXXbwi2mLQfpB2DgAZH8N6sv45MAnpXOmF1kGbOzKdVCimqgu3N0UMyClQug7gUjrmSTSvWLyxTkiMYlT7apVOKRitRNQO1Nd1HnoGfc">
+</a>
+</div>
+<!-- Center Section: Centered Search Pill Field -->
+<div class="flex-1 max-w-2xl px-6">
+<div class="w-full flex items-center bg-[#F8FAFC] border border-[#E2E8F0] rounded-full pl-4 pr-1.5 py-1 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100 transition-all shadow-sm">
+<svg class="w-4 h-4 text-slate-400 mr-2 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+<circle cx="11" cy="11" r="8"></circle>
+<line x1="21" x2="16.65" y1="21" y2="16.65"></line>
+</svg>
+<input class="w-full bg-transparent border-none text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-0 p-0" placeholder="Search for courses, videos, tutors..." type="search">
+<button class="ml-2 bg-slate-100 hover:bg-slate-200 border-l border-[#E2E8F0] text-xs font-semibold px-4 py-1.5 rounded-full text-slate-700 transition-colors" type="button">
+          Search
+        </button>
+</div>
+</div>
+<!-- Right Section: Actions & User Avatar -->
+<div class="flex items-center gap-3.5 flex-shrink-0">
+<!-- Create Content Button -->
+<button class="rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 font-medium px-3.5 py-1.5 flex items-center gap-1.5 text-sm transition-colors" type="button">
+<span class="material-symbols-outlined text-base">add</span>
+<span class="">Create</span>
+</button>
+<!-- Notification Bell with Red Dot -->
+<button aria-label="Notifications" class="relative p-2 text-slate-600 hover:text-slate-900 rounded-full hover:bg-slate-100 transition-colors" type="button">
+<span class="material-symbols-outlined text-[22px]">notifications</span>
+<span class="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full ring-2 ring-white"></span>
+</button>
+<!-- User Avatar Badge (BA) -->
+<div class="w-9 h-9 rounded-full bg-gradient-to-tr from-cyan-600 to-blue-600 flex items-center justify-center text-white font-bold text-xs shadow cursor-pointer select-none ring-2 ring-blue-100">
+        BA
+      </div>
+</div>
+</header>
+<!-- END: TopNavigation -->
+<!-- BEGIN: MainLayoutContainer -->
+<div class="flex flex-1 overflow-hidden">
+<!-- BEGIN: LeftSidebar -->
+<aside class="w-16 bg-white border-r border-[#E2E8F0] flex flex-col items-center py-4 space-y-5 flex-shrink-0 select-none z-20" data-purpose="sidebar-collapsed">
+<!-- Home Active -->
+<a class="p-2.5 rounded-xl bg-blue-50 text-blue-600 flex flex-col items-center gap-1 hover:bg-blue-100 transition-colors" href="#" title="Home">
+<span class="material-symbols-outlined text-[22px]">home</span>
+<span class="text-[10px] font-semibold">Home</span>
+</a>
+<!-- Explore -->
+<a class="p-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex flex-col items-center gap-1 transition-colors" href="#" title="Explore">
+<span class="material-symbols-outlined text-[22px]">explore</span>
+<span class="text-[10px] font-medium">Explore</span>
+</a>
+<!-- Subscriptions / Courses -->
+<a class="p-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex flex-col items-center gap-1 transition-colors" href="#" title="Subscriptions">
+<span class="material-symbols-outlined text-[22px]">subscriptions</span>
+<span class="text-[10px] font-medium">Courses</span>
+</a>
+<!-- Library / You -->
+<a class="p-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex flex-col items-center gap-1 transition-colors" href="#" title="Library">
+<span class="material-symbols-outlined text-[22px]">video_library</span>
+<span class="text-[10px] font-medium">You</span>
+</a>
+<div class="w-8 border-t border-[#E2E8F0] my-1"></div>
+<!-- AskTutor AI Quick Tab -->
+<a class="p-2.5 rounded-xl text-blue-600 hover:bg-blue-50 flex flex-col items-center gap-1 transition-colors" href="#" title="AskTutor AI">
+<span class="material-symbols-outlined text-[22px]">auto_awesome</span>
+<span class="text-[10px] font-medium">AI</span>
+</a>
+<!-- History -->
+<a class="p-2.5 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex flex-col items-center gap-1 transition-colors" href="#" title="History">
+<span class="material-symbols-outlined text-[22px]">history</span>
+<span class="text-[10px] font-medium">History</span>
+</a>
+</aside>
+<!-- END: LeftSidebar -->
+<!-- BEGIN: MainContentArea -->
+<main class="flex-1 bg-[#F8FAFC] overflow-y-auto p-6" data-purpose="primary-feed"><div class="flex flex-col w-full">
+<div class="grid grid-cols-12 gap-6 items-start">
+<!-- LEFT COLUMN: Primary Video Player, Lesson Info & Resources (~70% width) -->
+<div class="col-span-12 xl:col-span-8 flex flex-col gap-5 min-w-0">
+<!-- Video Player Canvas Container -->
+<div class="relative w-full aspect-video bg-[#090D16] rounded-2xl overflow-hidden shadow-xl flex flex-col justify-between group select-none">
+<!-- Visual Presentation Floor: Architectural Tech Diagram Simulation -->
+<div class="absolute inset-0 flex items-center justify-center p-8 pointer-events-none opacity-90">
+<svg class="w-full h-full max-h-[380px] text-sky-400/80" fill="none" viewBox="0 0 840 460" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="gridGrad" x1="0%" x2="100%" y1="0%" y2="100%">
+<stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.15"></stop>
+<stop offset="100%" stop-color="#2563EB" stop-opacity="0.03"></stop>
+</linearGradient>
+<linearGradient id="nodeGrad" x1="0%" x2="100%" y1="0%" y2="0%">
+<stop offset="0%" stop-color="#2563EB"></stop>
+<stop offset="100%" stop-color="#0EA5E9"></stop>
+</linearGradient>
+</defs>
+<rect fill="url(#gridGrad)" height="440" rx="16" stroke="#1E293B" stroke-dasharray="4 4" width="820" x="10" y="10"></rect>
+<!-- Sharding Gateway -->
+<rect fill="#0F172A" height="54" rx="8" stroke="#38BDF8" stroke-width="1.5" width="180" x="50" y="200"></rect>
+<text fill="#E2E8F0" font-family="monospace" font-size="12" font-weight="600" x="72" y="225">ROUTER / SHARD KEY</text>
+<text fill="#38BDF8" font-family="monospace" font-size="10" x="80" y="242">hash(user_id) % 3</text>
+<!-- Connection Lines -->
+<path d="M 230 227 C 320 227, 330 110, 420 110" fill="none" stroke="#2563EB" stroke-dasharray="6 4" stroke-width="2"></path>
+<path d="M 230 227 L 420 227" fill="none" stroke="#38BDF8" stroke-width="2"></path>
+<path d="M 230 227 C 320 227, 330 345, 420 345" fill="none" stroke="#2563EB" stroke-dasharray="6 4" stroke-width="2"></path>
+<!-- Shard 01 -->
+<rect fill="#111827" height="74" rx="10" stroke="#475569" stroke-width="1.5" width="220" x="420" y="73"></rect>
+<circle cx="445" cy="110" fill="#22C55E" r="5"></circle>
+<text fill="#F8FAFC" font-family="sans-serif" font-size="13" font-weight="600" x="460" y="105">Shard DB #01 (Ranges 00-33)</text>
+<text fill="#94A3B8" font-family="monospace" font-size="11" x="460" y="125">Storage: 412 GB | 14k IOPS</text>
+<!-- Shard 02 (Active Target) -->
+<rect fill="#0F2042" height="74" rx="10" stroke="#38BDF8" stroke-width="2" width="220" x="420" y="190"></rect>
+<circle cx="445" cy="227" fill="#38BDF8" r="5"></circle>
+<text fill="#60A5FA" font-family="sans-serif" font-size="13" font-weight="700" x="460" y="222">Shard DB #02 (Ranges 34-67)</text>
+<text fill="#38BDF8" font-family="monospace" font-size="11" x="460" y="242">&gt; Active Query: SELECT *</text>
+<!-- Shard 03 -->
+<rect fill="#111827" height="74" rx="10" stroke="#475569" stroke-width="1.5" width="220" x="420" y="308"></rect>
+<circle cx="445" cy="345" fill="#22C55E" r="5"></circle>
+<text fill="#F8FAFC" font-family="sans-serif" font-size="13" font-weight="600" x="460" y="340">Shard DB #03 (Ranges 68-99)</text>
+<text fill="#94A3B8" font-family="monospace" font-size="11" x="460" y="360">Storage: 388 GB | 11k IOPS</text>
+<circle cx="310" cy="227" fill="#38BDF8" r="4"></circle>
+</svg>
+</div>
+<!-- Top Badges Floating Overlay -->
+<div class="relative z-10 flex items-center justify-between p-4 bg-gradient-to-b from-black/80 via-black/30 to-transparent">
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-white font-caption-sm text-caption-sm">
+<span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+              PLAYING • 1080p60 HD
+            </span>
+<span class="px-2.5 py-1 rounded-md bg-white/10 backdrop-blur-md text-slate-200 font-caption-sm text-caption-sm">
+              Module 3: Scaling Basics
+            </span>
+</div>
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-black/60 backdrop-blur-md border border-white/10 text-slate-300 hover:text-white font-caption-sm text-caption-sm transition-colors">
+<span class="material-symbols-outlined text-[15px] text-primary-fixed">autorenew</span>
+              Auto-play Next: ON
+            </button>
+</div>
+</div>
+<!-- Subtitles Translucent Bar -->
+<div class="relative z-10 flex justify-center px-6 mb-2">
+<p class="bg-slate-900/90 text-white backdrop-blur-sm px-4 py-1.5 rounded-lg font-body-md text-body-md text-center shadow-lg border border-white/5 tracking-wide">
+            Horizontal partitioning distributes database rows across distinct server shards.
+          </p>
+</div>
+<!-- Player Controls Bar -->
+<div class="relative z-10 p-3 bg-gradient-to-t from-black/95 via-black/80 to-transparent flex flex-col gap-2">
+<!-- Scrubber Progress Bar -->
+<div class="relative w-full h-1.5 hover:h-2.5 bg-slate-700/60 rounded-full cursor-pointer transition-all flex items-center group/scrubber">
+<div class="h-full bg-primary-container rounded-full relative" style="width: 44.5%;">
+<div class="absolute right-0 top-1/2 -translate-y-1/2 w-3.5 h-3.5 bg-white rounded-full shadow-md scale-0 group-hover/scrubber:scale-100 transition-transform"></div>
+</div>
+</div>
+<!-- Bottom Actions Bar -->
+<div class="flex items-center justify-between text-white pt-1">
+<div class="flex items-center gap-3">
+<button aria-label="Pause" class="text-white hover:text-primary-fixed-dim transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[28px]" style="font-variation-settings: 'FILL' 1;">pause</span>
+</button>
+<button aria-label="Next lesson" class="text-slate-300 hover:text-white transition-colors flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">skip_next</span>
+</button>
+<div class="flex items-center gap-1.5 ml-1">
+<button aria-label="Mute / Unmute" class="text-slate-300 hover:text-white transition-colors">
+<span class="material-symbols-outlined text-[22px]">volume_up</span>
+</button>
+<div class="w-16 h-1 bg-slate-600 rounded-full cursor-pointer overflow-hidden">
+<div class="bg-white h-full w-3/4"></div>
+</div>
+</div>
+<span class="text-slate-300 font-caption-sm text-caption-sm ml-2 tabular-nums">
+                18:45 <span class="text-slate-500">/</span> 42:10
+              </span>
+</div>
+<div class="flex items-center gap-3">
+<button class="px-2 py-0.5 rounded bg-primary-container text-white font-caption-sm text-caption-sm font-semibold">
+                CC
+              </button>
+<span class="text-slate-300 hover:text-white font-caption-sm text-caption-sm cursor-pointer font-medium px-1">
+                EN
+              </span>
+<button class="px-1.5 py-0.5 rounded text-slate-300 hover:text-white font-caption-sm text-caption-sm transition-colors">
+                1.0x
+              </button>
+<button aria-label="Settings" class="text-slate-300 hover:text-white transition-colors">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+</button>
+<button aria-label="Fullscreen" class="text-slate-300 hover:text-white transition-colors">
+<span class="material-symbols-outlined text-[22px]">fullscreen</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Video Meta & Header Row -->
+<div class="flex flex-col gap-4">
+<!-- Series Breadcrumb Tag -->
+<div class="flex items-center gap-2 text-text-body font-caption-md text-caption-md">
+<span class="material-symbols-outlined text-[16px] text-primary">school</span>
+<span>Part of: <strong class="font-body-md-bold text-text-heading hover:text-primary transition-colors cursor-pointer">Full Stack Web Development</strong></span>
+<span class="text-slate-400">•</span>
+<span class="text-slate-600">Module 3, Lecture 4</span>
+</div>
+<!-- Lesson Title (H1) -->
+<h1 class="font-headline-lg text-headline-lg text-text-heading tracking-tight">
+          Module 3: Scaling Basics
+        </h1>
+<!-- Tutor Identity & Action CTA Buttons -->
+<div class="flex flex-wrap items-center justify-between gap-4 pb-2">
+<!-- Left: Tutor Profile -->
+<div class="flex items-center gap-3">
+<div class="w-11 h-11 rounded-full bg-slate-900 border border-slate-700 text-sky-400 font-body-md-bold text-body-md-bold flex items-center justify-center shadow-sm">
+              TG
+            </div>
+<div class="flex flex-col">
+<div class="flex items-center gap-1.5">
+<span class="font-body-md-bold text-body-md-bold text-text-heading">Tech Guru</span>
+<span class="material-symbols-outlined text-[16px] text-primary" style="font-variation-settings: 'FILL' 1;" title="Verified Educator">verified</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-text-body">24.5K subscribers</span>
+</div>
+</div>
+<!-- Right: Interactive Control CTAs -->
+<div class="flex flex-wrap items-center gap-2.5">
+<!-- Mark as Completed CTA -->
+<button class="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary-container text-white font-body-md-medium text-body-md-medium shadow-sm hover:bg-primary transition-all active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]">check_circle</span>
+              Mark as completed
+            </button>
+<!-- Next Lesson CTA -->
+<button class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-border-subtle text-text-heading font-body-md-medium text-body-md-medium hover:bg-slate-50 transition-all shadow-sm">
+              Next lesson
+              <span class="material-symbols-outlined text-[18px] text-slate-500">arrow_forward</span>
+</button>
+<!-- Ask AskTutor AI Button -->
+<button class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-50 to-blue-50 border border-sky-200 text-primary font-body-md-medium text-body-md-medium hover:border-sky-300 hover:shadow-sm transition-all">
+<span class="material-symbols-outlined text-[18px] text-ai-sky" style="font-variation-settings: 'FILL' 1;">auto_awesome</span>
+              Ask AskTutor
+            </button>
+<!-- Icon Actions Group -->
+<div class="flex items-center border border-border-subtle rounded-xl bg-white p-0.5 shadow-sm">
+<button class="flex items-center gap-1 px-3 py-2 text-text-body hover:text-text-heading font-caption-md text-caption-md hover:bg-slate-50 rounded-lg transition-colors" title="Like">
+<span class="material-symbols-outlined text-[18px]">thumb_up</span>
+<span>3.4K</span>
+</button>
+<div class="h-4 w-px bg-slate-200"></div>
+<button class="p-2 text-text-body hover:text-text-heading hover:bg-slate-50 rounded-lg transition-colors" title="Share">
+<span class="material-symbols-outlined text-[18px]">share</span>
+</button>
+<div class="h-4 w-px bg-slate-200"></div>
+<button class="p-2 text-text-body hover:text-text-heading hover:bg-slate-50 rounded-lg transition-colors" title="More options">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Collapsible Lecture Overview & Downloadable Resources Card -->
+<div class="bg-surface-card rounded-2xl border border-border-subtle p-5 shadow-sm flex flex-col gap-4">
+<div class="flex items-center justify-between border-b border-border-subtle pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[20px]">description</span>
+<h2 class="font-headline-sm text-headline-sm text-text-heading">Lecture Overview &amp; Key Concepts</h2>
+</div>
+<span class="font-caption-sm text-caption-sm px-2.5 py-0.5 rounded-full bg-slate-100 text-text-body">Updated Yesterday</span>
+</div>
+<div class="font-body-md text-body-md text-text-body space-y-2.5 leading-relaxed">
+<p>
+            In this lecture, we explore the structural transitions from monolithic backend architectures to horizontally partitioned databases. We detail how to assess read-heavy versus write-heavy load profiles, configure consistent hashing algorithms on routing proxies, and manage data redundancy safely.
+          </p>
+<ul class="list-disc list-inside space-y-1 text-slate-700 font-body-md-medium text-body-md-medium">
+<li>Vertical vs Horizontal scaling trade-offs (CPU bottlenecks vs distributed consensus)</li>
+<li>Shard key selection strategies to prevent hot-spot degradation</li>
+<li>Zero-downtime shard rebalancing and replication fallbacks</li>
+</ul>
+</div>
+<!-- Downloadable Lesson Notes Pill Card -->
+<div class="mt-1 pt-3 border-t border-border-subtle flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/80">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-rose-50 border border-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+<span class="material-symbols-outlined text-[22px]">picture_as_pdf</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md-bold text-body-md-bold text-text-heading truncate">Lecture-03-Scaling-Architecture.pdf</span>
+<span class="font-caption-sm text-caption-sm text-text-body">1.8 MB • Complete diagrams &amp; code cheatsheets</span>
+</div>
+</div>
+<a class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary-container text-white font-caption-md text-caption-md font-semibold hover:bg-primary transition-colors flex-shrink-0 shadow-sm" download="" href="#download">
+<span class="material-symbols-outlined text-[16px]">download</span>
+            Download
+          </a>
+</div>
+</div>
+</div>
+<!-- RIGHT COLUMN: Course Content Accordion Panel (~30% width) -->
+<div class="col-span-12 xl:col-span-4 flex flex-col min-w-0">
+<div class="bg-surface-card rounded-2xl border border-border-subtle shadow-sm flex flex-col overflow-hidden sticky top-2">
+<!-- Panel Header -->
+<div class="p-4 border-b border-border-subtle bg-white">
+<div class="flex items-center justify-between mb-1.5">
+<span class="font-caption-sm text-caption-sm uppercase tracking-wider text-primary font-bold">Course Syllabus</span>
+<span class="font-caption-sm text-caption-sm text-text-body font-semibold">12% Complete</span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-text-heading font-bold mb-3 truncate">
+            Full Stack Web Development
+          </h2>
+<!-- Course Progress Bar -->
+<div class="space-y-1.5 mb-3">
+<div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+<div class="h-full bg-primary rounded-full transition-all duration-300" style="width: 12.5%;"></div>
+</div>
+<p class="font-caption-sm text-caption-sm text-text-body">
+              6 of 48 lessons completed
+            </p>
+</div>
+<!-- Lesson Filter Input -->
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">search</span>
+<input class="w-full bg-slate-50 border border-slate-200 rounded-lg pl-9 pr-3 py-1.5 text-xs text-text-heading placeholder-slate-400 focus:outline-none focus:bg-white focus:border-primary transition-all" placeholder="Filter lessons..." type="text">
+</div>
+</div>
+<!-- Accordions Container -->
+<div class="divide-y divide-border-subtle max-h-[660px] overflow-y-auto">
+<!-- SECTION 1: Completed -->
+<div class="flex flex-col bg-slate-50/50">
+<button class="w-full p-3.5 flex items-center justify-between text-left hover:bg-slate-100/70 transition-colors" onclick="this.nextElementSibling.classList.toggle('hidden')">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-emerald-600 text-[20px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<div class="truncate">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">1. Web Architecture Basics</div>
+<div class="font-caption-sm text-caption-sm text-emerald-700">4 of 4 completed • 1h 8m</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-slate-400 text-[20px]">expand_more</span>
+</button>
+<div class="divide-y divide-slate-100 bg-white">
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">1.1 Web Protocols HTTP &amp; HTTPS</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">12:30</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">1.2 Client-Server Architecture</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">18:15</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">1.3 DNS Resolution &amp; Routing</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">22:40</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">1.4 Static vs Dynamic Content</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">15:10</span>
+</div>
+</div>
+</div>
+<!-- SECTION 2: In Progress -->
+<div class="flex flex-col">
+<button class="w-full p-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors" onclick="this.nextElementSibling.classList.toggle('hidden')">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-slate-400 text-[20px]">folder</span>
+<div class="truncate">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">2. Backend Foundations</div>
+<div class="font-caption-sm text-caption-sm text-text-body">2 of 8 completed • 3h 10m</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-slate-400 text-[20px]">expand_more</span>
+</button>
+<div class="divide-y divide-slate-100 bg-white">
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">2.1 Node.js Event Loop</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">25:00</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">2.2 Express Middleware &amp; Routing</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">30:15</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-slate-300">radio_button_unchecked</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">2.3 REST API Design Best Practices</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">28:40</span>
+</div>
+</div>
+</div>
+<!-- SECTION 3: Currently Active Section -->
+<div class="flex flex-col bg-blue-50/20">
+<div class="w-full p-3.5 flex items-center justify-between bg-blue-50/50 border-l-4 border-primary">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-primary text-[20px]">play_circle</span>
+<div class="truncate">
+<div class="font-body-md-bold text-body-md-bold text-primary truncate">3. High Availability &amp; Scaling</div>
+<div class="font-caption-sm text-caption-sm text-primary/80">3 of 6 completed • In progress</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-primary text-[20px]">expand_less</span>
+</div>
+<div class="divide-y divide-blue-50 bg-white">
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">3.1 Vertical vs Horizontal Scaling</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">20:10</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">3.2 Load Balancers &amp; NGINX Reverse Proxy</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">24:15</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-emerald-600" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">3.3 Caching Layers with Redis</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">32:00</span>
+</div>
+<!-- CURRENTLY ACTIVE LESSON -->
+<div class="px-3.5 py-3 flex items-center justify-between bg-[#EFF6FF] border-l-4 border-primary">
+<div class="flex items-center gap-2.5 min-w-0">
+<div class="w-4 h-4 rounded-full bg-primary flex items-center justify-center flex-shrink-0 animate-pulse">
+<span class="material-symbols-outlined text-[12px] text-white" style="font-variation-settings: 'FILL' 1;">volume_up</span>
+</div>
+<div class="truncate">
+<span class="font-body-md-bold text-body-md-bold text-primary block truncate">3.4 Module 3: Scaling Basics</span>
+<span class="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-primary text-white font-caption-sm text-[10px] uppercase font-bold tracking-wider">Now Playing</span>
+</div>
+</div>
+<span class="font-caption-sm text-caption-sm text-primary font-bold tabular-nums flex-shrink-0">42:10</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group opacity-80">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-slate-300">radio_button_unchecked</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">3.5 Database Sharding &amp; Partitioning</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">35:50</span>
+</div>
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 transition-colors cursor-pointer group opacity-80">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-[18px] text-slate-300">radio_button_unchecked</span>
+<span class="font-body-md text-body-md text-slate-600 group-hover:text-text-heading truncate">3.6 Microservices Communication &amp; gRPC</span>
+</div>
+<span class="font-caption-sm text-caption-sm text-slate-400 tabular-nums">40:15</span>
+</div>
+</div>
+</div>
+<!-- SECTION 4: DevOps & Cloud Deployment (Collapsed) -->
+<div class="flex flex-col">
+<button class="w-full p-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors" onclick="this.nextElementSibling.classList.toggle('hidden')">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="material-symbols-outlined text-slate-400 text-[20px]">lock</span>
+<div class="truncate">
+<div class="font-body-md-bold text-body-md-bold text-text-heading truncate">4. DevOps &amp; Cloud Deployment</div>
+<div class="font-caption-sm text-caption-sm text-slate-400">0 of 12 completed • 6h 45m</div>
+</div>
+</div>
+<span class="material-symbols-outlined text-slate-400 text-[20px]">chevron_right</span>
+</button>
+<div class="hidden divide-y divide-slate-100 bg-white">
+<div class="px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-50 text-slate-400">
+<span class="font-body-md text-body-md truncate">4.1 Docker Containerization Essentials</span>
+<span class="font-caption-sm text-caption-sm tabular-nums">34:20</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Course Footer Support Helper -->
+<div class="p-3 bg-slate-50 border-t border-border-subtle flex items-center justify-between text-text-body font-caption-sm text-caption-sm">
+<span class="flex items-center gap-1.5 text-slate-600">
+<span class="material-symbols-outlined text-[16px] text-primary">help_outline</span>
+            Need assistance with this chapter?
+          </span>
+<a class="text-primary font-semibold hover:underline" href="#">Ask in Forum</a>
+</div>
+</div>
+</div>
+</div>
+</div></main>
+<!-- END: MainContentArea -->
+</div>
+<!-- END: MainLayoutContainer -->
+<div aria-hidden="true" data-snapdom-sandbox="true" id="snapdom-sandbox" style="position: absolute; left: -9999px; top: -9999px; width: 0px; height: 0px; overflow: hidden;"></div>
+</body></html>

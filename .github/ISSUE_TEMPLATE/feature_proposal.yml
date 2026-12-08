@@ -1,0 +1,42 @@
+name: Feature proposal / scope change
+description: Propose something NOT already in the approved SRS V4 Final.
+title: "[Proposal]: "
+labels: ["enhancement", "scope-change"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Read this first.** The approved SRS V4 Final is the source of truth.
+        A feature that is not in the SRS is a **scope change**. It needs team approval and, where applicable, **supervisor approval** before anyone implements it.
+        Excluded by the SRS (Table 1.1): quizzes, exams, homework, certificates, live classes, mobile apps, non-programming subjects.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What do you want to add or change?
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why is it needed?
+    validations:
+      required: true
+  - type: textarea
+    id: srs-impact
+    attributes:
+      label: SRS impact
+      description: Which requirements, constraints, screens or data entities would change? Does it conflict with any approved requirement?
+    validations:
+      required: true
+  - type: dropdown
+    id: approval
+    attributes:
+      label: Approval needed
+      options: [Team only (technical decision), Team + supervisor (scope or requirement change)]
+    validations:
+      required: true
+  - type: textarea
+    id: effort
+    attributes:
+      label: Estimated effort and risks

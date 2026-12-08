@@ -1,0 +1,54 @@
+# Baseline repository checks. They run without any application code.
+# App-specific CI (lint, test and build) is added when apps/web is scaffolded in Phase 1.
+name: Repository hygiene
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+
+# Least privilege: the workflow only needs to read the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-hygiene-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    name: Secrets, env files and file sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: No environment or key files are tracked
+        run: |
+          bad=$(git ls-files | grep -E '(^|/)\.env($|\.)|\.(pem|key|p12|pfx)$|(^|/)id_rsa' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::Sensitive files are tracked:"; echo "$bad"; exit 1
+          fi
+          echo "OK: no environment or key files tracked."
+
+      - name: No obvious credentials in tracked text files
+        run: |
+          pattern='BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|sk-ant-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|mongodb(\+srv)?://[^ <"'"'"']+:[^ <"'"'"']+@'
+          hits=$(git ls-files -z -- ':!:.github/workflows/' | xargs -0 grep -IlE "$pattern" || true)
+          if [ -n "$hits" ]; then
+            echo "::error::Possible credentials found in:"; echo "$hits"; exit 1
+          fi
+          echo "OK: no credential patterns found."
+
+      - name: No file exceeds 50 MB
+        run: |
+          big=$(git ls-files -z | xargs -0 -I{} find "{}" -maxdepth 0 -type f -size +50M)
+          if [ -n "$big" ]; then
+            echo "::error::Files over 50 MB (use releases or external storage):"; echo "$big"; exit 1
+          fi
+          echo "OK: all files are under 50 MB."
