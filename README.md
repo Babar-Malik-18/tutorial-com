@@ -13,9 +13,15 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 
 | | |
 |---|---|
-| **Team** | Syed M. Ahmed Zaidi · Babar Ali · Ahmad Abdullah Khan |
 | **Supervisor** | Sir Sharif Hussain |
 | **Source of truth** | [`Tutorial.com_SRS_SDS_Completed V4 Final.pdf`](Tutorial.com_SRS_SDS_Completed%20V4%20Final.pdf) (exported from the `.docx` of the same name) |
+
+
+## Team Members
+
+- **Babar Malik** — GitHub: [Babar-Malik-18](https://github.com/Babar-Malik-18)
+- **Syed M. Ahmed Zaidi**
+- **Ahmad Abdullah Khan**
 
 ---
 
