@@ -1,0 +1,96 @@
+import { readKey, writeKey } from "@/lib/storage/localStore";
+import { ApiError } from "../errors";
+
+/**
+ * Client-side cache of server data. The UI reads through synchronous, reactive snapshots
+ * (useSyncExternalStore), so the http adapter mirrors what the API returns into localStorage under
+ * these keys and the same hooks keep working. The server stays the source of truth: every write goes to the API
+ * first, then the cache is refreshed from the API's answer. The cache is cleared on sign-out.
+ */
+const PREFIX = "tutorial-com:http:";
+export const cacheKey = (name, id = "") => `${PREFIX}${name}${id ? `:${id}` : ""}`;
+export const SESSION_KEY = "tutorial-com:session";
+const OWNED = ["applications", "profile", "settings", "notifications", "activity", "content", "checkers"];
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+const csrfToken = () => (typeof document === "undefined" ? "" : (document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1] ?? ""));
+
+async function send(path, { method = "GET", body }) {
+  const headers = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET") headers["x-csrf-token"] = csrfToken();
+  return fetch(`${BASE_URL}${path}`, { method, credentials: "include", headers, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+
+let refreshing = null;
+/** One refresh at a time: the rotating refresh token is single-use. */
+const refreshSession = () => (refreshing ??= send("/auth/refresh", { method: "POST" }).finally(() => { refreshing = null; }));
+
+/** JSON request against the API. An expired access token is renewed once, transparently. */
+export async function request(path, options = {}) {
+  let res;
+  try {
+    res = await send(path, options);
+    if (res.status === 401 && (!path.startsWith("/auth/") || path === "/auth/logout")) {
+      const renewed = await refreshSession();
+      if (renewed.ok) res = await send(path, options);
+    }
+  } catch {
+    throw new ApiError("NETWORK", "Could not reach the server. Check your connection and try again.");
+  }
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new ApiError(payload.error?.code ?? `HTTP_${res.status}`, payload.error?.message ?? "Request failed.", payload.error?.details);
+  }
+  return payload.data;
+}
+
+/** Writes only when the value changed, so unchanged refreshes cause no re-render. */
+function put(key, value) {
+  if (JSON.stringify(readKey(key, undefined)) !== JSON.stringify(value)) writeKey(key, value);
+}
+
+export const clearCache = () => OWNED.forEach((name) => writeKey(cacheKey(name), null));
+
+/** Loads everything the signed-in user's screens read synchronously. A dead session signs the user out. */
+export async function hydrate(user) {
+  if (!user) return;
+  try {
+    const [me, profile, settings, notifications, activity, content, applications] = await Promise.all([
+      request("/auth/me"),
+      request("/profile"),
+      request("/settings"),
+      request("/notifications"),
+      request("/activity"),
+      request("/content"),
+      request("/tutor-applications"),
+    ]);
+    // Roles and name come from the server, so a role change (for example an approved Tutor) takes effect without signing in again.
+    const session = readKey(SESSION_KEY, null);
+    const same = (a, b) => a.roles.join() === b.roles.join() && a.tutorId === b.tutorId && a.name === b.name;
+    if (session && !same(session.user, me.user)) {
+      writeKey(SESSION_KEY, { user: me.user, activeMode: me.user.roles.includes(session.activeMode) ? session.activeMode : "student" });
+    }
+    put(cacheKey("profile", user.id), profile);
+    put(cacheKey("settings", user.id), settings);
+    put(cacheKey("notifications", user.id), notifications.items);
+    put(cacheKey("activity", user.id), activity.items);
+    put(cacheKey("content"), content.items);
+    put(cacheKey("applications"), applications.items);
+    if (me.user.roles.includes("admin")) put(cacheKey("checkers"), (await request("/reviews/checkers")).items);
+  } catch (error) {
+    if (error.code === "UNAUTHENTICATED") {
+      clearCache();
+      writeKey(SESSION_KEY, null);
+    }
+  }
+}
+
+export const refresh = {
+  profile: async (userId) => put(cacheKey("profile", userId), await request("/profile")),
+  notifications: async (userId) => put(cacheKey("notifications", userId), (await request("/notifications")).items),
+  activity: async (userId) => put(cacheKey("activity", userId), (await request("/activity")).items),
+  applications: async () => put(cacheKey("applications"), (await request("/tutor-applications")).items),
+  content: async () => put(cacheKey("content"), (await request("/content")).items),
+};
+export { put as putCache };

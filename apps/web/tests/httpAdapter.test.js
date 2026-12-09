@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { httpApi } from "@/lib/api/http";
+import { cacheKey } from "@/lib/api/http/remote";
+
+/** The http adapter against a fake fetch: request shape (credentials, CSRF), renewal of an expired session, and the cache. */
+const json = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+const ok = (data) => json(200, { success: true, data });
+let calls;
+
+function route(handlers) {
+  calls = [];
+  vi.stubGlobal("fetch", (url, init = {}) => {
+    const path = String(url).replace(/^.*\/api\/v1/, "");
+    calls.push({ path, method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined, credentials: init.credentials });
+    const handler = handlers[`${init.method ?? "GET"} ${path}`];
+    return handler ? handler(calls.length) : json(404, { success: false, error: { code: "NOT_FOUND", message: "no" } });
+  });
+}
+beforeEach(() => {
+  document.cookie = "csrf=tok123";
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("http adapter (M1, M2, M3 wiring)", () => {
+  it("sends cookies, JSON and the CSRF header on changes and returns the API's error code", async () => {
+    route({ "POST /auth/login": () => json(401, { success: false, error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." } }) });
+    await expect(httpApi.auth.login({ email: "a@b.co", password: "x" })).rejects.toMatchObject({ code: "INVALID_CREDENTIALS", message: "Invalid email or password." });
+    expect(calls[0]).toMatchObject({ method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "x-csrf-token": "tok123" } });
+  });
+
+  it("renews an expired session once and retries the request", async () => {
+    let first = true;
+    route({
+      "PUT /profile": () => (first ? ((first = false), json(401, { success: false, error: { code: "UNAUTHENTICATED", message: "x" } })) : ok({ name: "Ann", headline: "new", bio: "", picture: null })),
+      "POST /auth/refresh": () => ok({ user: {} }),
+      "GET /activity": () => ok({ items: [] }),
+    });
+    await httpApi.profiles.update("u1", { name: "Ann", headline: "new", bio: "" });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["PUT /profile", "POST /auth/refresh", "PUT /profile", "GET /activity"]);
+    expect(httpApi.profiles.get("u1").headline).toBe("new");
+  });
+
+  it("saving content posts, refreshes the cached list and reports the saved record", async () => {
+    const saved = { id: "c1", title: "Closures", status: "Draft" };
+    route({ "POST /content": () => json(201, { success: true, data: saved }), "GET /content": () => ok({ items: [saved] }) });
+    expect(await httpApi.review.saveSubmission("t", { type: "Video", title: "Closures" })).toEqual(saved);
+    expect(calls[0].body).toMatchObject({ type: "Video", title: "Closures", submit: false });
+    expect(httpApi.review.listSubmissions()).toEqual([saved]);
+    expect(httpApi.review.getSubmission("c1")).toEqual(saved);
+  });
+
+  it("surfaces validation details so forms can mark the fields", async () => {
+    route({ "POST /content": () => json(400, { success: false, error: { code: "VALIDATION_ERROR", message: "Fix", details: { title: "Enter a title of at least 5 characters." } } }) });
+    await expect(httpApi.review.saveSubmission("t", { type: "Video", title: "x" }, { submit: true })).rejects.toMatchObject({ details: { title: "Enter a title of at least 5 characters." } });
+  });
+
+  it("hides a private profile from others in the owner's preview, and reports a network failure plainly", async () => {
+    route({ "PUT /settings/privacy": () => ok({ preferences: { language: "en", categories: [] }, privacy: { profileVisible: false, showLearning: false }, notifications: { content: true, account: true, course: true } }), "GET /activity": () => ok({ items: [] }) });
+    await httpApi.settings.save("u1", "privacy", { profileVisible: false, showLearning: false });
+    expect(() => httpApi.profiles.getPublic("someone-else", "u1")).toThrow(/private/);
+    expect(window.localStorage.getItem(cacheKey("settings", "u1"))).toContain("profileVisible");
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
+    await expect(httpApi.auth.requestPasswordReset("a@b.co")).rejects.toMatchObject({ code: "NETWORK" });
+  });
+
+  it("falls back to the mock adapter for modules the API does not have yet", () => {
+    expect(typeof httpApi.catalog.listCourses).toBe("function");
+    expect(httpApi.catalog.listCourses().length).toBeGreaterThan(0);
+  });
+});

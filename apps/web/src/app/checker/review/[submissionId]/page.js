@@ -2,7 +2,9 @@ import { api } from "@/lib/api";
 import { ContentReview } from "./ContentReview";
 
 export function generateStaticParams() {
-  return api.review.listSubmissions().map((s) => ({ submissionId: s.id }));
+  const ids = api.review.listSubmissions().map((s) => ({ submissionId: s.id }));
+  // With the real API the submissions are not known at build time; Cache Components needs at least one sample, and real ids render on demand.
+  return ids.length ? ids : [{ submissionId: "sample" }];
 }
 
 export const metadata = { title: "Content review" };

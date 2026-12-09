@@ -1,153 +1,138 @@
+import { readKey, subscribe as subscribeStorage } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
+import { DEFAULT_SETTINGS } from "../mock/account";
+import { mockApi } from "../mock";
+import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
 
 /**
- * HTTP adapter (Phase 5). It has the same interface as the mock adapter.
- * Paths use the /api/v1 prefix. They are finalised against SRS Tables 5.2–5.7
- * (API-01…48) in the Phase 4 OpenAPI contract. The synchronous catalogue reads
- * and the snapshot reads used by the client hooks are wired up together with the backend in Phase 5.
+ * HTTP adapter: the mock adapter's interface, backed by apps/api (paths under /api/v1). Synchronous reads come from the
+ * server-mirrored cache in ./remote.js, which hydrate() fills after sign-in. Video storage is not configured (TBD-04),
+ * so uploads stay client-side: the file is validated and only its metadata is sent with the content.
  */
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+const EMPTY_LIST = Object.freeze([]);
+const NO_PROFILE = Object.freeze({ headline: "", bio: "", picture: null });
 
-async function request(path, { method = "GET", body } = {}) {
-  const res = await fetch(`${BASE_URL}${path}`, {
-    method,
-    credentials: "include",
-    headers: body ? { "Content-Type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload.success === false) {
-    throw new ApiError(payload.error?.code ?? `HTTP_${res.status}`, payload.error?.message ?? "Request failed.");
-  }
-  return payload.data;
-}
-
-const notYet = (name) => () => {
-  throw new ApiError("NOT_IMPLEMENTED", `${name} is connected to the API in Phase 5.`);
-};
-
-export const httpApi = {
-  /** Change notifications; Phase 5 replaces this with request revalidation. */
-  subscribe: () => () => {},
-  catalog: {
-    listCategories: notYet("catalog.listCategories"),
-    getCategory: notYet("catalog.getCategory"),
-    getTutor: notYet("catalog.getTutor"),
-    getCourse: notYet("catalog.getCourse"),
-    listCourseIds: notYet("catalog.listCourseIds"),
-    listCourses: notYet("catalog.listCourses"),
-    listTrending: notYet("catalog.listTrending"),
-    listRecommended: notYet("catalog.listRecommended"),
-    listRelated: notYet("catalog.listRelated"),
-    listByTutor: notYet("catalog.listByTutor"),
-  },
+/**
+ * Modules wired to apps/api. Everything else falls back to the mock adapter until its API module exists, so the
+ * app stays usable while the backend is built module by module (still mock: catalogue M8, learning M5, payments and
+ * withdrawals M10, engagement M4, subtitles M7, AskTutor M6).
+ */
+const wired = {
+  subscribe: subscribeStorage,
+  hydrate,
   auth: {
     listDemoUsers: () => [],
-    login: (credentials) => request("/auth/login", { method: "POST", body: credentials }),
-    signup: (data) => request("/auth/register", { method: "POST", body: data }),
-    logout: () => request("/auth/logout", { method: "POST" }),
-    findUser: notYet("auth.findUser"),
-    usersKey: "users",
-    grantsKey: "grants",
-    outboxKey: "outbox",
+    login: async (credentials) => (await request("/auth/login", { method: "POST", body: credentials })).user,
+    signup: async (data) => {
+      const { email } = await request("/auth/register", { method: "POST", body: data });
+      return { email, name: data.name.trim(), emailVerified: false, roles: ["student"] };
+    },
+    logout: async () => {
+      try {
+        await request("/auth/logout", { method: "POST" });
+      } catch {
+        // the cookies are cleared by the server when it can be reached; either way this browser forgets the user
+      } finally {
+        clearCache();
+      }
+    },
+    findUser: () => null, // the server decides roles; hydrate() signs out a dead session
+    usersKey: "tutorial-com:http:users",
+    grantsKey: "tutorial-com:http:grants",
+    outboxKey: "tutorial-com:http:outbox",
     listDevMessages: () => [],
-    verifyEmail: (email, code) => request("/auth/verify-email", { method: "POST", body: { email, code } }),
+    verifyEmail: async (email, code) => (await request("/auth/verify-email", { method: "POST", body: { email, code } })).user,
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
     requestPasswordReset: (email) => request("/auth/forgot-password", { method: "POST", body: { email } }),
-    checkResetToken: (token) => request("/auth/reset-password/check", { method: "POST", body: { token } }),
+    checkResetToken: (token) => request("/auth/reset-password/check", { method: "POST", body: { token } }).then(() => true, () => false),
     resetPassword: (token, password) => request("/auth/reset-password", { method: "POST", body: { token, password } }),
   },
   tutorApplications: {
-    key: "tutor-apps",
-    listAll: notYet("tutorApplications.listAll"),
-    getMine: notYet("tutorApplications.getMine"),
-    submit: (_user, input) => request("/tutor-applications", { method: "POST", body: input }),
-    decide: (id, { decision, note }) => request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note } }),
-  },
-  learning: {
-    getMyLearning: notYet("learning.getMyLearning"),
-    enroll: (_userId, courseId) => request(`/courses/${courseId}/enrollments`, { method: "POST" }),
-    setLessonComplete: (_userId, courseId, lessonId, completed) =>
-      request(`/courses/${courseId}/progress`, { method: "PUT", body: { lessonId, completed } }),
-    setLastLesson: (_userId, courseId, lessonId) =>
-      request(`/courses/${courseId}/progress/last-lesson`, { method: "PUT", body: { lessonId } }),
-  },
-  payments: {
-    checkout: ({ courseId }) => request("/payments/checkout", { method: "POST", body: { courseId } }),
-    listAll: notYet("payments.listAll"),
-    listForTutor: notYet("payments.listForTutor"),
-  },
-  withdrawals: {
-    key: "withdrawals",
-    listMine: notYet("withdrawals.listMine"),
-    listAll: notYet("withdrawals.listAll"),
-    request: (_user, input) => request("/withdrawals", { method: "POST", body: input }),
-    decide: (_actor, id, { decision, note }) => request(`/withdrawals/${id}/decision`, { method: "POST", body: { decision, note } }),
-  },
-  users: { list: notYet("users.list") },
-  engage: {
-    history: { key: (id) => `history:${id}`, list: notYet("engage.history.list"), record: () => {} },
-    likes: { key: (id) => `likes:${id}`, isLiked: notYet("engage.likes.isLiked"), count: notYet("engage.likes.count"), toggle: (_user, lessonId) => request(`/lessons/${lessonId}/like`, { method: "PUT" }) },
-    comments: {
-      key: (lessonId) => `comments:${lessonId}`,
-      list: notYet("engage.comments.list"),
-      add: (_user, lessonId, text) => request(`/lessons/${lessonId}/comments`, { method: "POST", body: { text } }),
-      remove: (_user, lessonId, commentId) => request(`/lessons/${lessonId}/comments/${commentId}`, { method: "DELETE" }),
+    key: cacheKey("applications"),
+    listAll: () => readKey(cacheKey("applications"), EMPTY_LIST),
+    getMine: (userId) => readKey(cacheKey("applications"), EMPTY_LIST).find((a) => a.userId === userId) ?? null,
+    async submit(_user, input) {
+      const created = await request("/tutor-applications", { method: "POST", body: input });
+      await refresh.applications();
+      return created;
     },
-    playlists: {
-      key: (id) => `playlists:${id}`,
-      list: notYet("engage.playlists.list"),
-      create: (_user, name) => request("/playlists", { method: "POST", body: { name } }),
-      addItem: (_user, playlistId, item) => request(`/playlists/${playlistId}/items`, { method: "POST", body: item }),
-      removeItem: (_user, playlistId, lessonId) => request(`/playlists/${playlistId}/items/${lessonId}`, { method: "DELETE" }),
+    async decide(id, { decision, note }) {
+      await request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note } });
+      await refresh.applications();
     },
-    notes: { sample: () => "" },
   },
   review: {
-    listCheckers: notYet("review.listCheckers"),
-    listSubmissions: notYet("review.listSubmissions"),
-    forwardToChecker: (submissionId, checkerId) =>
-      request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } }),
-    getSubmission: notYet("review.getSubmission"),
-    saveSubmission: (_tutorId, input, { submit = false } = {}) =>
-      request(input.id ? `/content/${input.id}` : "/content", { method: input.id ? "PUT" : "POST", body: { ...input, submit } }),
-    deleteDraft: (_tutorId, id) => request(`/content/${id}`, { method: "DELETE" }),
-    remove: (_actor, id, { reason } = {}) => request(`/content/${id}`, { method: "DELETE", body: { reason } }),
-    submitRecommendation: (submissionId, _checkerId, { recommendation, comments }) =>
-      request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } }),
-    decide: (submissionId, { decision, note, checkerId }) =>
-      request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } }),
-  },
-  uploads: { mock: false, upload: notYet("uploads.upload") },
-  subtitles: { listLanguages: notYet("subtitles.listLanguages"), getTrack: notYet("subtitles.getTrack") },
-  preferences: { languageKey: (userId) => `pref-language:${userId}`, setLanguage: notYet("preferences.setLanguage") },
-  askTutor: {
-    mock: false,
-    getHistory: notYet("askTutor.getHistory"),
-    ask: (_userId, lesson, { question, phrase }) => request("/ask-tutor/messages", { method: "POST", body: { lessonId: lesson.id, question, phrase } }),
-    rate: (_userId, _lessonId, messageId, rating) => request(`/ask-tutor/messages/${messageId}/rating`, { method: "PUT", body: { rating } }),
-    recommend: () => [],
-    chatKey: (userId, lessonId) => `asktutor:${userId}:${lessonId}`,
+    listCheckers: () => readKey(cacheKey("checkers"), EMPTY_LIST),
+    listSubmissions: () => readKey(cacheKey("content"), EMPTY_LIST),
+    getSubmission: (id) => readKey(cacheKey("content"), EMPTY_LIST).find((c) => c.id === id) ?? null,
+    forwardToChecker: async (submissionId, checkerId) => {
+      await request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } });
+      await refresh.content();
+    },
+    saveSubmission: async (_tutorId, input, { submit = false } = {}) => {
+      const { id, ...fields } = input;
+      const saved = await request(id ? `/content/${id}` : "/content", { method: id ? "PUT" : "POST", body: { ...fields, submit } });
+      await refresh.content();
+      return saved;
+    },
+    deleteDraft: async (_tutorId, id) => {
+      await request(`/content/${id}`, { method: "DELETE", body: {} });
+      await refresh.content();
+    },
+    remove: async (_actor, id, { reason } = {}) => {
+      await request(`/content/${id}`, { method: "DELETE", body: { reason: reason ?? "" } });
+      await refresh.content();
+    },
+    submitRecommendation: async (submissionId, _checkerId, { recommendation, comments }) => {
+      await request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } });
+      await refresh.content();
+    },
+    decide: async (submissionId, { decision, note, checkerId }) => {
+      await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } });
+      await refresh.content();
+    },
   },
   profiles: {
-    key: (id) => `profile:${id}`,
-    get: notYet("profiles.get"),
-    update: (_id, input) => request("/profile", { method: "PUT", body: input }),
-    setPicture: notYet("profiles.setPicture"),
-    removePicture: () => request("/profile/picture", { method: "DELETE" }),
-    getPublic: notYet("profiles.getPublic"),
+    key: (id) => cacheKey("profile", id),
+    get: (id) => readKey(cacheKey("profile", id), NO_PROFILE),
+    async update(id, input) {
+      const saved = await request("/profile", { method: "PUT", body: { name: input.name, headline: input.headline, bio: input.bio } });
+      putCache(cacheKey("profile", id), saved);
+      const session = readKey(SESSION_KEY, null);
+      if (session?.user.id === id) putCache(SESSION_KEY, { ...session, user: { ...session.user, name: saved.name } });
+      await refresh.activity(id);
+    },
+    async setPicture(id, _file, dataUrl) {
+      putCache(cacheKey("profile", id), { ...httpApi.profiles.get(id), ...(await request("/profile/picture", { method: "PUT", body: { dataUrl } })) });
+      await refresh.activity(id);
+    },
+    async removePicture(id) {
+      putCache(cacheKey("profile", id), { ...httpApi.profiles.get(id), ...(await request("/profile/picture", { method: "DELETE" })) });
+      await refresh.activity(id);
+    },
+    /** Owner-side preview of what others see (M2-FE-6). Other users' profiles are read with GET /profiles/:id when needed. */
+    getPublic(viewerId, id) {
+      const profile = httpApi.profiles.get(id);
+      if (viewerId !== id && !httpApi.settings.get(id).privacy.profileVisible) throw new ApiError("FORBIDDEN", "This profile is private.");
+      return { id, name: profile.name, headline: profile.headline, bio: profile.bio, picture: profile.picture, learning: null };
+    },
   },
   settings: {
-    key: (id) => `settings:${id}`,
-    get: notYet("settings.get"),
-    save: (_id, section, values) => request(`/settings/${section}`, { method: "PUT", body: values }),
+    key: (id) => cacheKey("settings", id),
+    get: (id) => readKey(cacheKey("settings", id), DEFAULT_SETTINGS),
+    async save(id, section, values) {
+      putCache(cacheKey("settings", id), await request(`/settings/${section}`, { method: "PUT", body: values }));
+      await refresh.activity(id);
+    },
   },
   notifications: {
-    key: (id) => `notifications:${id}`,
-    list: notYet("notifications.list"),
-    push: () => {},
-    markRead: notYet("notifications.markRead"),
-    markAllRead: notYet("notifications.markAllRead"),
+    key: (id) => cacheKey("notifications", id),
+    list: (id) => readKey(cacheKey("notifications", id), EMPTY_LIST),
+    push: () => {}, // the server creates notifications
+    markRead: (id, notificationId) => request(`/notifications/${notificationId}/read`, { method: "POST" }).then(() => refresh.notifications(id)).catch(() => {}),
+    markAllRead: (id) => request("/notifications/read-all", { method: "POST" }).then(() => refresh.notifications(id)).catch(() => {}),
   },
-  activity: { key: (id) => `activity:${id}`, list: notYet("activity.list"), record: () => {} },
+  activity: { key: (id) => cacheKey("activity", id), list: (id) => readKey(cacheKey("activity", id), EMPTY_LIST), record: () => {} },
 };
+
+export const httpApi = { ...mockApi, ...wired };

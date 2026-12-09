@@ -97,9 +97,25 @@ const notificationSchema = new Schema(
 
 const activitySchema = new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true }, text: { type: String, required: true } }, { timestamps: true });
 
+/** Request to become a Tutor (D4, working assumption): the Admin approves and the Tutor role is added beside Student. */
+const tutorApplicationSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    bio: { type: String, required: true },
+    languages: { type: [String], default: [] },
+    qualifications: { type: String, required: true },
+    sampleUrl: { type: String, default: null },
+    status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+    decidedAt: { type: Date, default: null },
+    note: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+
 export const User = mongoose.models.User ?? mongoose.model("User", userSchema);
 export const AuthToken = mongoose.models.AuthToken ?? mongoose.model("AuthToken", authTokenSchema);
 export const Session = mongoose.models.Session ?? mongoose.model("Session", sessionSchema);
+export const TutorApplication = mongoose.models.TutorApplication ?? mongoose.model("TutorApplication", tutorApplicationSchema);
 export const Content = mongoose.models.Content ?? mongoose.model("Content", contentSchema);
 export const Notification = mongoose.models.Notification ?? mongoose.model("Notification", notificationSchema);
 export const Activity = mongoose.models.Activity ?? mongoose.model("Activity", activitySchema);

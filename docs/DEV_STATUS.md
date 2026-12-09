@@ -9,7 +9,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 | 1 Frontend foundation | Done (`5d981d0`, `8f33d66`, `77eecce`, `227d0b7`) |
 | 2 Frontend screens (mock data) | **In progress** |
 | 3 Frontend verification (e2e, axe, cross-browser) | Done for Chromium (37 e2e); Firefox/WebKit and Lighthouse not run |
-| 4 Backend foundation (Express, Mongo, Flask) | **In progress:** `apps/api` with M1 authentication (10 tests, API CI). Flask not started |
+| 4 Backend foundation (Express, Mongo, Flask) | **In progress:** `apps/api` has M1 auth, M2 profile/settings/notifications/activity, M3 content and review, tutor applications (28 tests, API CI). Web `http` adapter wired for those modules. Flask not started |
 | 5 Integration (mock → http per module) | Not started |
 | 6 QA, 7 Deployment and documents | Not started |
 
@@ -85,7 +85,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 93/93 passing (see also the list below) (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
+- Vitest: 99/99 passing (see also the list below) (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
 - `next build`: passes in Docker, 104 static pages.
 - Browser checks (Playwright on `next start`), all with 0 console errors:
   - Checker review → admin return and publish.
@@ -175,5 +175,14 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 - **Run API checks in Docker** (image `tcom-api`, volumes `tcom-api-work`, `tcom-mongo-bin`): copy `apps/api` to /app, `npm ci`, `npm run lint`, `npm test`.
 - **Not yet in the API:** M2 profile, M3 content and review, M4/M5, M6 (AI provider unconfigured), M7 (Flask), M8, M9, M10 (provider and policy unapproved). The web `http` adapter is still mostly `notYet` stubs, so the web runs on the mock adapter.
 
+## Backend M2/M3 and web wiring (fast-track, latest)
+- **API (`apps/api`, 28 tests, lint clean):** M2 `GET/PUT /profile`, `PUT/DELETE /profile/picture` (JPEG/PNG/WebP, 1 MB, stored as a data URL because file storage is unconfigured), `GET /profiles/:id` (private profiles hidden from others), `GET/PUT /settings/:section`, `GET /activity`, notifications list/read. M3 `/content` CRUD with ownership, `/reviews/:id/assign|recommendation|decision` and `/reviews/checkers`, Draft to Published workflow with D3 (Publish only after a Checker Approve), conditional updates against double decisions. Tutor applications (`/tutor-applications`, Admin approves and the Tutor role is added). Edits to Submitted/Published content stay refused (re-review policy unapproved). Seed: `npm run seed` (demo accounts, refuses production).
+- **Security review findings fixed:** atomic login failure and verification-attempt counters, conditional code consumption, atomic refresh rotation with reuse revocation, 5 verification emails per hour per account. Account lockout stays (approved design); mitigated by the 15-minute lock and the per-IP limiter.
+- **Web `http` adapter** (`NEXT_PUBLIC_API_MODE=http`, `NEXT_PUBLIC_API_BASE_URL`): `{...mockApi, ...wired}`. Wired: auth, profile, settings, notifications, activity, content and review, tutor applications. Still mock in http mode: catalogue (M8), learning (M5), payments and withdrawals (M10), engagement (M4), subtitles (M7), AskTutor (M6), uploads (storage unconfigured). `lib/api/http/remote.js` mirrors server data into localStorage keys (`tutorial-com:http:*`) so the synchronous hooks keep working; `SessionProvider` hydrates every 30 s and signs out a dead session. Requests send cookies and the CSRF header and renew an expired access token once.
+- **Defect fixed:** Admin dashboard crashed when the Checker list had not loaded yet.
+- **Tests:** 5 Playwright tests against the real API (`apps/web/e2e-http`, `playwright.http.config.mjs`, `npm run test:e2e:api`; API on in-memory MongoDB with demo accounts) plus 6 adapter unit tests. Mock e2e still 37/37. CI (`web-ci.yml`) runs the real-API run after the mock run; not yet seen on GitHub.
+- **Docker run for the real-API e2e:** web container with the API volume mounted at /api, `MONGOMS_DOWNLOAD_DIR=/mongo-bin`, `apt-get install libcurl4`, `NEXT_PUBLIC_API_MODE=http npm run build`, then `npx playwright test -c playwright.http.config.mjs`. Rebuild in mock mode afterwards.
+- **Stray files:** `D:uild.log` and `D:un-in-linux.sh` could not be deleted by the assistant (sandbox refusal); delete them by hand.
+
 ## Immediate next task
-Grow `apps/api` module by module in the order M2 profile, M3 content and review, M4/M5, M8, M9, then wire the matching `http` adapter methods. Keep real email, AI, payments and payouts disabled. Send the open supervisor items (six M10 blockers, D3, J04 criteria, re-review policy, G12, unverified sign-in) in parallel.
+Continue `apps/api`: M4/M5 (enrolment, progress, watch engagement), M8 (catalogue and search, replacing the mock catalogue in http mode), M9 dashboards, then M7 (Flask) and M6 once providers are approved. Keep real email, AI, payments and payouts disabled. Send the open supervisor items (six M10 blockers, D3, J04 criteria, re-review policy, G12, unverified sign-in) in parallel.

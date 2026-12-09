@@ -171,3 +171,26 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await request(app).get("/api/v1/nope").expect(404)).body.error.code).toBe("NOT_FOUND");
   });
 });
+
+describe("tutor applications (M1-FE-4, D4)", () => {
+  const application = { bio: "I have taught JavaScript for ten years to beginners.", languages: ["javascript"], qualifications: "BSc Computer Science", sampleUrl: "https://example.com/sample" };
+
+  it("lets a student apply once, only an admin decide, and approval adds the Tutor role", async () => {
+    const w = await world();
+    await w.student.post("/tutor-applications", { ...application, languages: [] }).expect(400);
+    await w.student.post("/tutor-applications", { ...application, sampleUrl: "http://insecure.example" }).expect(400);
+    const created = (await w.student.post("/tutor-applications", application).expect(201)).body.data;
+    await w.student.post("/tutor-applications", application).expect(409); // one pending application at a time
+    await w.tutor.post("/tutor-applications", application).expect(409); // already a Tutor
+    expect((await w.student.get("/tutor-applications")).body.data.items).toHaveLength(1);
+    expect((await w.tutor2.get("/tutor-applications")).body.data.items).toHaveLength(0); // only your own
+    await w.student.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(403);
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Reject", note: "short" }).expect(400);
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(200);
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(409); // already decided
+    const user = await User.findOne({ email: "student@example.com" });
+    expect(user.roles).toEqual(expect.arrayContaining(["student", "tutor"]));
+    expect(user.tutorId).toBe(`t-${user._id}`);
+    expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student" });
+  });
+});

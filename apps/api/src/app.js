@@ -6,6 +6,7 @@ import helmet from "helmet";
 import { errorHandler, notFound, ok } from "./lib/http.js";
 import { createDevMailer } from "./lib/mailer.js";
 import { adminRouter } from "./routes/admin.js";
+import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
 import { contentRouter } from "./routes/content.js";
 import { profileRouter } from "./routes/profile.js";
@@ -26,7 +27,7 @@ export function createApp({ config, mailer = createDevMailer(), logger = console
   const limiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 10_000 : 200, standardHeaders: true, legacyHeaders: false });
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), contentRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), contentRouter({ config }), applicationsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

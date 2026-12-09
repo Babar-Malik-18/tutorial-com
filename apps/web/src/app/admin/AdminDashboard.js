@@ -35,7 +35,8 @@ export function AdminDashboard() {
   const checkers = api.review.listCheckers();
   const [tab, setTab] = useState("Submitted");
   const [forwarding, setForwarding] = useState(null);
-  const [checkerId, setCheckerId] = useState(checkers[0].id);
+  const [pickedChecker, setCheckerId] = useState("");
+  const checkerId = pickedChecker || checkers[0]?.id || ""; // the list can still be loading when the API supplies it
   const [deciding, setDeciding] = useState(null);
   const [decision, setDecision] = useState({ decision: "", note: "", checkerId: "" });
   const [errors, setErrors] = useState({});

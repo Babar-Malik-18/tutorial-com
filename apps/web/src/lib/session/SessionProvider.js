@@ -34,6 +34,15 @@ export function SessionProvider({ children }) {
     }
   }, [session, accounts, grants]);
 
+  // With the real API, mirror the server's data for the signed-in user and keep it fresh (no-op for the mock adapter).
+  const sessionUser = session?.user ?? null;
+  useEffect(() => {
+    if (!sessionUser || !api.hydrate) return undefined;
+    api.hydrate(sessionUser);
+    const timer = setInterval(() => api.hydrate(sessionUser), 30_000);
+    return () => clearInterval(timer);
+  }, [sessionUser]);
+
   const signIn = useCallback((user) => {
     const activeMode = user.roles.includes("student") ? "student" : user.roles[0];
     writeKey(SESSION_KEY, { user, activeMode });
