@@ -157,6 +157,44 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await expect(page.getByRole("row", { name: new RegExp(title) }).getByText("Farah Iqbal")).toBeVisible();
   });
 
+  test("content manager: Tutor revises returned content and resubmits; Admin removes content with a reason", async ({ page }) => {
+    const title = "E2E Revise Path";
+    await submitVideo(page, title);
+    await forward(page, title);
+    await checkerReview(page, title, /^Recommend rejection/, "The examples contain mistakes.");
+    await adminDecision(page, title, /^Return to tutor/);
+    await page.getByLabel(/Note for the tutor/).fill("Correct the examples and resubmit.");
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /Returned/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    await signOut(page);
+
+    await signIn(page, "tutor");
+    await page.goto("/studio/content");
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Revise" }).click();
+    await expect(page.getByText("Returned with feedback")).toBeVisible();
+    await expect(page.getByText("Correct the examples and resubmit.")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+    await page.goto("/studio/content");
+    await expect(page.getByRole("row", { name: new RegExp(title) }).getByText("Pending forwarding")).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: /Remove/ })).toHaveCount(0); // under review
+    await signOut(page);
+
+    await signIn(page, "admin");
+    await page.goto("/admin/content");
+    await page.getByRole("button", { name: `Remove ${title}` }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByText(/Record a reason/).first()).toBeVisible();
+    await page.getByLabel(/^Reason/).fill("Violates the content guidelines.");
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(page.getByText(/was removed and the Tutor was notified/)).toBeVisible();
+    await page.getByRole("tab", { name: /Removed/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+  });
+
   test("a Checker cannot open a submission assigned to someone else", async ({ page }) => {
     await signIn(page, "checker");
     await page.goto("/checker/review/sub-105");

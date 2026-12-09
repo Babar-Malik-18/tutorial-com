@@ -410,8 +410,10 @@ export const review = {
   async saveSubmission(tutorId, input, { submit = false } = {}) {
     await wait();
     const existing = input.id ? review.getSubmission(input.id) : null;
-    if (existing && (existing.tutorId !== tutorId || existing.status !== "Draft")) {
-      throw new ApiError("FORBIDDEN", "Only your own drafts can be edited.");
+    // Drafts and returned (Rejected) content can be edited. Edits to content under review or already published
+    // need the re-review policy, which the supervisor has not approved (M3-FE-8), so they are refused.
+    if (existing && (existing.tutorId !== tutorId || !["Draft", "Rejected"].includes(existing.status))) {
+      throw new ApiError("FORBIDDEN", "Only your own drafts and returned content can be edited.");
     }
     if (!input.title?.trim()) throw new ApiError("VALIDATION_ERROR", "Give the content a title before saving.", { title: "Enter a title." });
     if (submit) {
@@ -419,9 +421,9 @@ export const review = {
       if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
     }
     const record = {
-      ...EMPTY_SUBMISSION,
       ...existing,
       ...input,
+      ...EMPTY_SUBMISSION, // a revised item starts a fresh review: earlier recommendation and feedback are cleared
       id: existing?.id ?? `sub-${Date.now().toString(36)}`,
       tutorId,
       title: input.title.trim(),
@@ -430,12 +432,36 @@ export const review = {
       durationSec: input.type === "Course" ? 0 : (input.file ? 600 : 0),
     };
     const created = readKey(CREATED_KEY, EMPTY_LIST);
+    // Earlier workflow changes (checker, decision) are stored as overrides; a revision replaces them.
+    const { [record.id]: _replaced, ...remaining } = readKey(REVIEW_KEY, EMPTY_OBJECT);
+    if (_replaced) writeKey(REVIEW_KEY, remaining);
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
       notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
       notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin#approvals" });
     }
     return record;
+  },
+  /**
+   * Remove content (M3-FE-6). A Tutor removes their own content that is a draft, returned or published; content
+   * under review cannot be removed by the Tutor. An Administrator may remove any content and must give a reason.
+   * Removed content leaves public access and the removal is recorded.
+   */
+  async remove(actor, submissionId, { reason } = {}) {
+    await wait();
+    const found = review.getSubmission(submissionId);
+    if (!found || found.status === "Removed") throw new ApiError("NOT_FOUND", "The content could not be found.");
+    const isAdmin = actor?.roles?.includes("admin");
+    const isOwner = actor?.roles?.includes("tutor") && actor.tutorId === found.tutorId;
+    if (!isAdmin && !isOwner) throw new ApiError("FORBIDDEN", "You can only remove your own content.");
+    if (!isAdmin && !["Draft", "Rejected", "Published"].includes(found.status)) {
+      throw new ApiError("INVALID_STATE", "Content under review cannot be removed. Wait for the decision first.");
+    }
+    const text = typeof reason === "string" ? reason.trim() : "";
+    if (isAdmin && text.length < 10) throw new ApiError("VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
+    patchSubmission(submissionId, { status: "Removed", previousStatus: found.status, removedAt: new Date().toISOString(), removedBy: actor.id, removalReason: text || null });
+    if (isAdmin) notify(tutorUserId(found.tutorId), { category: "content", title: `“${found.title}” was removed by an administrator`, body: text, href: "/studio/content" });
+    account.activity.record(actor.id, `Removed content “${found.title}”`);
   },
   /** Tutor deletes their own draft (M3-FE-6). */
   async deleteDraft(tutorId, submissionId) {

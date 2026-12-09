@@ -33,7 +33,8 @@ const STATUS = {
   WithChecker: ["With checker", "info"],
   AwaitingAdmin: ["Awaiting admin decision", "warning"],
   Published: ["Published", "success"],
-  Rejected: ["Rejected", "danger"],
+  Rejected: ["Returned", "danger"],
+  Removed: ["Removed", "neutral"],
 };
 
 export function StatusPill({ status }) {

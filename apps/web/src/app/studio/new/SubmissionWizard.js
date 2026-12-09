@@ -41,13 +41,13 @@ export function SubmissionWizard() {
 
   // Load the draft once. After submitting, its status changes, but the wizard must stay mounted to show the result.
   const [seed, setSeed] = useState(null);
-  const found = draftId ? submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId && s.status === "Draft") : null;
+  const found = draftId ? submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId && ["Draft", "Rejected"].includes(s.status)) : null;
   if (found && !seed) setSeed(fromDraft(found));
 
   if (!ready) return null;
   if (draftId) {
     if (!seed) {
-      return <EmptyState icon={FileVideo} title="Draft not found" description="Only your own drafts can be edited." action={<Button href="/studio">Back to dashboard</Button>} />;
+      return <EmptyState icon={FileVideo} title="Draft not found" description="Only your own drafts and returned content can be edited." action={<Button href="/studio">Back to dashboard</Button>} />;
     }
     return <Wizard key={draftId} initial={seed} />;
   }
@@ -155,6 +155,13 @@ function Wizard({ initial }) {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.id ? "Editing a saved draft." : undefined} />
+      {form.status === "Rejected" && (
+        <Alert tone="warning" title="Returned with feedback" className="mb-4">
+          {form.adminNote}
+          {form.checkerComments && <span className="mt-1 block text-muted">Content Checker: {form.checkerComments}</span>}
+          <span className="mt-1 block">Fix the points above, then submit again. It will be reviewed again.</span>
+        </Alert>
+      )}
       <Stepper steps={steps} current={step} className="mb-6" />
       {message && (
         <Alert tone={message.tone} className="mb-4">

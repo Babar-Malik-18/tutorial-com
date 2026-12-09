@@ -53,7 +53,7 @@ export const navigation = {
     {
       items: [
         { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
-        { label: "Content", icon: Library, soon: "M3-FE-10" },
+        { label: "Content", href: "/studio/content", icon: Library },
         { label: "Create content", href: "/studio/new", icon: Upload },
       ],
     },
@@ -72,7 +72,7 @@ export const navigation = {
         { label: "Dashboard", href: "/checker", icon: LayoutDashboard },
         { label: "Review Queue", href: "/checker#queue", icon: ClipboardList },
         { label: "Review Criteria", icon: ListChecks, soon: "BR-04" },
-        { label: "Reviewed History", icon: ClipboardCheck, soon: "M3-FE-4" },
+        { label: "Reviewed History", href: "/checker#history", icon: ClipboardCheck },
       ],
     },
   ],
@@ -81,7 +81,7 @@ export const navigation = {
       items: [
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
         { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
-        { label: "All Content", icon: FileText, soon: "M3-FE-5" },
+        { label: "All Content", href: "/admin/content", icon: FileText },
         { label: "Tutor Applications", href: "/admin#applications", icon: Users },
         { label: "Users", href: "/admin/users", icon: Users },
       ],

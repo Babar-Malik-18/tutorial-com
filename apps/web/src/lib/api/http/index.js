@@ -94,6 +94,7 @@ export const httpApi = {
     saveSubmission: (_tutorId, input, { submit = false } = {}) =>
       request(input.id ? `/content/${input.id}` : "/content", { method: input.id ? "PUT" : "POST", body: { ...input, submit } }),
     deleteDraft: (_tutorId, id) => request(`/content/${id}`, { method: "DELETE" }),
+    remove: (_actor, id, { reason } = {}) => request(`/content/${id}`, { method: "DELETE", body: { reason } }),
     submitRecommendation: (submissionId, _checkerId, { recommendation, comments }) =>
       request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } }),
     decide: (submissionId, { decision, note, checkerId }) =>

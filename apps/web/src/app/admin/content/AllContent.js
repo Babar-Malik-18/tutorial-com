@@ -1,0 +1,118 @@
+"use client";
+
+import { useState } from "react";
+import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
+import { useSubmissions } from "@/lib/hooks";
+import { formatDate } from "@/lib/format";
+import { Button } from "@/components/ui/Button";
+import { TextAreaField } from "@/components/ui/Field";
+import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
+import { Modal, Tabs } from "@/components/ui/interactive";
+import { DataTable } from "@/components/ui/Table";
+
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "Draft", label: "Drafts" },
+  { id: "Submitted", label: "Awaiting forwarding" },
+  { id: "WithChecker", label: "With checker" },
+  { id: "AwaitingAdmin", label: "Decision needed" },
+  { id: "Published", label: "Published" },
+  { id: "Rejected", label: "Returned" },
+  { id: "Removed", label: "Removed" },
+];
+
+/** Admin view of all content with removal and a recorded reason (K04, M3-FE-5, M3-FE-6). */
+export function AllContent() {
+  const { user } = useSession();
+  const all = useSubmissions();
+  const [tab, setTab] = useState("all");
+  const [target, setTarget] = useState(null);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const count = (id) => (id === "all" ? all.length : all.filter((s) => s.status === id).length);
+  const rows = tab === "all" ? all : all.filter((s) => s.status === tab);
+
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.review.remove(user, target.id, { reason });
+      setNotice(`“${target.title}” was removed and the Tutor was notified. The action is recorded.`);
+      setTarget(null);
+      setReason("");
+    } catch (e) {
+      setError(e.details?.reason ?? e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="All content" description="Every course and video submission and its status." />
+      {notice && (
+        <Alert tone="success" className="mb-3">
+          {notice}
+        </Alert>
+      )}
+      <Tabs label="Content status" value={tab} onChange={setTab} tabs={FILTERS.map((f) => ({ ...f, count: count(f.id) }))} className="mb-4" />
+      <DataTable
+        caption="All content"
+        rows={rows}
+        empty="Nothing in this status."
+        columns={[
+          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+          { key: "type", header: "Type" },
+          { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name },
+          { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
+          { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+          {
+            key: "action",
+            header: <span className="sr-only">Action</span>,
+            render: (s) =>
+              s.status !== "Removed" && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${s.title}`}
+                  onClick={() => {
+                    setTarget(s);
+                    setReason("");
+                    setError(null);
+                  }}
+                >
+                  Remove
+                </Button>
+              ),
+          },
+        ]}
+      />
+      <Modal
+        open={Boolean(target)}
+        onClose={() => setTarget(null)}
+        title="Remove content"
+        description={target ? `“${target.title}” will be removed from the platform.` : undefined}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setTarget(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={busy} onClick={confirm}>
+              Remove
+            </Button>
+          </>
+        }
+      >
+        {error && (
+          <Alert tone="danger" className="mb-3">
+            {error}
+          </Alert>
+        )}
+        <TextAreaField label="Reason (recorded, and shown to the Tutor)" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+    </div>
+  );
+}

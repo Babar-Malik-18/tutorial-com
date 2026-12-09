@@ -34,7 +34,7 @@ export function TutorDashboard() {
       setNotice({ tone: "danger", text: error.message });
     }
   };
-  const submissions = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Published");
+  const submissions = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Published" && s.status !== "Removed");
   const totalViews = courses.reduce((sum, c) => sum + c.views, 0);
   const totalStudents = courses.reduce((sum, c) => sum + c.enrolledCount, 0);
   const eligible = totalViews >= MONETIZATION_THRESHOLD_VIEWS;
@@ -107,14 +107,16 @@ export function TutorDashboard() {
               key: "action",
               header: <span className="sr-only">Action</span>,
               render: (s) =>
-                s.status === "Draft" && (
+                (s.status === "Draft" || s.status === "Rejected") && (
                   <div className="flex gap-1">
                     <Button size="sm" variant="secondary" href={`/studio/new?draft=${s.id}`}>
-                      Edit
+                      {s.status === "Rejected" ? "Revise" : "Edit"}
                     </Button>
-                    <Button size="sm" variant="ghost" aria-label={`Delete draft ${s.title}`} onClick={() => removeDraft(s)}>
-                      Delete
-                    </Button>
+                    {s.status === "Draft" && (
+                      <Button size="sm" variant="ghost" aria-label={`Delete draft ${s.title}`} onClick={() => removeDraft(s)}>
+                        Delete
+                      </Button>
+                    )}
                   </div>
                 ),
             },
