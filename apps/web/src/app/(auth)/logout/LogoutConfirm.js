@@ -31,7 +31,7 @@ export function LogoutConfirm() {
     setBusy(true);
     setError(null);
     try {
-      await api.auth.logout();
+      await api.auth.logout(user.id);
       signOut(); // the session is cleared only after the server confirms (M1-FE-5)
       router.replace("/login");
     } catch (e) {

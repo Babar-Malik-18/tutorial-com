@@ -57,7 +57,7 @@ export function ProgressBar({ value, label, className, size = "md" }) {
   );
 }
 
-export function Avatar({ name, size = "md", className }) {
+export function Avatar({ name, size = "md", className, src }) {
   const initials = name
     .replace(/^Dr\.\s*/, "")
     .split(/\s+/)
@@ -65,7 +65,11 @@ export function Avatar({ name, size = "md", className }) {
     .map((p) => p[0])
     .join("")
     .toUpperCase();
-  const sizes = { sm: "size-8 text-caption-md", md: "size-10 text-body-md", lg: "size-14 text-headline-sm" };
+  const sizes = { sm: "size-8 text-caption-md", md: "size-10 text-body-md", lg: "size-14 text-headline-sm", xl: "size-24 text-headline-lg" };
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- profile pictures are user-provided data URLs
+    return <img src={src} alt="" className={cn("shrink-0 rounded-full object-cover", sizes[size].split(" ")[0], className)} />;
+  }
   return (
     <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-white", sizes[size], className)}>
       {initials}

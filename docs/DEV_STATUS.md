@@ -38,6 +38,23 @@ _Last updated: 2026-12-09. Branch: `develop`._
   - Tokens and codes are stored only as SHA-256 hashes in the mock.
   - **Development mailbox:** no email service exists, so the code or link is shown on screen under a "no email was sent" notice (D12 is a later phase). Real delivery is not claimed.
   - The demo sign-in still checks no passwords, so a password reset consumes the token but stores no password.
+- **Profile, settings and notifications** (G01, G04–G09, F04–F05; SRS M2-FE-1…7, M9-FE-3/6, M3-FE-7). Shared by all four roles; the sidebar follows the user's area.
+  - `/profile`: avatar, name, headline, roles, bio, email, enrolled-course count and interests. Reached from the user menu.
+  - `/settings/profile`: name (also shown in the header), headline, bio, and a profile picture (JPEG, PNG or WebP, up to 1 MB). Bad values are rejected and nothing changes.
+  - `/settings/account`: email and verified status (read-only), roles, and a link to the email reset flow. No password change form, because the mock cannot check a current password.
+  - `/settings/preferences`: preferred language (the same five as subtitles, or off), which also drives the player, and interested programming languages.
+  - `/settings/privacy`: profile visible to others, and show my course count. The page previews what another user would see, using the saved settings. `profiles.getPublic` enforces them (tested). No public profile page exists yet, so nothing else uses it.
+  - `/settings/notifications`: in-app on/off for three categories: content, account and course. No email channel.
+  - `/settings/activity`: your own events only (sign-in and out, email verified, password reset, profile, picture, preferences, privacy, notification settings, Tutor application, enrolment).
+  - Header bell (F04): unread count, latest five, mark all as read. `/notifications` (F05): All and Unread tabs, mark one or all as read, open the linked page.
+  - Notifications are created by existing events and go only to the relevant user:
+    - Tutor: submitted, forwarded to a checker, published, returned.
+    - Checker: content assigned.
+    - Admin: new submission, recommendation received, new Tutor application.
+    - Applicant: application result.
+    - Student: enrolment.
+  - Choosing "off" for a category stops new notices in it.
+  - Provisional, not defined by the SRS: the 1 MB picture limit, which categories and events exist, the activity events, and the fact that no category is mandatory (the SRS says mandatory notices "must be defined by policy").
 - **Tutor application** (A09/A10, D4):
   - `/become-tutor`: form with bio, languages, qualifications and an optional https sample link; then a pending state, a rejection reason with reapply, or an approved state with a button to open Tutor Studio.
   - The user menu shows "Become a Tutor" to Student-only accounts.
@@ -68,12 +85,13 @@ _Last updated: 2026-12-09. Branch: `develop`._
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 58/58 passing (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset and Tutor applications, `components`).
+- Vitest: 67/67 passing (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
 - `next build`: passes in Docker, 104 static pages.
 - Browser checks (Playwright on `next start`), all with 0 console errors:
   - Checker review → admin return and publish.
   - Tutor video and course wizards, draft save and resume, validation errors.
   - Submission in the Admin queue → forward → Checker review → Admin publish.
+  - Profile and settings: guest redirect, validation, picture, persistence, privacy preview, notifications for Admin and Student, preference suppression, activity, Admin shell on shared pages, name in the menu.
   - Auth: sign-up, unverified sign-in, code errors and verify, Tutor application with errors, Admin approve and reject-reason check, new Tutor opens Studio, logout confirm and stay, protected route after logout, forgot and reset (unknown email, mismatch, reused and bogus link).
   - Student watch flow: language switch and persistence, seek and playback, phrase to AskTutor, rating, chat persistence, lesson navigation and progress.
 
@@ -86,15 +104,16 @@ _Last updated: 2026-12-09. Branch: `develop`._
    - AskTutor recommended resources (M6-FE-5, E03) and the full chat history page (M6-FE-8, E01/E02)
    - like, comment, share, notes and playlists (M4-FE-2/3/5)
 4. ~~Remaining auth screens and the Tutor application~~: done on the mock adapter. Real email delivery, password hashing, lockout after failed sign-ins (5 tries for 15 minutes in the design notes), session cookies and CSRF arrive with the backend (Phase 4/5).
-5. **Profile and settings (G04–G09)** and **notifications (F04/F05, M9-FE-3/6).**
+5. ~~Profile, settings and notifications~~: done on the mock adapter. Not built: watch history (C10), playlists and liked videos (G02, G10), the public Tutor profile (G11), account deletion or deactivation (G12, open question), email notifications (needs the email service).
 6. **Monetization (I01–I04) and Admin extras** (K05 users, K08 payments, K09 withdrawals, K12 policy settings).
 7. **Phase 3:** Playwright e2e for every role, axe, 360 px responsive checks.
 8. **Phase 4 onward:** backend.
 
 ## Open questions (supervisor)
-- Policy chosen without an SRS rule: an unverified account cannot sign in until its email is verified. Confirm or change.
+- Provisional security decision, not an SRS requirement: an unverified account cannot sign in until its email is verified. Needs supervisor confirmation.
+- Provisional account choices (listed under Profile, settings and notifications): picture limit, notification categories and events, activity events, no mandatory notices.
 - J04 review criteria are not approved. The SRS (p.69) lists only *proposed* criteria, so the review form records a recommendation and comments only, with no criteria checklist.
 - D3, the final approval authority, is still unconfirmed (E-1). It is implemented as "Checker recommends, Admin decides".
 
 ## Immediate next task
-Remaining task 5: profile and settings (G01, G04–G09: M2-FE-1…7) and notifications (F04/F05, M9-FE-3/6).
+Remaining task 6: Monetization and Admin extras (I01–I04 Tutor monetization, earnings and withdrawals; K05 users, K08 payments, K09 withdrawals, K12 policy settings; M10, working assumptions D5/D18). Alternatively, Phase 3 verification first. Check the SRS section for M10 before starting.

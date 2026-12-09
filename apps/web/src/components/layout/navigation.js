@@ -40,7 +40,7 @@ export const navigation = {
       title: "You",
       items: [
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
-        { label: "Your Profile", icon: User, soon: "M2" },
+        { label: "Your Profile", href: "/profile", icon: User },
         { label: "Watch History", icon: History, soon: "M4-FE-4" },
       ],
     },

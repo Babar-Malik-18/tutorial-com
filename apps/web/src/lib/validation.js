@@ -248,3 +248,46 @@ export function validateTutorApplication({ bio, languages, qualifications, sampl
   if (link && !isHttpsUrl(link)) errors.sampleUrl = "Enter a valid link starting with https://.";
   return errors;
 }
+
+/* ───────────── Profile, settings and notifications (M2-FE-1…7, M9-FE-6) ───────────── */
+
+export const PICTURE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+export const PICTURE_MAX_BYTES = 1024 * 1024; // working assumption: 1 MB (limit is "configured" in M2-FE-5)
+export const NOTIFICATION_CATEGORIES = ["content", "account", "course"];
+const PREF_LANGUAGES = ["off", "en", "ur", "hi", "bn", "zh"];
+
+export function validateProfile({ name, headline, bio } = {}) {
+  const errors = {};
+  const n = name?.trim() ?? "";
+  if (n.length < 2) errors.name = "Enter your full name (at least 2 characters).";
+  else if (n.length > 80) errors.name = "Keep your name under 80 characters.";
+  if ((headline?.trim().length ?? 0) > 100) errors.headline = "Keep your headline under 100 characters.";
+  if ((bio?.trim().length ?? 0) > 500) errors.bio = "Keep your bio under 500 characters.";
+  return errors;
+}
+
+export function validatePicture(file) {
+  if (!file?.name) return { picture: "Choose an image." };
+  if (!PICTURE_TYPES.includes(file.type)) return { picture: "Unsupported file type. Use a JPEG, PNG or WebP image." };
+  if (file.size <= 0) return { picture: "The file is empty." };
+  if (file.size > PICTURE_MAX_BYTES) return { picture: "The image is larger than the 1 MB limit." };
+  return {};
+}
+
+/** Content preferences (M2-FE-3): a supported language and supported programming categories only. */
+export function validatePreferences({ language, categories } = {}, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"]) {
+  const errors = {};
+  if (!PREF_LANGUAGES.includes(language)) errors.language = "Choose a supported language.";
+  if (!Array.isArray(categories) || !categories.every((c) => categoryIds.includes(c))) errors.categories = "Choose only supported programming languages.";
+  return errors;
+}
+
+const isBoolMap = (value, keys) => value && typeof value === "object" && Object.keys(value).length === keys.length && keys.every((k) => typeof value[k] === "boolean");
+
+export function validatePrivacy(values) {
+  return isBoolMap(values, ["profileVisible", "showLearning"]) ? {} : { form: "Unsupported privacy option." };
+}
+
+export function validateNotificationPrefs(values) {
+  return isBoolMap(values, NOTIFICATION_CATEGORIES) ? {} : { form: "Unsupported notification preference." };
+}

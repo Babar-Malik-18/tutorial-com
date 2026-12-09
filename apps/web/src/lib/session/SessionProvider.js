@@ -29,7 +29,7 @@ export function SessionProvider({ children }) {
   useEffect(() => {
     if (!session) return;
     const fresh = api.auth.findUser(session.user.id);
-    if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId)) {
+    if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId || fresh.name !== session.user.name)) {
       writeKey(SESSION_KEY, { user: fresh, activeMode: fresh.roles.includes(session.activeMode) ? session.activeMode : "student" });
     }
   }, [session, accounts, grants]);

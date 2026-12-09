@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askTutor, auth, learning, payments, preferences, review, subtitles, tutorApplications } from "@/lib/api/mock";
+import { activity, askTutor, auth, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
 import { writeKey } from "@/lib/storage/localStore";
 import { readKey } from "@/lib/storage/localStore";
 
@@ -238,5 +238,91 @@ describe("mock Tutor application workflow (D4)", () => {
     expect(auth.findUser("u-student").roles).toEqual(["student"]);
     expect(tutorApplications.getMine("u-student")).toMatchObject({ status: "Rejected", note: "Please add teaching samples." });
     await expect(tutorApplications.submit(student, input)).resolves.toMatchObject({ status: "Pending" });
+  });
+});
+
+describe("mock profile, settings, privacy, notifications and activity (M2, M9)", () => {
+  it("validates and saves a profile, including the display name, and keeps old data on failure", async () => {
+    await expect(profiles.update("u-student", { name: "A", headline: "", bio: "" })).rejects.toMatchObject({ code: "VALIDATION_ERROR", details: { name: expect.any(String) } });
+    await expect(profiles.update("u-student", { name: "Valid Name", headline: "x".repeat(101), bio: "" })).rejects.toMatchObject({ details: { headline: expect.any(String) } });
+    expect(auth.findUser("u-student").name).toBe("Demo Student");
+    await profiles.update("u-student", { name: "  Sana Malik ", headline: "Student", bio: "Learning Python." });
+    expect(auth.findUser("u-student").name).toBe("Sana Malik");
+    expect(profiles.get("u-student")).toMatchObject({ headline: "Student", bio: "Learning Python." });
+  });
+
+  it("accepts only supported picture types and sizes", async () => {
+    await expect(profiles.setPicture("u-student", { name: "a.gif", type: "image/gif", size: 10 }, "data:")).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(profiles.setPicture("u-student", { name: "a.png", type: "image/png", size: 2 * 1024 * 1024 }, "data:")).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(profiles.get("u-student").picture).toBeNull();
+    await profiles.setPicture("u-student", { name: "a.png", type: "image/png", size: 1000 }, "data:image/png;base64,AAAA");
+    expect(profiles.get("u-student").picture).toBe("data:image/png;base64,AAAA");
+    await profiles.removePicture("u-student");
+    expect(profiles.get("u-student").picture).toBeNull();
+  });
+
+  it("rejects unsupported preferences and keeps previous values; saves valid ones", async () => {
+    await expect(settings.save("u-student", "preferences", { language: "fr", categories: [] })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(settings.save("u-student", "preferences", { language: "ur", categories: ["cobol"] })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(settings.get("u-student").preferences).toMatchObject({ language: "en", categories: [] });
+    await settings.save("u-student", "preferences", { language: "ur", categories: ["python"] });
+    expect(settings.get("u-student").preferences).toMatchObject({ language: "ur", categories: ["python"] });
+    expect(readKey(preferences.languageKey("u-student"), "en")).toBe("ur");
+    await expect(settings.save("u-student", "nonsense", {})).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
+  it("enforces privacy settings on what other users can see", async () => {
+    await profiles.update("u-student", { name: "Sana Malik", headline: "Student", bio: "Hello" });
+    expect(profiles.getPublic("someone", "u-student")).toMatchObject({ name: "Sana Malik", learning: null });
+    await settings.save("u-student", "privacy", { profileVisible: true, showLearning: true });
+    expect(profiles.getPublic("someone", "u-student").learning).toEqual({ enrolledCourses: 0 });
+    await settings.save("u-student", "privacy", { profileVisible: false, showLearning: false });
+    expect(() => profiles.getPublic("someone", "u-student")).toThrow(/private/);
+    expect(profiles.getPublic("u-student", "u-student").name).toBe("Sana Malik");
+    await expect(settings.save("u-student", "privacy", { profileVisible: "yes", showLearning: false })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(settings.get("u-student").privacy.profileVisible).toBe(false);
+  });
+
+  it("notifies only the relevant users for content events and respects their preferences", async () => {
+    const sub = await review.saveSubmission("t-alan-smith", { type: "Video", title: "Closures explained", description: "How closures capture variables in JavaScript.", categoryId: "javascript", file: { name: "a.mp4" } }, { submit: true });
+    expect(notifications.list("u-tutor").map((n) => n.title)).toEqual(["“Closures explained” was submitted for review"]);
+    expect(notifications.list("u-admin")[0]).toMatchObject({ category: "content", title: expect.stringContaining("awaiting forwarding") });
+    expect(notifications.list("u-student")).toHaveLength(0);
+    expect(notifications.list("u-checker")).toHaveLength(0);
+
+    await review.forwardToChecker(sub.id, "u-checker");
+    expect(notifications.list("u-checker")[0].href).toBe(`/checker/review/${sub.id}`);
+    expect(notifications.list("u-tutor")[0].title).toMatch(/with a Content Checker/);
+
+    await settings.save("u-tutor", "notifications", { content: false, account: true, course: true });
+    await review.submitRecommendation(sub.id, "u-checker", { recommendation: "Approve", comments: "Accurate and clear." });
+    await review.decide(sub.id, { decision: "Publish" });
+    expect(notifications.list("u-tutor")).toHaveLength(2); // nothing new after turning content notices off
+    expect(notifications.list("u-admin")[0].title).toMatch(/recommendation received/);
+  });
+
+  it("marks notifications read one by one and all at once", async () => {
+    await learning.enroll("u-student", "modern-javascript-deep-dive");
+    const [first] = notifications.list("u-student");
+    expect(first).toMatchObject({ category: "course", readAt: null });
+    notifications.markRead("u-student", first.id);
+    expect(notifications.list("u-student")[0].readAt).toBeTruthy();
+    notifications.markAllRead("u-student");
+    expect(notifications.list("u-student").every((n) => n.readAt)).toBe(true);
+  });
+
+  it("notifies an applicant of the Tutor application result", async () => {
+    const student = { id: "u-student", name: "Demo Student", email: "student@demo.tutorial.com", roles: ["student"] };
+    const app = await tutorApplications.submit(student, { bio: "I have taught Python to undergraduates for five years.", languages: ["python"], qualifications: "MSc Computer Science", sampleUrl: "" });
+    expect(notifications.list("u-admin")[0].title).toMatch(/New Tutor application/);
+    await tutorApplications.decide(app.id, { decision: "Approve" });
+    expect(notifications.list("u-student")[0]).toMatchObject({ category: "account", title: "Your Tutor application was approved" });
+  });
+
+  it("records activity for the user only", async () => {
+    await profiles.update("u-student", { name: "Sana Malik", headline: "", bio: "" });
+    await auth.login({ email: "student@demo.tutorial.com" });
+    expect(activity.list("u-student").map((e) => e.text)).toEqual(["Signed in", "Updated profile"]);
+    expect(activity.list("u-admin")).toHaveLength(0);
   });
 });

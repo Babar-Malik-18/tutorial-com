@@ -99,4 +99,25 @@ export const httpApi = {
     rate: (_userId, _lessonId, messageId, rating) => request(`/ask-tutor/messages/${messageId}/rating`, { method: "PUT", body: { rating } }),
     chatKey: (userId, lessonId) => `asktutor:${userId}:${lessonId}`,
   },
+  profiles: {
+    key: (id) => `profile:${id}`,
+    get: notYet("profiles.get"),
+    update: (_id, input) => request("/profile", { method: "PUT", body: input }),
+    setPicture: notYet("profiles.setPicture"),
+    removePicture: () => request("/profile/picture", { method: "DELETE" }),
+    getPublic: notYet("profiles.getPublic"),
+  },
+  settings: {
+    key: (id) => `settings:${id}`,
+    get: notYet("settings.get"),
+    save: (_id, section, values) => request(`/settings/${section}`, { method: "PUT", body: values }),
+  },
+  notifications: {
+    key: (id) => `notifications:${id}`,
+    list: notYet("notifications.list"),
+    push: () => {},
+    markRead: notYet("notifications.markRead"),
+    markAllRead: notYet("notifications.markAllRead"),
+  },
+  activity: { key: (id) => `activity:${id}`, list: notYet("activity.list"), record: () => {} },
 };

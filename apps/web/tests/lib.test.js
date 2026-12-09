@@ -3,6 +3,7 @@ import { formatCount, formatDuration, formatPrice, pluralize } from "@/lib/forma
 import { computeProgress, getResumeLesson, getCourseLessons } from "@/lib/progress";
 import { formatCardNumber, isEmail, luhnValid, parsePriceToMinor, passwordStrength, safeRedirectPath, validateCheckout, validateCurriculum, validateLogin, validateSignup, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { catalog } from "@/lib/api/mock";
+import { readKey, writeKey } from "@/lib/storage/localStore";
 
 describe("format", () => {
   it("formats USD cents and free courses", () => {
@@ -125,5 +126,17 @@ describe("upload and course validation (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
     const course = { ...video, type: "Course", file: undefined, level: "Beginner", priceMinor: 0, sections: [{ title: "A", lessons: [{ title: "B" }] }] };
     expect(validateSubmission(course)).toEqual({});
     expect(validateSubmission({ ...course, priceMinor: "abc", level: "" })).toHaveProperty("priceMinor");
+  });
+});
+
+
+describe("localStore snapshots", () => {
+  it("returns the same object to readers that use different fallbacks (no render loops)", () => {
+    writeKey("k", { a: 1 });
+    const first = readKey("k", {});
+    const second = readKey("k", []);
+    expect(second).toBe(first);
+    expect(readKey("k", {})).toBe(first);
+    expect(readKey("missing", "fb")).toBe("fb");
   });
 });

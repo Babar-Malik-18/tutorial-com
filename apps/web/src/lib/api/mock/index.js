@@ -4,6 +4,7 @@ import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
+import { GRANTS_KEY, createAccountApi } from "./account";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
@@ -70,7 +71,6 @@ export const catalog = {
 
 /* ───────────── Authentication (M1, demo only) ───────────── */
 
-const GRANTS_KEY = "tutorial-com:mock-roles";
 const TOKENS_KEY = "tutorial-com:mock-tokens";
 const OUTBOX_KEY = "tutorial-com:dev-outbox";
 const APPS_KEY = "tutorial-com:mock-tutor-apps";
@@ -94,6 +94,16 @@ function userTutor(tutorId) {
   const user = allUsers().find((u) => u.tutorId === tutorId);
   return user ? { id: tutorId, name: user.name, headline: "Tutor", bio: "" } : null;
 }
+
+const account = createAccountApi({
+  findUser: (id) => allUsers().find((u) => u.id === id) ?? null,
+  categoryIds: () => categories.map((c) => c.id),
+  enrolledCount: (userId) => Object.keys(readLearning(userId).enrollments).length,
+});
+export const { profiles, settings, notifications, activity } = account;
+const adminIds = () => allUsers().filter((u) => u.roles.includes("admin")).map((u) => u.id);
+const tutorUserId = (tutorId) => allUsers().find((u) => u.tutorId === tutorId)?.id;
+const notify = (userIds, n) => [].concat(userIds).forEach((id) => account.notifications.push(id, n));
 
 /* Tokens are stored as SHA-256 hashes, are single use and expire. */
 async function sha256(text) {
@@ -143,6 +153,7 @@ export const auth = {
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
     if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+    account.activity.record(user.id, "Signed in");
     return user;
   },
   async signup({ name, email }) {
@@ -171,6 +182,7 @@ export const auth = {
     }
     writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, usedAt: now } : t)));
     writeKey(USERS_KEY, readKey(USERS_KEY, EMPTY_LIST).map((u) => (u.id === user.id ? { ...u, emailVerified: true } : u)));
+    account.activity.record(user.id, "Verified email address");
     return auth.findUser(user.id);
   },
   /** Sends a fresh code to an unverified account. The reply never reveals whether the email exists. */
@@ -205,9 +217,11 @@ export const auth = {
     const problem = tokenError(found, Date.now());
     if (problem) throw problem;
     writeKey(TOKENS_KEY, tokens.map((t) => (t.userId === found.userId && t.type === "reset" && !t.usedAt ? { ...t, usedAt: Date.now() } : t)));
+    account.activity.record(found.userId, "Password reset completed");
   },
-  async logout() {
+  async logout(userId) {
     await wait(100);
+    account.activity.record(userId, "Signed out");
   },
 };
 
@@ -240,6 +254,8 @@ export const tutorApplications = {
       note: null,
     };
     writeKey(APPS_KEY, [application, ...readKey(APPS_KEY, EMPTY_LIST)]);
+    account.activity.record(user.id, "Submitted a Tutor application");
+    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin#applications" });
     return application;
   },
   /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
@@ -257,8 +273,15 @@ export const tutorApplications = {
     if (decision === "Approve") {
       const user = auth.findUser(app.userId);
       const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);
-      writeKey(GRANTS_KEY, { ...grants, [app.userId]: { roles: [...new Set([...user.roles, "tutor"])], tutorId: user.tutorId ?? `t-${app.userId}` } });
+      writeKey(GRANTS_KEY, { ...grants, [app.userId]: { ...grants[app.userId], roles: [...new Set([...user.roles, "tutor"])], tutorId: user.tutorId ?? `t-${app.userId}` } });
     }
+    notify(app.userId, {
+      category: "account",
+      title: decision === "Approve" ? "Your Tutor application was approved" : "Your Tutor application was not approved",
+      body: decision === "Approve" ? "You can now switch to Tutor mode." : reason,
+      href: "/become-tutor",
+    });
+    account.activity.record(app.userId, decision === "Approve" ? "Tutor application approved" : "Tutor application rejected");
   },
 };
 
@@ -315,6 +338,9 @@ function enrollInternal(userId, courseId) {
       [courseId]: { courseId, enrolledAt: new Date().toISOString(), completedLessonIds: [], lastLessonId: null },
     },
   });
+  const title = catalog.getCourse(courseId)?.title ?? "a course";
+  notify(userId, { category: "course", title: `You're enrolled in ${title}`, href: `/courses/${courseId}` });
+  account.activity.record(userId, `Enrolled in ${title}`);
 }
 
 /* ───────────── Payments (M10-FE-1, sandbox only) ───────────── */
@@ -404,6 +430,10 @@ export const review = {
     };
     const created = readKey(CREATED_KEY, EMPTY_LIST);
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
+    if (submit) {
+      notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
+      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin#approvals" });
+    }
     return record;
   },
   /** Tutor deletes their own draft (M3-FE-6). */
@@ -423,6 +453,8 @@ export const review = {
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
     patchSubmission(submissionId, { status: "WithChecker", checkerId });
+    notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
+    notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
   },
   /** Assigned checker records a recommendation and comments, returning it to the admin (M3-FE-3, M3-FE-4). */
   async submitRecommendation(submissionId, checkerId, input) {
@@ -438,6 +470,7 @@ export const review = {
       checkerComments: input.comments.trim(),
       reviewedAt: new Date().toISOString(),
     });
+    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
   },
   /**
    * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
@@ -451,10 +484,18 @@ export const review = {
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
     const decidedAt = new Date().toISOString();
-    if (input.decision === "Publish") patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
-    if (input.decision === "Return") patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
+    const tutorUser = tutorUserId(current.tutorId);
+    if (input.decision === "Publish") {
+      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
+    }
+    if (input.decision === "Return") {
+      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was returned with feedback`, body: input.note.trim(), href: "/studio" });
+    }
     if (input.decision === "Reassign") {
       patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
+      notify(input.checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
     }
   },
 };
@@ -530,4 +571,4 @@ export const askTutor = {
 };
 
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, tutorApplications, subscribe };
+export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, X } from "lucide-react";
+import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, Settings, User, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
 import { DemoBanner } from "./DemoBanner";
 import { Avatar, Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
+import { NotificationBell } from "./NotificationBell";
+import { api } from "@/lib/api";
+import { useStoredValue } from "@/lib/hooks";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { cn } from "@/lib/cn";
 
@@ -90,9 +93,12 @@ function HeaderSearch() {
   );
 }
 
+const NO_PROFILE = {};
+
 function UserMenu() {
   const { user, activeMode, switchMode, hasRole } = useSession();
   const router = useRouter();
+  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -132,7 +138,7 @@ function UserMenu() {
         aria-label="Account menu"
         className="rounded-full focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <Avatar name={user.name} size="sm" />
+        <Avatar name={user.name} size="sm" src={profile.picture} />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-50 mt-2 w-64 rounded-card border border-line bg-surface p-2 shadow-overlay">
@@ -147,6 +153,14 @@ function UserMenu() {
               ))}
             </div>
           </div>
+          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className="mt-1 flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+            <User className="size-4" aria-hidden="true" />
+            Your profile
+          </Link>
+          <Link href="/settings/profile" role="menuitem" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+            <Settings className="size-4" aria-hidden="true" />
+            Settings
+          </Link>
           {hasRole("tutor") && hasRole("student") && (
             <button
               type="button"
@@ -220,6 +234,7 @@ export function AppShell({ area, children }) {
               Create
             </Button>
           )}
+          {ready && user && <NotificationBell />}
           {ready && user && <UserMenu />}
           {ready && !user && (
             <>
