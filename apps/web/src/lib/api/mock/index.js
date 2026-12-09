@@ -6,6 +6,7 @@ import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
 import { createFinanceApi } from "./finance";
+import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
@@ -608,7 +609,8 @@ const finance = createFinanceApi({
   activity: account.activity,
 });
 export const { withdrawals, users } = finance;
+export const engage = createEngageApi({ allUsers });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { ...checkoutApi, ...finance.payments };
 
-export const mockApi = { catalog, auth, learning, payments, withdrawals, users, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+export const mockApi = { catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

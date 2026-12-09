@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Lock, PartyPopper, PlayCircle } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -11,6 +11,7 @@ import { computeProgress, getCourseLessons } from "@/lib/progress";
 import { formatDuration, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { WatchExperience } from "@/components/watch/WatchExperience";
+import { Engagement } from "@/components/watch/Engagement";
 import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
@@ -30,6 +31,12 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
   const completedIds = enrollment?.completedLessonIds ?? [];
   const progress = computeProgress(course, completedIds);
   const isDone = completedIds.includes(lesson.id);
+
+  // Record the viewing for the student's own history (M4-FE-4). It never blocks playback.
+  const canWatch = Boolean(user && lesson && (enrollment || lesson.isFreePreview));
+  useEffect(() => {
+    if (canWatch) api.engage.history.record(user.id, { courseId: course.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: course.title });
+  }, [canWatch, user?.id, course.id, course.title, lesson?.id, lesson?.title]);
 
   if (!ready) return <Skeleton className="aspect-video w-full max-w-5xl rounded-card" />;
 
@@ -100,6 +107,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           </Alert>
         )}
         </WatchExperience>
+        {canWatch && <Engagement user={user} course={course} lesson={lesson} />}
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           {prev ? (

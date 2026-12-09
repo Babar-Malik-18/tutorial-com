@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { signIn, watchErrors } from "./helpers";
+
+const LESSON = "/courses/modern-javascript-deep-dive/learn/modern-javascript-deep-dive-s1-l1";
+
+test("student engagement: history, like, comment, playlist, notes, and AskTutor chat list", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page, "student");
+  await page.goto("/history");
+  await expect(page.getByText("No watch history yet")).toBeVisible();
+
+  await page.goto(LESSON); // free preview lesson
+  await expect(page.getByRole("button", { name: /^Like/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Like/ }).click();
+  await expect(page.getByRole("button", { name: /^Liked/ })).toBeVisible();
+
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByText("Write a comment first.")).toBeVisible();
+  await page.getByLabel("Add a comment").fill("Very clear explanation.");
+  await page.getByRole("button", { name: "Post comment" }).click();
+  await expect(page.getByText("Very clear explanation.")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByText("Very clear explanation.")).toBeVisible();
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Notes" }).click()]);
+  expect(download.suggestedFilename()).toMatch(/notes\.txt$/);
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved to your playlist.")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Already saved/)).toBeVisible();
+
+  // AskTutor, then the chat list
+  await page.getByRole("button", { name: /^(Open|Show chat)/ }).click();
+  await page.getByLabel("Your question").fill("What is a closure?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Conversation" }).getByText("AskTutor", { exact: true })).toBeVisible();
+
+  await page.goto("/history");
+  await expect(page.getByRole("table", { name: "Watch history" }).getByRole("link").first()).toBeVisible();
+  await page.goto("/playlists");
+  await expect(page.getByRole("region", { name: "Watch later" }).getByRole("link").first()).toBeVisible();
+  await page.getByLabel("New playlist name").fill("JS basics");
+  await page.getByRole("button", { name: "Create playlist" }).click();
+  await expect(page.getByRole("region", { name: "JS basics" })).toBeVisible();
+  await page.goto("/asktutor");
+  await expect(page.getByText("What is a closure?")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("history, playlists and chats are private to the signed-in student", async ({ page }) => {
+  await page.goto("/history");
+  await expect(page).toHaveURL(/\/login/);
+  await signIn(page, "admin");
+  await page.goto("/history");
+  await expect(page.getByText("You don't have access to this area")).toBeVisible();
+});

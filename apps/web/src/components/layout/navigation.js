@@ -19,6 +19,7 @@ import {
   BarChart3,
   Banknote,
   Library,
+  ListVideo,
 } from "lucide-react";
 
 /**
@@ -41,12 +42,13 @@ export const navigation = {
       items: [
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
         { label: "Your Profile", href: "/profile", icon: User },
-        { label: "Watch History", icon: History, soon: "M4-FE-4" },
+        { label: "Watch History", href: "/history", icon: History },
+        { label: "Playlists", href: "/playlists", icon: ListVideo },
       ],
     },
     {
       title: "AI Features",
-      items: [{ label: "AskTutor AI Chat", icon: MessageSquareText, soon: "M6" }],
+      items: [{ label: "AskTutor AI Chat", href: "/asktutor", icon: MessageSquareText }],
     },
   ],
   tutor: [

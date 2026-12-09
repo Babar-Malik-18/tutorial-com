@@ -85,6 +85,24 @@ export const httpApi = {
     decide: (_actor, id, { decision, note }) => request(`/withdrawals/${id}/decision`, { method: "POST", body: { decision, note } }),
   },
   users: { list: notYet("users.list") },
+  engage: {
+    history: { key: (id) => `history:${id}`, list: notYet("engage.history.list"), record: () => {} },
+    likes: { key: (id) => `likes:${id}`, isLiked: notYet("engage.likes.isLiked"), count: notYet("engage.likes.count"), toggle: (_user, lessonId) => request(`/lessons/${lessonId}/like`, { method: "PUT" }) },
+    comments: {
+      key: (lessonId) => `comments:${lessonId}`,
+      list: notYet("engage.comments.list"),
+      add: (_user, lessonId, text) => request(`/lessons/${lessonId}/comments`, { method: "POST", body: { text } }),
+      remove: (_user, lessonId, commentId) => request(`/lessons/${lessonId}/comments/${commentId}`, { method: "DELETE" }),
+    },
+    playlists: {
+      key: (id) => `playlists:${id}`,
+      list: notYet("engage.playlists.list"),
+      create: (_user, name) => request("/playlists", { method: "POST", body: { name } }),
+      addItem: (_user, playlistId, item) => request(`/playlists/${playlistId}/items`, { method: "POST", body: item }),
+      removeItem: (_user, playlistId, lessonId) => request(`/playlists/${playlistId}/items/${lessonId}`, { method: "DELETE" }),
+    },
+    notes: { sample: () => "" },
+  },
   review: {
     listCheckers: notYet("review.listCheckers"),
     listSubmissions: notYet("review.listSubmissions"),
