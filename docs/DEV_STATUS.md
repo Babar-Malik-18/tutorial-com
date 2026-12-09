@@ -195,6 +195,17 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
   - API lint clean, API tests 28/28
 - **Mock vs real:** the demo banner states the mode. In http mode only auth, profile, settings, notifications, activity, content/review and Tutor applications are real; catalogue, learning, payments, withdrawals, engagement, subtitles, AskTutor and uploads stay labelled mock, so in http mode the catalogue shows only the signed-in user's own content (M8 deferred).
 
+## Final verification (develop at 6660217, 2026-12-09)
+All executed; nothing below is assumed.
+- Web ESLint clean; Vitest 100/100; production build OK (134 pages, mock mode; 127 in http mode).
+- Mock-mode Playwright 47/47 (includes Liked videos, link crawler per role, axe and 360 px overflow for guest, Student, Tutor, Checker and Admin).
+- Real-API Playwright 5/5 (http-mode build, in-memory MongoDB, seeded demo accounts).
+- API ESLint clean; API tests 28/28.
+- GitHub Actions on 6660217 (pushed after the run): Web CI, API CI and Repository hygiene all succeeded.
+- Git: working tree clean; `origin/develop` = `develop`.
+- **Branch and PR state (observed, not changed):** PR #1 (develop to main) shows MERGED at 2026-12-09 04:49 UTC by the repository owner's account, and `origin/main` is 5e5b3fc ("Develop (#1)"), which holds the early develop work only. No assistant action merged it. Everything after 44c260a (M2/M3, http adapter, frontend completion) is on `develop` only and not on `main`. Local `main` is still the baseline a93d488 and was not touched.
+- **Limitations:** Firefox, WebKit and Lighthouse not run; accessibility is axe (serious/critical) on Chromium only, no manual screen-reader pass; tablet width is covered by the shell's responsive layout but only 360 px is asserted by test; http mode shows only the user's own content until M8 exists. Deferred and blocked items are listed under "Unfinished or blocked".
+
 ## Unfinished or blocked
 - **Deferred backend (by instruction):** M4/M5, M6, M7, M8, M9, M10. Flask service not started.
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
