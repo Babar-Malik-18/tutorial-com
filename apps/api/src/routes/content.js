@@ -1,0 +1,280 @@
+import { Router } from "express";
+import { z } from "zod";
+import { Content, User } from "../models/index.js";
+import { ApiError, forbidden } from "../lib/errors.js";
+import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
+import { handler, ok, parse } from "../lib/http.js";
+import { notify, recordActivity } from "../lib/notify.js";
+import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
+
+const REVIEW_COMMENT_MIN = 10;
+const REVIEW_COMMENT_MAX = 2000;
+const isId = (v) => typeof v === "string" && /^[a-f0-9]{24}$/.test(v);
+const iso = (d) => (d ? d.toISOString() : null);
+
+export const submissionOf = (c) => ({
+  id: String(c._id),
+  type: c.type,
+  tutorId: c.tutorId,
+  title: c.title,
+  description: c.description,
+  categoryId: c.categoryId,
+  level: c.level,
+  priceMinor: c.priceMinor,
+  sections: c.sections ?? [],
+  file: c.file ?? null,
+  durationSec: c.durationSec,
+  status: c.status,
+  submittedAt: iso(c.submittedAt),
+  checkerId: c.checkerId ? String(c.checkerId) : null,
+  recommendation: c.recommendation ?? null,
+  checkerComments: c.checkerComments ?? null,
+  reviewedAt: iso(c.reviewedAt),
+  adminNote: c.adminNote ?? null,
+  decidedAt: iso(c.decidedAt),
+  previousStatus: c.previousStatus ?? null,
+  removedAt: iso(c.removedAt),
+  removalReason: c.removalReason ?? null,
+});
+
+const contentBody = z.object({
+  type: z.enum(["Video", "Course"]),
+  title: z.string().trim().min(1, "Give the content a title before saving.").max(100, "Keep the title under 100 characters."),
+  description: z.string().trim().max(2000, "Keep the description under 2000 characters.").default(""),
+  categoryId: z.string().nullish(),
+  level: z.string().nullish(),
+  priceMinor: z.number().int().min(0).max(MAX_PRICE_MINOR).default(0),
+  sections: z.array(z.any()).max(100).default([]),
+  file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
+  submit: z.boolean().default(false),
+});
+
+/** A draft may be incomplete; submitting needs complete, valid metadata (M3-FE-1, M3-FE-9, M3-FE-10). */
+function submissionErrors(input) {
+  const errors = {};
+  if (input.title.length < 5) errors.title = "Enter a title of at least 5 characters.";
+  if (input.description.length < 20) errors.description = "Describe the content in at least 20 characters.";
+  if (!CATEGORY_IDS.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
+  if (input.type === "Video") {
+    if (!input.file) errors.file = "Upload a video file.";
+  } else {
+    if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
+    const sections = input.sections;
+    if (!sections.length) errors.sections = "Add at least one section.";
+    else {
+      for (const [i, s] of sections.entries()) {
+        if (!s?.title?.trim()) { errors.sections = `Give section ${i + 1} a title.`; break; }
+        if (!s.lessons?.length) { errors.sections = `Add a lesson to “${s.title.trim()}”.`; break; }
+        if (s.lessons.some((l) => !l?.title?.trim())) { errors.sections = `Every lesson in “${s.title.trim()}” needs a title.`; break; }
+      }
+    }
+  }
+  return errors;
+}
+
+const reviewBody = z.object({
+  recommendation: z.enum(["Approve", "Reject"], "Choose a recommendation."),
+  comments: z.string().trim().min(REVIEW_COMMENT_MIN, `Write at least ${REVIEW_COMMENT_MIN} characters explaining your recommendation.`).max(REVIEW_COMMENT_MAX, `Keep comments under ${REVIEW_COMMENT_MAX} characters.`),
+});
+const decisionBody = z.object({
+  decision: z.enum(["Publish", "Return", "Reassign"], "Choose a decision."),
+  note: z.string().trim().max(REVIEW_COMMENT_MAX, `Keep the note under ${REVIEW_COMMENT_MAX} characters.`).optional(),
+  checkerId: z.string().optional(),
+});
+const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).optional() }).default({});
+
+/**
+ * Content management and the review workflow (M3-FE-1…10).
+ * Draft → Submitted → WithChecker → AwaitingAdmin → Published | Rejected ("Returned"); Removed.
+ * The Checker recommends and the Admin decides, publishing only after an Approve (D3).
+ * Ownership and role are enforced here, never by the front end (NFR-13).
+ */
+export function contentRouter({ config }) {
+  const router = Router();
+  router.use(["/content", "/reviews"], authenticate(config)); // scoped so unknown paths still reach the 404 handler
+  const tutorOnly = requireRole("tutor");
+  const adminOnly = requireRole("admin");
+  const checkerOnly = requireRole("checker");
+  const adminIds = async () => (await User.find({ roles: "admin" }).select("_id")).map((u) => u._id);
+
+  async function load(id) {
+    const found = isId(id) ? await Content.findById(id) : null;
+    if (!found) throw new ApiError(404, "NOT_FOUND", "The content could not be found.");
+    return found;
+  }
+  const isOwner = (user, c) => String(c.ownerId) === String(user._id);
+  const canSee = (user, c) => user.roles.includes("admin") || isOwner(user, c) || (user.roles.includes("checker") && String(c.checkerId) === String(user._id));
+
+  router.get(
+    "/content",
+    handler(async (req, res) => {
+      const { user } = req;
+      const or = [{ ownerId: user._id }];
+      if (user.roles.includes("checker")) or.push({ checkerId: user._id });
+      const filter = user.roles.includes("admin") ? {} : { $or: or };
+      const items = await Content.find(filter).sort({ updatedAt: -1 }).limit(500);
+      ok(res, { items: items.map(submissionOf) });
+    }),
+  );
+
+  router.get(
+    "/content/:id",
+    handler(async (req, res) => {
+      const c = await load(req.params.id);
+      if (!canSee(req.user, c)) throw forbidden();
+      ok(res, submissionOf(c));
+    }),
+  );
+
+  /** Create (no :id) or revise. Only the owner may edit, and only drafts and returned content: editing content under
+   * review or published needs the re-review policy, which is not approved (M3-FE-8). */
+  async function save(req, res, existing) {
+    const input = parse(contentBody, req.body);
+    if (existing && (!isOwner(req.user, existing) || !["Draft", "Rejected"].includes(existing.status))) {
+      throw forbidden("Only your own drafts and returned content can be edited.");
+    }
+    if (input.submit) {
+      const errors = submissionErrors(input);
+      if (Object.keys(errors).length) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
+    }
+    const c = existing ?? new Content({ type: input.type, ownerId: req.user._id, tutorId: req.user.tutorId ?? `t-${req.user._id}` });
+    if (existing && existing.type !== input.type) throw new ApiError(400, "VALIDATION_ERROR", "The content type cannot change.");
+    const isCourse = input.type === "Course";
+    c.set({
+      title: input.title,
+      description: input.description,
+      categoryId: input.categoryId ?? null,
+      level: isCourse ? (input.level ?? null) : null,
+      priceMinor: isCourse ? input.priceMinor : 0,
+      sections: isCourse ? input.sections : [],
+      file: isCourse ? null : (input.file ?? null),
+      durationSec: 0, // real duration comes from video processing, which is not configured
+      status: input.submit ? "Submitted" : "Draft",
+      submittedAt: input.submit ? new Date() : null,
+      // a revised item starts a fresh review: earlier recommendation and feedback are cleared
+      checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null,
+    });
+    await c.save();
+    if (input.submit) {
+      await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
+      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin#approvals" });
+      await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
+    }
+    ok(res, submissionOf(c), existing ? 200 : 201);
+  }
+
+  router.post("/content", tutorOnly, requireCsrf, handler((req, res) => save(req, res, null)));
+  router.put("/content/:id", tutorOnly, requireCsrf, handler(async (req, res) => save(req, res, await load(req.params.id))));
+
+  /** Tutors delete their own drafts. Other removals (M3-FE-6) are recorded: a Tutor removes own draft/returned/published content;
+   * an Admin removes any content and must give a reason. Content under review cannot be removed by its Tutor. */
+  router.delete(
+    "/content/:id",
+    requireCsrf,
+    handler(async (req, res) => {
+      const c = await load(req.params.id);
+      const admin = req.user.roles.includes("admin");
+      const owner = req.user.roles.includes("tutor") && isOwner(req.user, c);
+      if (!admin && !owner) throw forbidden("You can only remove your own content.");
+      if (c.status === "Removed") throw new ApiError(404, "NOT_FOUND", "The content could not be found.");
+      if (!admin) {
+        if (c.status === "Draft") {
+          await c.deleteOne();
+          return ok(res);
+        }
+        if (!["Rejected", "Published"].includes(c.status)) throw new ApiError(409, "INVALID_STATE", "Content under review cannot be removed. Wait for the decision first.");
+      }
+      const { reason = "" } = parse(removeBody, req.body);
+      if (admin && reason.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
+      Object.assign(c, { previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
+      await c.save();
+      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: reason, href: "/studio/content" });
+      await recordActivity(req.user._id, `Removed content “${c.title}”`);
+      ok(res);
+    }),
+  );
+
+  router.get(
+    "/reviews/checkers",
+    adminOnly,
+    handler(async (_req, res) => {
+      const checkers = await User.find({ roles: "checker" }).sort({ name: 1 });
+      ok(res, { items: checkers.map((u) => ({ id: String(u._id), name: u.name })) });
+    }),
+  );
+
+  /** Admin forwards a submission to a Content Checker (M3-FE-2). Forwarding is manual. */
+  router.post(
+    "/reviews/:id/assign",
+    adminOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const { checkerId } = parse(z.object({ checkerId: z.string() }), req.body);
+      const c = await load(req.params.id);
+      if (c.status !== "Submitted") throw new ApiError(409, "INVALID_STATE", "Only newly submitted content can be forwarded.");
+      const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker" }) : null;
+      if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
+      Object.assign(c, { status: "WithChecker", checkerId: checker._id });
+      await c.save();
+      await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
+      await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}` });
+      ok(res, submissionOf(c));
+    }),
+  );
+
+  /** The assigned Checker records a recommendation and comments, returning it to the Admin (M3-FE-3, M3-FE-4). */
+  router.post(
+    "/reviews/:id/recommendation",
+    checkerOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const input = parse(reviewBody, req.body);
+      const c = await load(req.params.id);
+      if (String(c.checkerId) !== String(req.user._id)) throw forbidden("Only the assigned Content Checker can review this submission.");
+      // Conditional update so a recommendation cannot be recorded twice by concurrent requests.
+      const updated = await Content.findOneAndUpdate(
+        { _id: c._id, status: "WithChecker", checkerId: req.user._id },
+        { status: "AwaitingAdmin", recommendation: input.recommendation, checkerComments: input.comments, reviewedAt: new Date() },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
+      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+      ok(res, submissionOf(updated));
+    }),
+  );
+
+  /** Admin decision (M3-FE-5, D3): Publish only after an Approve; Return sends it back with a note; Reassign picks another Checker. */
+  router.post(
+    "/reviews/:id/decision",
+    adminOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const input = parse(decisionBody, req.body);
+      const c = await load(req.params.id);
+      if (c.status !== "AwaitingAdmin") throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+      const note = input.note ?? "";
+      const now = new Date();
+      let patch;
+      if (input.decision === "Publish") {
+        if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
+        patch = { status: "Published", adminNote: note || null, decidedAt: now };
+      } else if (input.decision === "Return") {
+        if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
+        patch = { status: "Rejected", adminNote: note, decidedAt: now };
+      } else {
+        const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker" }) : null;
+        if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
+        if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
+        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null };
+      }
+      const updated = await Content.findOneAndUpdate({ _id: c._id, status: "AwaitingAdmin" }, patch, { returnDocument: "after" });
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+      if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio" });
+      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio" });
+      if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}` });
+      ok(res, submissionOf(updated));
+    }),
+  );
+
+  return router;
+}

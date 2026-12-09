@@ -6,7 +6,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { createDevMailer } from "../src/lib/mailer.js";
 import { hashPassword } from "../src/lib/security.js";
-import { User } from "../src/models/index.js";
+import { AuthToken, Session, User } from "../src/models/index.js";
 
 const PASSWORD = "Strong#Pass123";
 let mongod;
@@ -121,6 +121,32 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     expect(newRefresh).not.toBe(oldRefresh);
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${oldRefresh}`).expect(401); // reuse detected
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${newRefresh}`).expect(401); // family revoked
+  });
+});
+
+describe("abuse limits that must hold under concurrency (NFR-11/12)", () => {
+  it("counts parallel wrong codes atomically and caps verification emails per hour", async () => {
+    await request(app).post("/api/v1/auth/register").send({ name: "New User", email: "new@example.com", password: PASSWORD }).expect(201);
+    const code = mailer.outbox[0].code;
+    const wrong = code === "000000" ? "111111" : "000000";
+    const results = await Promise.all(Array.from({ length: 12 }, () => request(app).post("/api/v1/auth/verify-email").send({ email: "new@example.com", code: wrong })));
+    expect(results.every((r) => r.status === 400)).toBe(true);
+    const token = await AuthToken.findOne({ type: "verify" }).sort({ createdAt: -1 });
+    expect(token.attempts).toBeLessThanOrEqual(5);
+    await request(app).post("/api/v1/auth/verify-email").send({ email: "new@example.com", code }).expect(400); // spent: the right code no longer works
+    for (let i = 0; i < 8; i += 1) await request(app).post("/api/v1/auth/verify-email/resend").send({ email: "new@example.com" }).expect(200);
+    expect(mailer.outbox.filter((m) => m.kind === "verify")).toHaveLength(5);
+  });
+
+  it("lets only one of two parallel refreshes win and revokes the family on reuse", async () => {
+    await registerAndVerify();
+    const { agent } = await signedIn();
+    const refresh = (await User.findOne({ email: "new@example.com" })) && (await Session.findOne());
+    expect(refresh).toBeTruthy();
+    const stale = (await agent.get("/api/v1/auth/me").expect(200), agent.jar.getCookies({ path: "/api/v1/auth", domain: "127.0.0.1", secure: false, script: false }).find((c) => c.name === "refresh")?.value);
+    const [a, b] = await Promise.all([1, 2].map(() => request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${stale}`)));
+    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1);
+    expect(await Session.countDocuments({ revokedAt: null })).toBeLessThanOrEqual(1);
   });
 });
 
