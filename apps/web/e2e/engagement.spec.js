@@ -41,6 +41,8 @@ test("student engagement: history, like, comment, playlist, notes, and AskTutor 
 
   await page.goto("/history");
   await expect(page.getByRole("table", { name: "Watch history" }).getByRole("link").first()).toBeVisible();
+  await page.goto("/liked");
+  await expect(page.getByRole("table", { name: "Liked videos" }).getByRole("link").first()).toBeVisible();
   await page.goto("/playlists");
   await expect(page.getByRole("region", { name: "Watch later" }).getByRole("link").first()).toBeVisible();
   await page.getByLabel("New playlist name").fill("JS basics");

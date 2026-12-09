@@ -8,7 +8,7 @@ const ROUTES = {
   tutor: ["/studio", "/studio/earnings", "/studio/withdrawals", "/studio/new", "/studio/new?type=video", "/studio/new?type=course", "/studio/content"],
   admin: ["/admin", "/admin/withdrawals", "/admin/payments", "/admin/users", "/admin/content", "/admin/settings"],
   checker: ["/checker", "/checker/criteria", "/checker/review/sub-103"],
-  student: ["/", "/explore", "/dashboard", "/my-courses", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor", "/history", "/playlists", "/asktutor"],
+  student: ["/", "/explore", "/dashboard", "/my-courses", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor", "/history", "/liked", "/playlists", "/asktutor"],
 };
 
 for (const [role, paths] of Object.entries(ROUTES)) {

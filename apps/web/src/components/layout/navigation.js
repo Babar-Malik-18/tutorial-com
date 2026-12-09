@@ -19,7 +19,7 @@ import {
   BarChart3,
   Banknote,
   Library,
-  ListVideo,
+  ListVideo, ThumbsUp,
 } from "lucide-react";
 
 /**
@@ -44,6 +44,7 @@ export const navigation = {
         { label: "Your Profile", href: "/profile", icon: User },
         { label: "Watch History", href: "/history", icon: History },
         { label: "Playlists", href: "/playlists", icon: ListVideo },
+        { label: "Liked Videos", href: "/liked", icon: ThumbsUp },
       ],
     },
     {

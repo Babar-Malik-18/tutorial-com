@@ -4,7 +4,7 @@ import { signIn } from "./helpers";
 /** Every internal link shown on a role's main pages leads to a real page (no dead or placeholder routes). */
 const START = {
   guest: ["/", "/explore", "/login", "/signup", "/courses/complete-python-masterclass"],
-  student: ["/", "/dashboard", "/my-courses", "/profile", "/settings/profile", "/history", "/playlists", "/asktutor", "/become-tutor", "/notifications"],
+  student: ["/", "/dashboard", "/my-courses", "/profile", "/settings/profile", "/history", "/liked", "/playlists", "/asktutor", "/become-tutor", "/notifications"],
   tutor: ["/studio", "/studio/content", "/studio/earnings", "/studio/withdrawals", "/studio/new"],
   checker: ["/checker", "/checker/criteria"],
   admin: ["/admin", "/admin/content", "/admin/users", "/admin/payments", "/admin/withdrawals", "/admin/settings"],

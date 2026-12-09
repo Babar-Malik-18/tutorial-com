@@ -185,7 +185,7 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 - **Stray files:** `D:uild.log` and `D:un-in-linux.sh` could not be deleted by the assistant (sandbox refusal); delete them by hand.
 
 ## Frontend completion pass (latest)
-- **New since the M3 wiring:** `/admin/settings` (K12, editable provisional monetization policy, mock), `/checker/criteria` (J04, read-only; criteria unapproved), `/videos/[videoId]` (standalone published video, guests prompted to sign in), user detail modal (K06), subtitles and notes on the video wizard (M7-FE-4, M4-FE-5; stored by the API too), mobile search icon in the shell, Explore Videos section, AskTutor link on Home. A links crawler (`e2e/links.spec.js`) proves no internal link is dead for guest, Student, Tutor, Checker and Admin.
+- **New since the M3 wiring:** `/liked` (C12 liked videos), `/admin/settings` (K12, editable provisional monetization policy, mock), `/checker/criteria` (J04, read-only; criteria unapproved), `/videos/[videoId]` (standalone published video, guests prompted to sign in), user detail modal (K06), subtitles and notes on the video wizard (M7-FE-4, M4-FE-5; stored by the API too), mobile search icon in the shell, Explore Videos section, AskTutor link on Home. A links crawler (`e2e/links.spec.js`) proves no internal link is dead for guest, Student, Tutor, Checker and Admin.
 - **Last validation (all executed, Docker):**
   - web ESLint: clean
   - Vitest: 100/100
@@ -200,7 +200,7 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers not configured (kept disabled):** email, AI, payments and payouts, video storage.
 - **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
-- **Not built:** C12 liked videos (optional), Report/Complaints (C09, K11; pending scope ruling), G12.
+- **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
 
 ## Immediate next task
 Keep auditing the frontend against the SRS screen inventory (dead controls, tablet layouts, accessibility on new pages). Backend modules come later, in order: M4/M5, M8, M9, M7, M6, M10, once providers and the open supervisor items are settled.
