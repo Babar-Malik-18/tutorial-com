@@ -213,7 +213,7 @@ export function AppShell({ area, children }) {
         Skip to content
       </a>
       <DemoBanner />
-      <header className="sticky top-0 z-40 flex h-header items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
+      <header className="sticky top-0 z-40 flex h-header items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -226,7 +226,7 @@ export function AppShell({ area, children }) {
         </button>
         <Logo href={homeHref} className="h-8 w-auto sm:h-9" />
         {areaLabels[area] && <Badge tone="info" className="hidden uppercase sm:inline-flex">{areaLabels[area]}</Badge>}
-        <div className="flex-1">{area === "student" && <HeaderSearch />}</div>
+        <div className="min-w-0 flex-1">{area === "student" && <HeaderSearch />}</div>
         <div className="flex items-center gap-2">
           {area === "student" && hasRole("tutor") && (
             <Button href="/studio" variant="secondary" size="sm" className="hidden sm:inline-flex">

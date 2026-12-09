@@ -106,7 +106,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 4. ~~Remaining auth screens and the Tutor application~~: done on the mock adapter. Real email delivery, password hashing, lockout after failed sign-ins (5 tries for 15 minutes in the design notes), session cookies and CSRF arrive with the backend (Phase 4/5).
 5. ~~Profile, settings and notifications~~: done on the mock adapter. Not built: watch history (C10), playlists and liked videos (G02, G10), the public Tutor profile (G11), account deletion or deactivation (G12, open question), email notifications (needs the email service).
 6. ~~Monetization and Admin extras~~: the five ready items are done as labelled mock features (see "M10 build" below). Not built: K12 settings screen, Admin user actions, payment provider, real payouts.
-7. **Phase 3:** Playwright e2e for every role, axe, 360 px responsive checks.
+7. **Phase 3 (in progress):** first Playwright pass done (see "Phase 3 verification"). Still to do: e2e for the auth, Tutor wizard, review and watch workflows (their earlier checks were manual), axe and 360 px on the remaining routes, cross-browser, Playwright in GitHub Actions.
 8. **Phase 4 onward:** backend.
 
 ## Open questions (supervisor)
@@ -155,5 +155,13 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 6. Whether a monetization settings screen (K12) is wanted, and which fields it has.
 
 
+## Phase 3 verification (first pass)
+- **Browser testing works in Docker.** Image `tcom-pw` (node:24-bookworm-slim plus Chromium and its system libraries) with the `tcom-web-work` volume. Config `apps/web/playwright.config.mjs`, specs in `apps/web/e2e/`, run with `npm run build && npm run test:e2e`. Nothing on Windows security was changed.
+- **16 e2e tests pass (3 stable runs):** M10 access control for guest, Student, Tutor and Admin; Tutor earnings (own payments only, provisional labels); withdrawal validation and persistence across reload; Admin reject-needs-reason and approve-records-only; read-only payments and users; a cross-role Tutor request, Admin decision, Tutor sees the outcome; key routes of all four roles load with no console errors; Checker blocked from /admin and sign-out ends the session; axe (WCAG A/AA, serious and critical) and no horizontal overflow at 360 px on the finance routes, Tutor and Admin dashboards and main Student pages.
+- **Real defects found and fixed:** (1) every data table made the page scroll sideways on phones, because visually hidden header text escaped the table scroll box (`DataTable` wrapper is now `relative`); (2) the scrollable table region was not keyboard-focusable (axe `scrollable-region-focusable`; now a labelled, focusable region); (3) the header gap is tighter on small screens.
+- **Also green:** ESLint, 82 unit and component tests, production build.
+- **Observation:** sign-out redirects straight to /login, so the "signed out" panel shows only on a repeat visit.
+- **Not covered yet:** other browsers (Firefox, WebKit), Lighthouse, and the items under Remaining tasks.
+
 ## Immediate next task
-Phase 3 verification (Playwright e2e for every role including the new finance routes, axe, 360 px checks). Send the six M10 blockers to the supervisor in parallel. Do not build K12 or Admin user actions until they are decided.
+Continue Phase 3: Playwright specs for auth, Tutor wizards, review and watch flows, then axe and 360 px on all remaining routes, then Playwright in GitHub Actions. Send the six M10 blockers to the supervisor in parallel. Do not build K12 or Admin user actions until they are decided.
