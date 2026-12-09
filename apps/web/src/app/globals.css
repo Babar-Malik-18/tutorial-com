@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/*
+ * Tutorial.com design tokens: "Academic Precision" design system.
+ * Values come from the approved mockups (Tailwind "Config A") and design.md.
+ */
+@theme {
+  /* Typography */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-display--font-weight: 700;
+  --text-headline-lg: 1.5rem;
+  --text-headline-lg--line-height: 2rem;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 1.25rem;
+  --text-headline-md--line-height: 1.75rem;
+  --text-headline-md--font-weight: 600;
+  --text-headline-sm: 1.125rem;
+  --text-headline-sm--line-height: 1.625rem;
+  --text-headline-sm--font-weight: 600;
+  --text-body-lg: 1rem;
+  --text-body-lg--line-height: 1.5rem;
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.25rem;
+  --text-caption-md: 0.75rem;
+  --text-caption-md--line-height: 1rem;
+  --text-caption-sm: 0.6875rem;
+  --text-caption-sm--line-height: 0.875rem;
+
+  /* Brand & surfaces */
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-soft: #e8f0fe;
+  --color-navy: #1e3a8a;
+  --color-teal: #0e7490;
+  --color-teal-dark: #0e5a6e;
+  --color-ai-from: #0ea5e9;
+  --color-ai-to: #2563eb;
+
+  --color-page: #f8fafc;
+  --color-surface: #ffffff;
+  --color-line: #e2e8f0;
+  --color-ink: #0f172a;
+  --color-body: #475569;
+  --color-muted: #64748b;
+  --color-subtle: #94a3b8;
+
+  /* Status pairs (background / foreground) */
+  --color-info-bg: #e8f0fe;
+  --color-info-fg: #2563eb;
+  --color-success-bg: #dcfce7;
+  --color-success-fg: #166534;
+  --color-warning-bg: #ffedd5;
+  --color-warning-fg: #9a3412;
+  --color-danger-bg: #fee2e2;
+  --color-danger-fg: #991b1b;
+  --color-danger: #dc2626;
+  --color-neutral-bg: #f1f5f9;
+  --color-neutral-fg: #475569;
+
+  /* Shape & elevation */
+  --radius-card: 16px;
+  --radius-thumb: 12px;
+  --radius-control: 10px;
+  --shadow-card-hover: 0 4px 12px -2px rgb(15 23 42 / 0.08);
+  --shadow-overlay: 0 20px 40px -12px rgb(15 23 42 / 0.25);
+
+  /* Layout */
+  --spacing-header: 4rem;
+  --spacing-sidebar: 15rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-page text-body font-sans antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-ink;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .bg-ai-gradient {
+    background-image: linear-gradient(135deg, var(--color-ai-from), var(--color-ai-to));
+  }
+  .bg-hero-gradient {
+    background-image: linear-gradient(120deg, var(--color-navy) 0%, #1e4f8f 55%, var(--color-teal-dark) 100%);
+  }
+}

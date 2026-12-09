@@ -1,0 +1,107 @@
+import {
+  BookOpen,
+  ClipboardCheck,
+  ClipboardList,
+  Compass,
+  CreditCard,
+  FileText,
+  History,
+  Home,
+  LayoutDashboard,
+  ListChecks,
+  MessageSquareText,
+  Settings,
+  ShieldCheck,
+  Upload,
+  User,
+  Users,
+  Wallet,
+  BarChart3,
+  Banknote,
+  Library,
+} from "lucide-react";
+
+/**
+ * Sidebar navigation for each role. Items marked `soon` are approved SRS
+ * features whose screens are not built yet. They are shown disabled, so the
+ * navigation matches the SRS without linking to placeholder pages.
+ * Off-scope mockup items (Smart Summaries, Subscriptions) are left out.
+ */
+export const navigation = {
+  student: [
+    {
+      items: [
+        { label: "Home", href: "/", icon: Home },
+        { label: "Explore", href: "/explore", icon: Compass },
+        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+      ],
+    },
+    {
+      title: "You",
+      items: [
+        { label: "Your Courses", href: "/my-courses", icon: BookOpen },
+        { label: "Your Profile", icon: User, soon: "M2" },
+        { label: "Watch History", icon: History, soon: "M4-FE-4" },
+      ],
+    },
+    {
+      title: "AI Features",
+      items: [{ label: "AskTutor AI Chat", icon: MessageSquareText, soon: "M6" }],
+    },
+  ],
+  tutor: [
+    {
+      items: [
+        { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
+        { label: "Content", icon: Library, soon: "M3-FE-10" },
+        { label: "Upload", icon: Upload, soon: "M3-FE-1" },
+      ],
+    },
+    {
+      title: "Monetization",
+      items: [
+        { label: "Monetization", icon: BarChart3, soon: "M10-FE-5" },
+        { label: "Earnings", icon: Wallet, soon: "M10-FE-6" },
+        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-8" },
+      ],
+    },
+  ],
+  checker: [
+    {
+      items: [
+        { label: "Dashboard", href: "/checker", icon: LayoutDashboard },
+        { label: "Review Queue", href: "/checker#queue", icon: ClipboardList },
+        { label: "Review Criteria", icon: ListChecks, soon: "BR-04" },
+        { label: "Reviewed History", icon: ClipboardCheck, soon: "M3-FE-4" },
+      ],
+    },
+  ],
+  admin: [
+    {
+      items: [
+        { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
+        { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
+        { label: "All Content", icon: FileText, soon: "M3-FE-5" },
+        { label: "Users", icon: Users, soon: "M1-FE-4" },
+      ],
+    },
+    {
+      title: "Finance",
+      items: [
+        { label: "Payments", icon: CreditCard, soon: "M10-FE-2" },
+        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-9" },
+      ],
+    },
+    {
+      title: "System",
+      items: [{ label: "System Settings", icon: Settings, soon: "Table 2.1" }],
+    },
+  ],
+};
+
+export const areaLabels = {
+  student: null,
+  tutor: "Tutor Studio",
+  checker: "Content Checker",
+  admin: "Admin",
+};

@@ -1,0 +1,182 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Lock, MessageSquareText, PartyPopper, PlayCircle, Video } from "lucide-react";
+import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
+import { useMyLearning } from "@/lib/hooks";
+import { computeProgress, getCourseLessons } from "@/lib/progress";
+import { formatDuration, pluralize } from "@/lib/format";
+import { Button } from "@/components/ui/Button";
+import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
+import { cn } from "@/lib/cn";
+
+export function CoursePlayer({ course, lessonId, tutorName }) {
+  const { ready, user } = useSession();
+  const router = useRouter();
+  const { enrollments } = useMyLearning(user?.id);
+  const enrollment = user ? enrollments[course.id] : undefined;
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const lessons = getCourseLessons(course);
+  const index = lessons.findIndex((l) => l.id === lessonId);
+  const lesson = lessons[index];
+  const prev = lessons[index - 1];
+  const next = lessons[index + 1];
+  const completedIds = enrollment?.completedLessonIds ?? [];
+  const progress = computeProgress(course, completedIds);
+  const isDone = completedIds.includes(lesson.id);
+
+  if (!ready) return <Skeleton className="aspect-video w-full max-w-5xl rounded-card" />;
+
+  // Paid lessons need enrolment; free-preview lessons are open to everyone (M4-FE-1).
+  if (!enrollment && !lesson.isFreePreview) {
+    return (
+      <EmptyState
+        icon={Lock}
+        title="Enrol to watch this lesson"
+        description={`“${lesson.title}” is part of ${course.title}. Enrol in the course to unlock every lesson and track your progress.`}
+        action={<Button href={`/courses/${course.id}`}>View course</Button>}
+      />
+    );
+  }
+
+  const toggleComplete = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.learning.setLessonComplete(user.id, course.id, lesson.id, !isDone);
+      if (!isDone && next) router.push(`/courses/${course.id}/learn/${next.id}`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto grid max-w-7xl gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="min-w-0">
+        <Link href={`/courses/${course.id}`} className="mb-3 inline-flex items-center gap-1.5 text-body-md font-medium text-muted hover:text-ink">
+          <ArrowLeft className="size-4" aria-hidden="true" /> {course.title}
+        </Link>
+
+        {/* Video streaming connects to the approved storage provider in Phase 5 (SRS M4-FE-1, TBD-04). */}
+        <div className="relative flex aspect-video flex-col items-center justify-center gap-3 rounded-card bg-ink text-center text-white">
+          <Video className="size-12 text-white/60" aria-hidden="true" />
+          <p className="px-6 text-headline-sm text-white">{lesson.title}</p>
+          <p className="px-6 text-body-md text-white/60">Video playback is connected to video storage in a later phase. Lesson length: {formatDuration(lesson.durationSec)}</p>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-caption-md font-semibold tracking-wide text-primary uppercase">
+              Lesson {index + 1} of {lessons.length}
+            </p>
+            <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
+            <p className="text-body-md text-muted">{tutorName}</p>
+          </div>
+          {enrollment && (
+            <Button variant={isDone ? "secondary" : "primary"} loading={saving} onClick={toggleComplete}>
+              {isDone ? <CheckCircle2 className="size-4 text-success-fg" aria-hidden="true" /> : <Circle className="size-4" aria-hidden="true" />}
+              {isDone ? "Completed: mark as not done" : next ? "Mark as completed and continue" : "Mark as completed"}
+            </Button>
+          )}
+        </div>
+
+        {error && (
+          <Alert tone="danger" className="mt-3">
+            {error}
+          </Alert>
+        )}
+        {!enrollment && (
+          <Alert tone="info" className="mt-4" title="You are watching a free preview">
+            Enrol in the course to track your progress and unlock all {pluralize(lessons.length, "lesson")}.
+          </Alert>
+        )}
+        {enrollment && progress.isComplete && (
+          <Alert tone="success" className="mt-4" title="Course completed">
+            <span className="inline-flex items-center gap-1.5">
+              <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course.
+            </span>
+          </Alert>
+        )}
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+          {prev ? (
+            <Button variant="secondary" href={`/courses/${course.id}/learn/${prev.id}`}>
+              <ChevronLeft className="size-4" aria-hidden="true" /> Previous
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button variant="ai" disabled title="AskTutor AI arrives in a later phase (SRS M6-FE-2)">
+            <MessageSquareText className="size-4" aria-hidden="true" /> Ask AskTutor (coming soon)
+          </Button>
+          {next ? (
+            <Button variant="secondary" href={`/courses/${course.id}/learn/${next.id}`}>
+              Next <ChevronRight className="size-4" aria-hidden="true" />
+            </Button>
+          ) : (
+            <span />
+          )}
+        </div>
+      </div>
+
+      <Card as="aside" aria-label="Course syllabus" className="self-start overflow-hidden xl:sticky xl:top-24">
+        <div className="border-b border-line p-4">
+          <p className="font-semibold text-ink">Course progress</p>
+          {enrollment ? (
+            <>
+              <ProgressBar value={progress.percent} className="mt-2" label="Course progress" />
+              <p className="mt-1.5 text-caption-md text-muted">
+                {progress.percent}% · {progress.completed} of {pluralize(progress.total, "lesson")} completed
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-caption-md text-muted">Enrol to track your progress.</p>
+          )}
+        </div>
+        <ol className="max-h-[60vh] overflow-y-auto">
+          {course.sections.map((section, si) => (
+            <li key={section.id}>
+              <p className="bg-page px-4 py-2 text-caption-md font-semibold text-muted">
+                Section {si + 1}: {section.title}
+              </p>
+              <ul>
+                {section.lessons.map((l) => {
+                  const current = l.id === lesson.id;
+                  const done = completedIds.includes(l.id);
+                  const locked = !enrollment && !l.isFreePreview;
+                  const Icon = done ? CheckCircle2 : locked ? Lock : PlayCircle;
+                  const content = (
+                    <>
+                      <Icon className={cn("size-4 shrink-0", done ? "text-success-fg" : locked ? "text-subtle" : "text-primary")} aria-hidden="true" />
+                      <span className="flex-1">{l.title}</span>
+                      <span className="text-caption-md text-muted tabular-nums">{formatDuration(l.durationSec)}</span>
+                    </>
+                  );
+                  const classes = cn("flex items-center gap-3 px-4 py-2.5 text-body-md", current ? "bg-primary-soft font-semibold text-primary" : "text-body");
+                  return (
+                    <li key={l.id}>
+                      {locked ? (
+                        <span className={cn(classes, "cursor-not-allowed opacity-70")}>{content}</span>
+                      ) : (
+                        <Link href={`/courses/${course.id}/learn/${l.id}`} aria-current={current ? "page" : undefined} className={cn(classes, !current && "hover:bg-neutral-bg")}>
+                          {content}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </div>
+  );
+}
