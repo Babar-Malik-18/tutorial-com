@@ -104,6 +104,8 @@ export function safeRedirectPath(next, origin = "http://localhost") {
   try {
     const url = new URL(next, origin);
     if (url.origin !== new URL(origin).origin) return null;
+    // Dot segments can normalise to a protocol-relative path ("/.//x" -> "//x").
+    if (url.pathname.startsWith("//")) return null;
     return url.pathname + url.search + url.hash;
   } catch {
     return null;

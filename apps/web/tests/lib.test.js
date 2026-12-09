@@ -81,7 +81,7 @@ describe("safeRedirectPath (open-redirect guard)", () => {
     expect(safeRedirectPath("/my-courses", origin)).toBe("/my-courses");
   });
   const BS = String.fromCharCode(92); // backslash
-  it.each(["https://evil.com", "//evil.com", `/${BS}evil.com`, `/${BS}/evil.com`, "javascript:alert(1)", "evil.com", "", null, undefined])(
+  it.each(["https://evil.com", "//evil.com", `/${BS}evil.com`, `/${BS}/evil.com`, "/.//evil.com", "/a/..//evil.com", "/%2e//evil.com", "javascript:alert(1)", "evil.com", "", null, undefined])(
     "rejects %s",
     (value) => {
       expect(safeRedirectPath(value, origin)).toBeNull();
