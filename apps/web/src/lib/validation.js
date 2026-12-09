@@ -202,3 +202,49 @@ export function validateSubmission(input, categoryIds = ["python", "javascript",
   }
   return errors;
 }
+
+/* ───────────── Account recovery, verification and Tutor application (M1-FE-3, M1-FE-6, D4) ───────────── */
+
+export const VERIFICATION_CODE_RE = /^\d{6}$/;
+
+export function validateEmailOnly({ email }) {
+  if (!email?.trim()) return { email: "Enter your email address." };
+  return isEmail(email) ? {} : { email: "Enter a valid email address." };
+}
+
+export function validateVerificationCode(code) {
+  return VERIFICATION_CODE_RE.test(String(code ?? "").trim()) ? {} : { code: "Enter the 6-digit code." };
+}
+
+export function validateNewPassword({ password, confirm }) {
+  const errors = {};
+  const issues = passwordIssues(password ?? "");
+  if (issues.length) errors.password = `Password needs ${issues.join(", ")}.`;
+  if (!confirm) errors.confirm = "Confirm your password.";
+  else if (confirm !== password) errors.confirm = "Passwords do not match.";
+  return errors;
+}
+
+/** Sample link must be a valid https URL when given (no scripts or other schemes). */
+export function isHttpsUrl(value) {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** Tutor application (D4): bio, programming languages, qualifications and an optional sample link. */
+export function validateTutorApplication({ bio, languages, qualifications, sampleUrl }, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"]) {
+  const errors = {};
+  const bioText = bio?.trim() ?? "";
+  if (bioText.length < 30) errors.bio = "Tell us about yourself in at least 30 characters.";
+  else if (bioText.length > 1000) errors.bio = "Keep your bio under 1000 characters.";
+  if (!Array.isArray(languages) || languages.length === 0 || !languages.every((l) => categoryIds.includes(l))) errors.languages = "Choose at least one programming language you teach.";
+  const quals = qualifications?.trim() ?? "";
+  if (quals.length < 10) errors.qualifications = "Describe your qualifications or experience (at least 10 characters).";
+  else if (quals.length > 1000) errors.qualifications = "Keep qualifications under 1000 characters.";
+  const link = sampleUrl?.trim() ?? "";
+  if (link && !isHttpsUrl(link)) errors.sampleUrl = "Enter a valid link starting with https://.";
+  return errors;
+}

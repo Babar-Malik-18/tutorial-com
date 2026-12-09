@@ -4,7 +4,7 @@ import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
-import { validateDecision, validateReview, validateSubmission, validateVideoFile } from "@/lib/validation";
+import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
@@ -40,7 +40,7 @@ function matchesQuery(course, q) {
 export const catalog = {
   listCategories: () => categories,
   getCategory: (id) => categories.find((c) => c.id === id) ?? null,
-  getTutor: (id) => tutors.find((t) => t.id === id) ?? null,
+  getTutor: (id) => tutors.find((t) => t.id === id) ?? userTutor(id),
   getCourse: (id) => courses.find((c) => c.id === id) ?? null,
   listCourseIds: () => courses.map((c) => c.id),
   /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
@@ -70,32 +70,195 @@ export const catalog = {
 
 /* ───────────── Authentication (M1, demo only) ───────────── */
 
+const GRANTS_KEY = "tutorial-com:mock-roles";
+const TOKENS_KEY = "tutorial-com:mock-tokens";
+const OUTBOX_KEY = "tutorial-com:dev-outbox";
+const APPS_KEY = "tutorial-com:mock-tutor-apps";
+const CODE_TTL_MS = 15 * 60 * 1000; // verification code: 15 minutes
+const RESET_TTL_MS = 30 * 60 * 1000; // reset link: 30 minutes
+const MAX_CODE_ATTEMPTS = 5;
+
+/** Base users plus role grants (Tutor approval, D4). Stable reference until something changes. */
+let usersCache = { users: null, grants: null, list: demoUsers };
 function allUsers() {
-  return [...demoUsers, ...readKey(USERS_KEY, EMPTY_LIST)];
+  const users = readKey(USERS_KEY, EMPTY_LIST);
+  const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);
+  if (users !== usersCache.users || grants !== usersCache.grants) {
+    const list = [...demoUsers, ...users].map((u) => (grants[u.id] ? { ...u, ...grants[u.id] } : u));
+    usersCache = { users, grants, list };
+  }
+  return usersCache.list;
+}
+const findByEmail = (email) => allUsers().find((u) => u.email.toLowerCase() === String(email).trim().toLowerCase());
+function userTutor(tutorId) {
+  const user = allUsers().find((u) => u.tutorId === tutorId);
+  return user ? { id: tutorId, name: user.name, headline: "Tutor", bio: "" } : null;
+}
+
+/* Tokens are stored as SHA-256 hashes, are single use and expire. */
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+function randomCode() {
+  const [n] = crypto.getRandomValues(new Uint32Array(1));
+  return String(n % 1000000).padStart(6, "0");
+}
+
+async function issueToken(type, userId, secret, ttlMs) {
+  const now = Date.now();
+  const tokens = readKey(TOKENS_KEY, EMPTY_LIST).map((t) => (t.type === type && t.userId === userId && !t.usedAt ? { ...t, usedAt: now } : t));
+  writeKey(TOKENS_KEY, [...tokens, { id: `tok-${now}-${randomHex(3)}`, type, userId, hash: await sha256(`${type}:${secret}`), expiresAt: now + ttlMs, usedAt: null, attempts: 0 }]);
+}
+
+/** Development stand-in for email delivery. Nothing is sent; messages are shown on screen (D12 later). */
+function deliverDev(to, kind, payload) {
+  writeKey(OUTBOX_KEY, [{ id: `mail-${Date.now()}-${randomHex(2)}`, to: to.toLowerCase(), kind, createdAt: new Date().toISOString(), ...payload }, ...readKey(OUTBOX_KEY, EMPTY_LIST)].slice(0, 20));
+}
+
+function tokenError(token, now) {
+  if (!token || token.usedAt) return new ApiError("TOKEN_INVALID", "This code or link is invalid or has already been used.");
+  if (token.expiresAt <= now) return new ApiError("TOKEN_EXPIRED", "This code or link has expired. Request a new one.");
+  return null;
+}
+
+async function issueVerificationCode(user) {
+  const code = randomCode();
+  await issueToken("verify", user.id, code, CODE_TTL_MS);
+  deliverDev(user.email, "verify", { code });
 }
 
 export const auth = {
   listDemoUsers: () => demoUsers,
+  usersKey: USERS_KEY,
+  grantsKey: GRANTS_KEY,
+  outboxKey: OUTBOX_KEY,
+  findUser: (userId) => allUsers().find((u) => u.id === userId) ?? null,
+  /** Dev mailbox for an address (newest first). Real delivery is not configured. */
+  listDevMessages: (email) => readKey(OUTBOX_KEY, EMPTY_LIST).filter((m) => m.to === String(email).trim().toLowerCase()),
   async login({ email }) {
     await wait();
-    const user = allUsers().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    const user = findByEmail(email);
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
+    if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
     return user;
   },
   async signup({ name, email }) {
     await wait();
+    if (findByEmail(email)) throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
     const normalised = email.trim().toLowerCase();
-    if (allUsers().some((u) => u.email.toLowerCase() === normalised)) {
-      throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
-    }
-    // New accounts are Students; the Tutor role is granted separately (working assumption D4).
-    const user = { id: `u-${normalised.replace(/[^a-z0-9]/g, "-")}`, name: name.trim(), email: normalised, roles: ["student"] };
+    // New accounts are unverified Students; the Tutor role is granted separately (D4).
+    const user = { id: `u-${normalised.replace(/[^a-z0-9]/g, "-")}`, name: name.trim(), email: normalised, roles: ["student"], emailVerified: false };
     writeKey(USERS_KEY, [...readKey(USERS_KEY, EMPTY_LIST), user]);
+    await issueVerificationCode(user);
     return user;
+  },
+  /** Marks the account verified when the code is valid (M1-FE-6). Wrong codes count; too many invalidate it. */
+  async verifyEmail(email, code) {
+    await wait();
+    const user = findByEmail(email);
+    const now = Date.now();
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const token = user && tokens.find((t) => t.type === "verify" && t.userId === user.id && !t.usedAt);
+    const problem = tokenError(token, now);
+    if (problem) throw problem;
+    if ((await sha256(`verify:${String(code).trim()}`)) !== token.hash) {
+      const attempts = token.attempts + 1;
+      writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, attempts, usedAt: attempts >= MAX_CODE_ATTEMPTS ? now : null } : t)));
+      throw new ApiError("TOKEN_INVALID", attempts >= MAX_CODE_ATTEMPTS ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+    }
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, usedAt: now } : t)));
+    writeKey(USERS_KEY, readKey(USERS_KEY, EMPTY_LIST).map((u) => (u.id === user.id ? { ...u, emailVerified: true } : u)));
+    return auth.findUser(user.id);
+  },
+  /** Sends a fresh code to an unverified account. The reply never reveals whether the email exists. */
+  async resendVerification(email) {
+    await wait();
+    const user = findByEmail(email);
+    if (user && user.emailVerified === false) await issueVerificationCode(user);
+  },
+  /** Always resolves the same way, so the form cannot be used to discover accounts (M1-FE-3). */
+  async requestPasswordReset(email) {
+    await wait();
+    const user = findByEmail(email);
+    if (!user) return;
+    const secret = randomHex(32);
+    await issueToken("reset", user.id, secret, RESET_TTL_MS);
+    deliverDev(user.email, "reset", { token: secret });
+  },
+  /** True when the reset token exists, is unused and has not expired. */
+  async checkResetToken(token) {
+    await wait(100);
+    const hash = await sha256(`reset:${token}`);
+    return !tokenError(readKey(TOKENS_KEY, EMPTY_LIST).find((t) => t.type === "reset" && t.hash === hash), Date.now());
+  },
+  /** The demo sign-in checks no passwords, so only the token is consumed (no password is stored). */
+  async resetPassword(token, password) {
+    await wait();
+    const issues = passwordIssues(password ?? "");
+    if (issues.length) throw new ApiError("VALIDATION_ERROR", `Password needs ${issues.join(", ")}.`);
+    const hash = await sha256(`reset:${token}`);
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const found = tokens.find((t) => t.type === "reset" && t.hash === hash);
+    const problem = tokenError(found, Date.now());
+    if (problem) throw problem;
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.userId === found.userId && t.type === "reset" && !t.usedAt ? { ...t, usedAt: Date.now() } : t)));
   },
   async logout() {
     await wait(100);
+  },
+};
+
+/* ───────────── Tutor application (D4, UC "Register as Tutor") ───────────── */
+
+export const tutorApplications = {
+  key: APPS_KEY,
+  listAll: () => readKey(APPS_KEY, EMPTY_LIST),
+  /** The user's most recent application, or null. */
+  getMine: (userId) => readKey(APPS_KEY, EMPTY_LIST).find((a) => a.userId === userId) ?? null,
+  async submit(user, input) {
+    await wait();
+    if (user.roles.includes("tutor")) throw new ApiError("INVALID_STATE", "You are already a Tutor.");
+    const mine = tutorApplications.getMine(user.id);
+    if (mine?.status === "Pending") throw new ApiError("INVALID_STATE", "You already have an application waiting for review.");
+    const errors = validateTutorApplication(input);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
+    const application = {
+      id: `app-${Date.now().toString(36)}`,
+      userId: user.id,
+      applicantName: user.name,
+      email: user.email,
+      bio: input.bio.trim(),
+      languages: input.languages,
+      qualifications: input.qualifications.trim(),
+      sampleUrl: input.sampleUrl?.trim() || null,
+      status: "Pending",
+      submittedAt: new Date().toISOString(),
+      decidedAt: null,
+      note: null,
+    };
+    writeKey(APPS_KEY, [application, ...readKey(APPS_KEY, EMPTY_LIST)]);
+    return application;
+  },
+  /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
+  async decide(applicationId, { decision, note }) {
+    await wait();
+    const apps = readKey(APPS_KEY, EMPTY_LIST);
+    const app = apps.find((a) => a.id === applicationId);
+    if (!app) throw new ApiError("NOT_FOUND", "The application could not be found.");
+    if (app.status !== "Pending") throw new ApiError("INVALID_STATE", "This application has already been decided.");
+    if (decision !== "Approve" && decision !== "Reject") throw new ApiError("VALIDATION_ERROR", "Choose a decision.");
+    const reason = note?.trim() ?? "";
+    if (decision === "Reject" && reason.length < 10) throw new ApiError("VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
+    const decidedAt = new Date().toISOString();
+    writeKey(APPS_KEY, apps.map((a) => (a.id === applicationId ? { ...a, status: decision === "Approve" ? "Approved" : "Rejected", decidedAt, note: reason || null } : a)));
+    if (decision === "Approve") {
+      const user = auth.findUser(app.userId);
+      const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);
+      writeKey(GRANTS_KEY, { ...grants, [app.userId]: { roles: [...new Set([...user.roles, "tutor"])], tutorId: user.tutorId ?? `t-${app.userId}` } });
+    }
   },
 };
 
@@ -367,4 +530,4 @@ export const askTutor = {
 };
 
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, subscribe };
+export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, tutorApplications, subscribe };

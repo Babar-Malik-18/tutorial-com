@@ -3,14 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, LogOut, Menu, Plus, Search, X } from "lucide-react";
+import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
 import { DemoBanner } from "./DemoBanner";
 import { Avatar, Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
-import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 
 function isActive(pathname, href) {
@@ -92,7 +91,7 @@ function HeaderSearch() {
 }
 
 function UserMenu() {
-  const { user, activeMode, switchMode, signOut, hasRole } = useSession();
+  const { user, activeMode, switchMode, hasRole } = useSession();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -111,11 +110,10 @@ function UserMenu() {
     };
   }, [open]);
 
-  const onSignOut = async () => {
-    await api.auth.logout();
-    signOut();
+  // Signing out is confirmed on its own page (A08, M1-FE-5).
+  const onSignOut = () => {
     setOpen(false);
-    router.push("/login");
+    router.push("/logout");
   };
 
   const goToMode = (mode) => {
@@ -159,6 +157,12 @@ function UserMenu() {
               <ArrowLeftRight className="size-4" aria-hidden="true" />
               Switch to {activeMode === "tutor" ? "Student" : "Tutor"} mode
             </button>
+          )}
+          {!hasRole("tutor") && !hasRole("admin") && !hasRole("checker") && (
+            <Link href="/become-tutor" role="menuitem" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+              <GraduationCap className="size-4" aria-hidden="true" />
+              Become a Tutor
+            </Link>
           )}
           <button type="button" role="menuitem" onClick={onSignOut} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-body-md text-ink hover:bg-neutral-bg">
             <LogOut className="size-4" aria-hidden="true" />

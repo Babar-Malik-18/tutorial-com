@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { passwordStrength, validateSignup } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +20,6 @@ const STRENGTH = [
 
 export function SignupForm() {
   const router = useRouter();
-  const { signIn } = useSession();
   const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "", terms: false });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -43,8 +41,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       const user = await api.auth.signup(values);
-      signIn(user);
-      router.replace("/");
+      router.replace(`/verify-email?email=${encodeURIComponent(user.email)}`);
     } catch (e) {
       setFormError(e.message);
       setBusy(false);

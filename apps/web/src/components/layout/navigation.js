@@ -82,6 +82,7 @@ export const navigation = {
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
         { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
         { label: "All Content", icon: FileText, soon: "M3-FE-5" },
+        { label: "Tutor Applications", href: "/admin#applications", icon: Users },
         { label: "Users", icon: Users, soon: "M1-FE-4" },
       ],
     },

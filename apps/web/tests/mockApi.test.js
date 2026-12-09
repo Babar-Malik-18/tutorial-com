@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { askTutor, learning, payments, preferences, review, subtitles } from "@/lib/api/mock";
+import { askTutor, auth, learning, payments, preferences, review, subtitles, tutorApplications } from "@/lib/api/mock";
+import { writeKey } from "@/lib/storage/localStore";
 import { readKey } from "@/lib/storage/localStore";
 
 const state = (userId) => readKey(`tutorial-com:learning:${userId}`, { enrollments: {}, payments: [] });
@@ -140,5 +141,102 @@ describe("mock subtitles, language preference and AskTutor (M6, M7)", () => {
     expect(() => askTutor.rate("u1", "l1", history[1].id, "five-stars")).toThrow();
     expect(() => askTutor.rate("u1", "l1", history[0].id, "helpful")).toThrow();
     expect(askTutor.getHistory("u2", "l1")).toHaveLength(0);
+  });
+});
+
+describe("mock account verification and password reset (M1-FE-1/3/6)", () => {
+  const signup = (email = "new@example.com") => auth.signup({ name: "New Student", email });
+  const lastMail = (email, kind) => auth.listDevMessages(email).find((m) => m.kind === kind);
+
+  it("creates an unverified account that cannot sign in until the code is verified", async () => {
+    const user = await signup();
+    expect(user.emailVerified).toBe(false);
+    await expect(auth.login({ email: "new@example.com" })).rejects.toMatchObject({ code: "EMAIL_NOT_VERIFIED" });
+    await expect(signup()).rejects.toMatchObject({ code: "EMAIL_TAKEN" });
+    const { code } = lastMail("new@example.com", "verify");
+    expect(code).toMatch(/^\d{6}$/);
+    await expect(auth.verifyEmail("new@example.com", code === "000000" ? "111111" : "000000")).rejects.toMatchObject({ code: "TOKEN_INVALID" });
+    await expect(auth.verifyEmail("new@example.com", code)).resolves.toMatchObject({ emailVerified: true });
+    await expect(auth.login({ email: "new@example.com" })).resolves.toMatchObject({ id: user.id });
+    await expect(auth.verifyEmail("new@example.com", code)).rejects.toMatchObject({ code: "TOKEN_INVALID" });
+  });
+
+  it("stores verification codes only as hashes", async () => {
+    await signup();
+    const { code } = lastMail("new@example.com", "verify");
+    expect(localStorage.getItem("tutorial-com:mock-tokens")).not.toContain(code);
+  });
+
+  it("invalidates a code after five wrong attempts, and a resend replaces the old code", async () => {
+    await signup();
+    const first = lastMail("new@example.com", "verify").code;
+    const wrong = first === "123456" ? "654321" : "123456";
+    for (let i = 0; i < 5; i++) await expect(auth.verifyEmail("new@example.com", wrong)).rejects.toMatchObject({ code: "TOKEN_INVALID" });
+    await expect(auth.verifyEmail("new@example.com", first)).rejects.toMatchObject({ code: "TOKEN_INVALID" });
+    await auth.resendVerification("new@example.com");
+    const second = auth.listDevMessages("new@example.com").find((m) => m.kind === "verify").code;
+    await expect(auth.verifyEmail("new@example.com", second)).resolves.toMatchObject({ emailVerified: true });
+  });
+
+  it("rejects an expired verification code", async () => {
+    await signup();
+    const { code } = lastMail("new@example.com", "verify");
+    const tokens = JSON.parse(localStorage.getItem("tutorial-com:mock-tokens"));
+    writeKey("tutorial-com:mock-tokens", tokens.map((t) => ({ ...t, expiresAt: Date.now() - 1 })));
+    await expect(auth.verifyEmail("new@example.com", code)).rejects.toMatchObject({ code: "TOKEN_EXPIRED" });
+  });
+
+  it("answers password-reset requests identically for known and unknown emails", async () => {
+    await expect(auth.requestPasswordReset("nobody@example.com")).resolves.toBeUndefined();
+    await expect(auth.requestPasswordReset("student@demo.tutorial.com")).resolves.toBeUndefined();
+    expect(lastMail("nobody@example.com", "reset")).toBeUndefined();
+    expect(lastMail("student@demo.tutorial.com", "reset").token).toHaveLength(64);
+  });
+
+  it("accepts a reset token once, enforces password rules and rejects bad or expired tokens", async () => {
+    await auth.requestPasswordReset("student@demo.tutorial.com");
+    const { token } = lastMail("student@demo.tutorial.com", "reset");
+    expect(await auth.checkResetToken(token)).toBe(true);
+    expect(await auth.checkResetToken("0".repeat(64))).toBe(false);
+    await expect(auth.resetPassword(token, "short")).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(await auth.checkResetToken(token)).toBe(true);
+    await expect(auth.resetPassword(token, "Password1")).resolves.toBeUndefined();
+    expect(await auth.checkResetToken(token)).toBe(false);
+    await expect(auth.resetPassword(token, "Password2")).rejects.toMatchObject({ code: "TOKEN_INVALID" });
+
+    await auth.requestPasswordReset("student@demo.tutorial.com");
+    const second = lastMail("student@demo.tutorial.com", "reset").token;
+    writeKey("tutorial-com:mock-tokens", JSON.parse(localStorage.getItem("tutorial-com:mock-tokens")).map((t) => ({ ...t, expiresAt: Date.now() - 1 })));
+    await expect(auth.resetPassword(second, "Password3")).rejects.toMatchObject({ code: "TOKEN_EXPIRED" });
+  });
+});
+
+describe("mock Tutor application workflow (D4)", () => {
+  const student = { id: "u-student", name: "Demo Student", email: "student@demo.tutorial.com", roles: ["student"] };
+  const input = { bio: "I have taught Python to undergraduates for five years.", languages: ["python"], qualifications: "MSc Computer Science, 5 years teaching", sampleUrl: "https://example.com/demo" };
+
+  it("validates the application and blocks duplicates and existing tutors", async () => {
+    await expect(tutorApplications.submit(student, { ...input, bio: "short" })).rejects.toMatchObject({ code: "VALIDATION_ERROR", details: { bio: expect.any(String) } });
+    await expect(tutorApplications.submit(student, { ...input, sampleUrl: "javascript:alert(1)" })).rejects.toMatchObject({ details: { sampleUrl: expect.any(String) } });
+    await expect(tutorApplications.submit({ ...student, roles: ["student", "tutor"] }, input)).rejects.toMatchObject({ code: "INVALID_STATE" });
+    await tutorApplications.submit(student, input);
+    expect(tutorApplications.getMine("u-student")).toMatchObject({ status: "Pending" });
+    await expect(tutorApplications.submit(student, input)).rejects.toMatchObject({ code: "INVALID_STATE" });
+  });
+
+  it("grants the Tutor role beside Student on approval", async () => {
+    const app = await tutorApplications.submit(student, input);
+    await tutorApplications.decide(app.id, { decision: "Approve" });
+    expect(auth.findUser("u-student")).toMatchObject({ roles: ["student", "tutor"], tutorId: "t-u-student" });
+    await expect(tutorApplications.decide(app.id, { decision: "Reject", note: "Changed my mind later." })).rejects.toMatchObject({ code: "INVALID_STATE" });
+  });
+
+  it("requires a reason to reject and lets the applicant reapply", async () => {
+    const app = await tutorApplications.submit(student, input);
+    await expect(tutorApplications.decide(app.id, { decision: "Reject", note: "no" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await tutorApplications.decide(app.id, { decision: "Reject", note: "Please add teaching samples." });
+    expect(auth.findUser("u-student").roles).toEqual(["student"]);
+    expect(tutorApplications.getMine("u-student")).toMatchObject({ status: "Rejected", note: "Please add teaching samples." });
+    await expect(tutorApplications.submit(student, input)).resolves.toMatchObject({ status: "Pending" });
   });
 });

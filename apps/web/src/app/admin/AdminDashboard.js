@@ -11,6 +11,7 @@ import { RadioCards, SelectField, TextAreaField } from "@/components/ui/Field";
 import { Modal, Tabs } from "@/components/ui/interactive";
 import { Alert, Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
+import { TutorApplications } from "./TutorApplications";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -215,6 +216,8 @@ export function AdminDashboard() {
           </div>
         )}
       </Modal>
+
+      <TutorApplications />
     </div>
   );
 }

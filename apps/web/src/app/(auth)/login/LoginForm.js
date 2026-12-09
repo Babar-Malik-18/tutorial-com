@@ -40,6 +40,10 @@ export function LoginForm() {
     try {
       finish(await api.auth.login(values));
     } catch (e) {
+      if (e.code === "EMAIL_NOT_VERIFIED") {
+        router.push(`/verify-email?email=${encodeURIComponent(values.email.trim())}`);
+        return;
+      }
       setFormError(e.message);
       setBusy(false);
     }
@@ -67,6 +71,9 @@ export function LoginForm() {
       <form noValidate onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         <TextField label="Email address" type="email" autoComplete="email" required value={values.email} onChange={set("email")} error={errors.email} />
         <TextField label="Password" type="password" autoComplete="current-password" required value={values.password} onChange={set("password")} error={errors.password} />
+        <Link href="/forgot-password" className="-mt-2 self-end text-body-md font-medium text-primary hover:underline">
+          Forgot password?
+        </Link>
         <Button type="submit" size="lg" loading={busy}>
           Sign in
         </Button>

@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useMemo } from "react";
+import { useEffect } from "react";
+import { api } from "@/lib/api";
 import { useIsClient, useStoredValue } from "@/lib/hooks";
 import { writeKey } from "@/lib/storage/localStore";
 
@@ -12,12 +14,25 @@ import { writeKey } from "@/lib/storage/localStore";
  */
 const SESSION_KEY = "tutorial-com:session";
 const NO_SESSION = null;
+const NO_ACCOUNTS = [];
+const NO_GRANTS = {};
 
 const SessionContext = createContext(null);
 
 export function SessionProvider({ children }) {
   const session = useStoredValue(SESSION_KEY, NO_SESSION);
   const ready = useIsClient();
+
+  // Pick up role changes (for example an approved Tutor application) without signing in again.
+  const accounts = useStoredValue(api.auth.usersKey, NO_ACCOUNTS);
+  const grants = useStoredValue(api.auth.grantsKey, NO_GRANTS);
+  useEffect(() => {
+    if (!session) return;
+    const fresh = api.auth.findUser(session.user.id);
+    if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId)) {
+      writeKey(SESSION_KEY, { user: fresh, activeMode: fresh.roles.includes(session.activeMode) ? session.activeMode : "student" });
+    }
+  }, [session, accounts, grants]);
 
   const signIn = useCallback((user) => {
     const activeMode = user.roles.includes("student") ? "student" : user.roles[0];
