@@ -1,0 +1,207 @@
+import { categories, courses, tutors } from "@/mocks/data/catalog";
+import { demoUsers } from "@/mocks/data/users";
+import { contentCheckers, submissions } from "@/mocks/data/review";
+import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
+import { ApiError } from "../errors";
+
+/** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
+
+const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
+const USERS_KEY = "tutorial-com:mock-users";
+const REVIEW_KEY = "tutorial-com:mock-review";
+const learningKey = (userId) => `tutorial-com:learning:${userId}`;
+const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
+const EMPTY_LIST = Object.freeze([]);
+const EMPTY_OBJECT = Object.freeze({});
+
+/* ───────────── Catalogue (M8, M5-FE-1) ───────────── */
+
+const SORTS = {
+  relevance: (a, b) => b.trendingScore - a.trendingScore,
+  "most-viewed": (a, b) => b.views - a.views,
+  newest: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+};
+
+function matchesQuery(course, q) {
+  if (!q) return true;
+  const tutor = tutors.find((t) => t.id === course.tutorId);
+  const haystack = [course.title, course.subtitle, tutor?.name, ...course.outcomes].join(" ").toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((term) => haystack.includes(term));
+}
+
+export const catalog = {
+  listCategories: () => categories,
+  getCategory: (id) => categories.find((c) => c.id === id) ?? null,
+  getTutor: (id) => tutors.find((t) => t.id === id) ?? null,
+  getCourse: (id) => courses.find((c) => c.id === id) ?? null,
+  listCourseIds: () => courses.map((c) => c.id),
+  /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
+  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance" } = {}) {
+    return courses
+      .filter((c) => matchesQuery(c, q))
+      .filter((c) => !category || c.categoryId === category)
+      .filter((c) => !level || c.level === level)
+      .filter((c) => (price === "free" ? c.priceMinor === 0 : price === "paid" ? c.priceMinor > 0 : true))
+      .toSorted(SORTS[sort] ?? SORTS.relevance);
+  },
+  /** Trending (M8-FE-3): by trending score. */
+  listTrending: (limit = 4) => courses.toSorted(SORTS.relevance).slice(0, limit),
+  /** Recommendations (M8-FE-2): newest first; personalised once the API exists. */
+  listRecommended: (limit = 4) => courses.toSorted(SORTS.newest).slice(0, limit),
+  /** Related courses (M8-FE-5): same category first, then same level. */
+  listRelated(courseId, limit = 4) {
+    const course = courses.find((c) => c.id === courseId);
+    if (!course) return [];
+    return courses
+      .filter((c) => c.id !== courseId)
+      .toSorted((a, b) => Number(b.categoryId === course.categoryId) - Number(a.categoryId === course.categoryId) || Number(b.level === course.level) - Number(a.level === course.level))
+      .slice(0, limit);
+  },
+  listByTutor: (tutorId) => courses.filter((c) => c.tutorId === tutorId),
+};
+
+/* ───────────── Authentication (M1, demo only) ───────────── */
+
+function allUsers() {
+  return [...demoUsers, ...readKey(USERS_KEY, EMPTY_LIST)];
+}
+
+export const auth = {
+  listDemoUsers: () => demoUsers,
+  async login({ email }) {
+    await wait();
+    const user = allUsers().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    // Generic message so the response does not reveal which accounts exist (M1-FE-2).
+    if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
+    return user;
+  },
+  async signup({ name, email }) {
+    await wait();
+    const normalised = email.trim().toLowerCase();
+    if (allUsers().some((u) => u.email.toLowerCase() === normalised)) {
+      throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
+    }
+    // New accounts are Students; the Tutor role is granted separately (working assumption D4).
+    const user = { id: `u-${normalised.replace(/[^a-z0-9]/g, "-")}`, name: name.trim(), email: normalised, roles: ["student"] };
+    writeKey(USERS_KEY, [...readKey(USERS_KEY, EMPTY_LIST), user]);
+    return user;
+  },
+  async logout() {
+    await wait(100);
+  },
+};
+
+/* ───────────── Learning: enrolment and progress (M5) ───────────── */
+
+function readLearning(userId) {
+  return readKey(learningKey(userId), EMPTY_LEARNING);
+}
+
+function updateEnrollment(userId, courseId, updater) {
+  const state = readLearning(userId);
+  const current = state.enrollments[courseId];
+  if (!current) throw new ApiError("NOT_ENROLLED", "You are not enrolled in this course.");
+  writeKey(learningKey(userId), {
+    ...state,
+    enrollments: { ...state.enrollments, [courseId]: updater(current) },
+  });
+}
+
+export const learning = {
+  /** Snapshot of a user's enrolments and payments (stable reference until it changes). */
+  getMyLearning(userId) {
+    return userId ? readLearning(userId) : EMPTY_LEARNING;
+  },
+  /** Free-course enrolment (M5-FE-1). Paid courses enrol through payments.checkout. */
+  async enroll(userId, courseId) {
+    await wait();
+    const course = catalog.getCourse(courseId);
+    if (!course) throw new ApiError("NOT_FOUND", "Course not found.");
+    if (course.priceMinor > 0) throw new ApiError("PAYMENT_REQUIRED", "This course requires purchase.");
+    enrollInternal(userId, courseId);
+  },
+  async setLessonComplete(userId, courseId, lessonId, completed) {
+    await wait(120);
+    updateEnrollment(userId, courseId, (e) => {
+      const ids = new Set(e.completedLessonIds);
+      if (completed) ids.add(lessonId);
+      else ids.delete(lessonId);
+      return { ...e, completedLessonIds: [...ids], lastLessonId: lessonId };
+    });
+  },
+  async setLastLesson(userId, courseId, lessonId) {
+    updateEnrollment(userId, courseId, (e) => ({ ...e, lastLessonId: lessonId }));
+  },
+};
+
+function enrollInternal(userId, courseId) {
+  const state = readLearning(userId);
+  if (state.enrollments[courseId]) return;
+  writeKey(learningKey(userId), {
+    ...state,
+    enrollments: {
+      ...state.enrollments,
+      [courseId]: { courseId, enrolledAt: new Date().toISOString(), completedLessonIds: [], lastLessonId: null },
+    },
+  });
+}
+
+/* ───────────── Payments (M10-FE-1, sandbox only) ───────────── */
+
+export const payments = {
+  /**
+   * Simulated card payment. Only the last 4 digits are kept. A card number
+   * ending in 0002 simulates a declined payment (payment-failure state).
+   */
+  async checkout({ userId, courseId, cardNumber }) {
+    await wait(700);
+    const course = catalog.getCourse(courseId);
+    if (!course) throw new ApiError("NOT_FOUND", "Course not found.");
+    const digits = cardNumber.replace(/\D/g, "");
+    const payment = {
+      id: `pay-${Date.now()}`,
+      courseId,
+      amountMinor: course.priceMinor,
+      currency: course.currency,
+      last4: digits.slice(-4),
+      createdAt: new Date().toISOString(),
+      status: digits.endsWith("0002") ? "Failed" : "Success",
+    };
+    const state = readLearning(userId);
+    writeKey(learningKey(userId), { ...state, payments: [...state.payments, payment] });
+    if (payment.status === "Failed") {
+      throw new ApiError("PAYMENT_DECLINED", "Your card was declined. No money was taken.", { payment });
+    }
+    enrollInternal(userId, courseId);
+    return payment;
+  },
+};
+
+/* ───────────── Content review (M3-FE-2 to M3-FE-5) ───────────── */
+
+let merged = { overrides: null, list: submissions };
+
+export const review = {
+  listCheckers: () => contentCheckers,
+  /** Submissions including local changes (forwarding); stable reference until they change. */
+  listSubmissions() {
+    const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
+    if (overrides !== merged.overrides) {
+      merged = { overrides, list: submissions.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
+    }
+    return merged.list;
+  },
+  /** Admin forwards a submission to a Content Checker (M3-FE-2). */
+  async forwardToChecker(submissionId, checkerId) {
+    await wait();
+    const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
+    writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { status: "WithChecker", checkerId } });
+  },
+};
+
+/** Notifies listeners when mock state changes (used by the client hooks). */
+export const mockApi = { catalog, auth, learning, payments, review, subscribe };

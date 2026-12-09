@@ -6,7 +6,7 @@ Tutorial.com is a private academic project (an FYP at Air University). It has no
 
 **Do not open a regular issue** for a security problem, and don't post details in group chats.
 
-1. Report it privately to the repository owner, **@Babar-Malik-18**, by direct message.
+1. Report it privately to the repository owner, **@Babar-Malik-18**, by email or the team's private channel.
 2. Include:
    - what is affected: file, endpoint or screen
    - the steps to reproduce

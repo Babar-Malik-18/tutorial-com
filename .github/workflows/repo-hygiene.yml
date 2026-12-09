@@ -1,5 +1,5 @@
 # Baseline repository checks. They run without any application code.
-# App-specific CI (lint, test and build) is added when apps/web is scaffolded in Phase 1.
+# App-specific CI (lint, test and build) lives in web-ci.yml.
 name: Repository hygiene
 
 on:

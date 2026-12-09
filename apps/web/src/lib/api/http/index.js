@@ -1,0 +1,67 @@
+import { ApiError } from "../errors";
+
+/**
+ * HTTP adapter (Phase 5). It has the same interface as the mock adapter.
+ * Paths use the /api/v1 prefix. They are finalised against SRS Tables 5.2–5.7
+ * (API-01…48) in the Phase 4 OpenAPI contract. The synchronous catalogue reads
+ * and the snapshot reads used by the client hooks are wired up together with the backend in Phase 5.
+ */
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+
+async function request(path, { method = "GET", body } = {}) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    credentials: "include",
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok || payload.success === false) {
+    throw new ApiError(payload.error?.code ?? `HTTP_${res.status}`, payload.error?.message ?? "Request failed.");
+  }
+  return payload.data;
+}
+
+const notYet = (name) => () => {
+  throw new ApiError("NOT_IMPLEMENTED", `${name} is connected to the API in Phase 5.`);
+};
+
+export const httpApi = {
+  /** Change notifications; Phase 5 replaces this with request revalidation. */
+  subscribe: () => () => {},
+  catalog: {
+    listCategories: notYet("catalog.listCategories"),
+    getCategory: notYet("catalog.getCategory"),
+    getTutor: notYet("catalog.getTutor"),
+    getCourse: notYet("catalog.getCourse"),
+    listCourseIds: notYet("catalog.listCourseIds"),
+    listCourses: notYet("catalog.listCourses"),
+    listTrending: notYet("catalog.listTrending"),
+    listRecommended: notYet("catalog.listRecommended"),
+    listRelated: notYet("catalog.listRelated"),
+    listByTutor: notYet("catalog.listByTutor"),
+  },
+  auth: {
+    listDemoUsers: () => [],
+    login: (credentials) => request("/auth/login", { method: "POST", body: credentials }),
+    signup: (data) => request("/auth/register", { method: "POST", body: data }),
+    logout: () => request("/auth/logout", { method: "POST" }),
+  },
+  learning: {
+    getMyLearning: notYet("learning.getMyLearning"),
+    enroll: (_userId, courseId) => request(`/courses/${courseId}/enrollments`, { method: "POST" }),
+    setLessonComplete: (_userId, courseId, lessonId, completed) =>
+      request(`/courses/${courseId}/progress`, { method: "PUT", body: { lessonId, completed } }),
+    setLastLesson: (_userId, courseId, lessonId) =>
+      request(`/courses/${courseId}/progress/last-lesson`, { method: "PUT", body: { lessonId } }),
+  },
+  payments: {
+    checkout: ({ courseId }) => request("/payments/checkout", { method: "POST", body: { courseId } }),
+  },
+  review: {
+    listCheckers: notYet("review.listCheckers"),
+    listSubmissions: notYet("review.listSubmissions"),
+    forwardToChecker: (submissionId, checkerId) =>
+      request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } }),
+  },
+};

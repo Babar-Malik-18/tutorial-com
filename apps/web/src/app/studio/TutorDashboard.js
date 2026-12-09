@@ -1,0 +1,94 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect } from "react";
+import { BookOpen, Eye, Upload, Users } from "lucide-react";
+import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
+import { useSubmissions } from "@/lib/hooks";
+import { formatCount, formatDate, formatPrice, pluralize } from "@/lib/format";
+import { Button } from "@/components/ui/Button";
+import { Alert, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
+import { DataTable } from "@/components/ui/Table";
+
+/** Example threshold from SRS BR-15 / TBD-01, pending supervisor approval (D18). */
+const MONETIZATION_THRESHOLD_VIEWS = 5000;
+
+export function TutorDashboard() {
+  const { user, activeMode, switchMode } = useSession();
+
+  // Entering the studio puts the tutor in Tutor mode (M9-FE-4).
+  useEffect(() => {
+    if (activeMode !== "tutor") switchMode("tutor");
+  }, [activeMode, switchMode]);
+
+  const courses = api.catalog.listByTutor(user.tutorId);
+  const submissions = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Published");
+  const totalViews = courses.reduce((sum, c) => sum + c.views, 0);
+  const totalStudents = courses.reduce((sum, c) => sum + c.enrolledCount, 0);
+  const eligible = totalViews >= MONETIZATION_THRESHOLD_VIEWS;
+
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader
+        title="Tutor dashboard"
+        description={`Welcome, ${user.name}. Here is how your content is performing.`}
+        actions={
+          <Button disabled title="The upload flow arrives in Phase 2 (SRS M3-FE-1)">
+            <Upload className="size-4" aria-hidden="true" /> Upload (coming soon)
+          </Button>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <KpiCard icon={BookOpen} label="Published courses" value={courses.length} />
+        <KpiCard icon={Users} label="Enrolled students" value={formatCount(totalStudents)} />
+        <KpiCard icon={Eye} label="Total views" value={formatCount(totalViews)} />
+      </div>
+
+      <Card className="mt-6 p-5 sm:p-6">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-headline-sm">Monetization eligibility</h2>
+          <span className="text-body-md text-muted">
+            {formatCount(Math.min(totalViews, MONETIZATION_THRESHOLD_VIEWS))} / {formatCount(MONETIZATION_THRESHOLD_VIEWS)} qualified views
+          </span>
+        </div>
+        <ProgressBar className="mt-3" value={(Math.min(totalViews, MONETIZATION_THRESHOLD_VIEWS) / MONETIZATION_THRESHOLD_VIEWS) * 100} label="Monetization eligibility" />
+        <p className="mt-2 text-caption-md text-muted">
+          {eligible ? "You meet the view threshold for course and view-based earnings." : "Keep publishing to reach the view threshold."} The threshold is the SRS example value (BR-15) and is awaiting supervisor confirmation.
+        </p>
+      </Card>
+
+      <h2 className="mt-8 mb-3 text-headline-sm">Your published courses</h2>
+      <DataTable
+        caption="Your published courses"
+        rows={courses}
+        columns={[
+          { key: "title", header: "Course", render: (c) => <Link href={`/courses/${c.id}`} className="font-medium text-ink hover:text-primary">{c.title}</Link> },
+          { key: "status", header: "Status", render: () => <StatusPill status="Published" /> },
+          { key: "lessons", header: "Lessons", render: (c) => c.lessonCount },
+          { key: "students", header: "Students", render: (c) => formatCount(c.enrolledCount) },
+          { key: "views", header: "Views", render: (c) => formatCount(c.views) },
+          { key: "price", header: "Price", render: (c) => formatPrice(c.priceMinor) },
+        ]}
+      />
+
+      <h2 className="mt-8 mb-3 text-headline-sm">Submissions in review</h2>
+      {submissions.length === 0 ? (
+        <Alert tone="info">You have no submissions waiting for review.</Alert>
+      ) : (
+        <DataTable
+          caption="Submissions in review"
+          rows={submissions}
+          columns={[
+            { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+            { key: "type", header: "Type" },
+            { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
+            { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+          ]}
+        />
+      )}
+      <p className="mt-2 text-caption-md text-muted">{pluralize(submissions.length, "item")} in the review workflow.</p>
+    </div>
+  );
+}

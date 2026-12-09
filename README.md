@@ -13,9 +13,15 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 
 | | |
 |---|---|
-| **Team** | Syed M. Ahmed Zaidi · Babar Ali · Ahmad Abdullah Khan |
 | **Supervisor** | Sir Sharif Hussain |
 | **Source of truth** | [`Tutorial.com_SRS_SDS_Completed V4 Final.pdf`](Tutorial.com_SRS_SDS_Completed%20V4%20Final.pdf) (exported from the `.docx` of the same name) |
+
+
+## Team Members
+
+- **Babar Malik** — GitHub: [Babar-Malik-18](https://github.com/Babar-Malik-18)
+- **Syed M. Ahmed Zaidi**
+- **Ahmad Abdullah Khan**
 
 ---
 
@@ -24,7 +30,7 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 | Phase | Status |
 |---|---|
 | **Phase 0: Readiness** (repository, governance, DevOps baseline) | ✅ In place |
-| Phase 1: Frontend foundation | ⏳ Not started (awaiting approval) |
+| **Phase 1: Frontend foundation** (Next.js app, design system, role shells, Student flow on mock data) | 🚧 In progress on `develop` |
 | Phase 2: Frontend implementation | — |
 | Phase 3: Frontend verification | — |
 | Phase 4: Backend foundation | — |
@@ -107,7 +113,7 @@ These are working technical decisions. Where the SRS needs amending, supervisor 
 ```
 
 **Planned additions:**
-- `apps/web`: Next.js frontend, starting in Phase 1.
+- `apps/web`: Next.js frontend (Phase 1 foundation in place).
 - `apps/api`: Express API, starting in Phase 4.
 - `services/language`: Flask service, starting in Phase 4.
 - Reorganising the existing documents and mockups into `docs/` and `design/` is proposed. It will happen only with approval.
@@ -116,7 +122,7 @@ These are working technical decisions. Where the SRS needs amending, supervisor 
 
 ## Development
 
-1. **Prerequisites:** Git, Node.js 24 LTS and Python 3.12. Setup commands will be added when each app is scaffolded.
+1. **Prerequisites:** Git, Node.js 24 LTS and Python 3.12 (Python from Phase 4). Frontend setup and commands are in [apps/web/README.md](apps/web/README.md).
 2. **Getting started:**
    ```bash
    git clone https://github.com/Babar-Malik-18/tutorial-com.git
