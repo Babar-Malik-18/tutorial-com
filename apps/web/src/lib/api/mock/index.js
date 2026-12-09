@@ -572,20 +572,26 @@ const chatKey = (userId, lessonId) => `tutorial-com:asktutor:${userId}:${lessonI
 export const askTutor = {
   mock: true,
   getHistory: (userId, lessonId) => readKey(chatKey(userId, lessonId), EMPTY_LIST),
-  async ask(userId, lesson, { question, phrase }) {
+  /** Related courses suggested beside the chat (M6-FE-5, working assumption: same catalogue relevance as M8-FE-5). */
+  recommend: (courseId) => (courseId ? catalog.listRelated(courseId, 2) : EMPTY_LIST),
+  async ask(userId, lesson, { question, phrase, language = "en" }) {
     await wait(600);
+    const replyLanguage = SUBTITLE_LANGUAGES.find((l) => l.code === language);
+    if (!replyLanguage) throw new ApiError("UNSUPPORTED_LANGUAGE", "That reply language is not supported.");
     const text = question?.trim() ?? "";
     if (!text) throw new ApiError("VALIDATION_ERROR", "Type a question first.");
     if (text.length > ASK_MAX_LENGTH) throw new ApiError("VALIDATION_ERROR", `Keep your question under ${ASK_MAX_LENGTH} characters.`);
     const now = Date.now();
+    const tag = language === "en" ? "" : ` (Sample reply language: ${replyLanguage.label}. A real AI service would answer in it.)`;
     const answer = phrase
       ? `Sample reply: a real answer would explain “${phrase}” using the context of “${lesson.title}”. AskTutor is not connected to an AI service yet.`
       : `Sample reply: a real answer to your question about “${lesson.title}” will appear here once AskTutor is connected to an AI service.`;
+    const taggedAnswer = answer + tag;
     const history = askTutor.getHistory(userId, lesson.id);
     writeKey(chatKey(userId, lesson.id), [
       ...history,
       { id: `m-${now}-q`, role: "user", text, phrase: phrase ?? null },
-      { id: `m-${now}-a`, role: "assistant", text: answer, rating: null },
+      { id: `m-${now}-a`, role: "assistant", text: taggedAnswer, rating: null },
     ]);
   },
   /** Stores a rating for an AI response; unsupported values are rejected (M6-FE-7). */

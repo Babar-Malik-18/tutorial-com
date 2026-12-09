@@ -58,3 +58,16 @@ test("history, playlists and chats are private to the signed-in student", async 
   await page.goto("/history");
   await expect(page.getByText("You don't have access to this area")).toBeVisible();
 });
+
+test("AskTutor replies in the chosen language and recommends resources; dashboard shows recent views", async ({ page }) => {
+  await signIn(page, "student");
+  await page.goto(LESSON);
+  await page.getByRole("button", { name: /^(Open|Show chat)/ }).click();
+  await expect(page.getByRole("region", { name: "Recommended resources" })).toBeVisible();
+  await page.getByLabel("Reply in").selectOption("ur");
+  await page.getByLabel("Your question").fill("Explain this please");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.getByText(/Sample reply language/)).toBeVisible();
+  await page.goto("/dashboard");
+  await expect(page.getByRole("region", { name: "Recently viewed" })).toBeVisible();
+});

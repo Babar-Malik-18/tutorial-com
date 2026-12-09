@@ -326,3 +326,14 @@ describe("mock profile, settings, privacy, notifications and activity (M2, M9)",
     expect(activity.list("u-admin")).toHaveLength(0);
   });
 });
+
+describe("AskTutor reply language and recommendations (M6-FE-5, M6-FE-9)", () => {
+  const lesson = { id: "modern-javascript-deep-dive-s1-l1", title: "Why ES6+ matters" };
+  it("answers in a supported language, rejects an unsupported one, and recommends related courses", async () => {
+    await askTutor.ask("u-lang", lesson, { question: "What is this?", language: "ur" });
+    expect(askTutor.getHistory("u-lang", lesson.id).at(-1).text).toMatch(/Urdu/);
+    await expect(askTutor.ask("u-lang", lesson, { question: "Hi", language: "xx" })).rejects.toMatchObject({ code: "UNSUPPORTED_LANGUAGE" });
+    expect(askTutor.recommend("modern-javascript-deep-dive").length).toBeGreaterThan(0);
+    expect(askTutor.recommend(undefined)).toEqual([]);
+  });
+});

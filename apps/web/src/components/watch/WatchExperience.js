@@ -17,7 +17,7 @@ const ASK_LIMIT = 500;
  * for choosing phrases, and the AskTutor panel. Playback is a clearly labelled demo
  * because video storage is not selected yet (TBD-04, SRS M4-FE-1).
  */
-export function WatchExperience({ userId, lesson, children }) {
+export function WatchExperience({ userId, lesson, courseId, children }) {
   const languages = api.subtitles.listLanguages();
   const stored = useStoredValue(api.preferences.languageKey(userId), "en");
   const language = stored === "off" || languages.some((l) => l.code === stored) ? stored : "en";
@@ -125,7 +125,7 @@ export function WatchExperience({ userId, lesson, children }) {
       {children}
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Transcript cues={track?.cues ?? cues} dir={track?.language.dir ?? "ltr"} lang={track ? language : "en"} activeIndex={activeIndex} onSeek={setTime} onAsk={askAbout} />
-        <AskTutorPanel userId={userId} lesson={lesson} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
+        <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
       </div>
     </section>
   );
@@ -167,9 +167,12 @@ function Transcript({ cues, dir, lang, activeIndex, onSeek, onAsk }) {
   );
 }
 
-function AskTutorPanel({ userId, lesson, phrase, onClearPhrase, open, onToggle }) {
+function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, onToggle }) {
   const history = useStoredValue(api.askTutor.chatKey(userId, lesson.id), []);
   const [question, setQuestion] = useState("");
+  const languages = api.subtitles.listLanguages();
+  const [replyLanguage, setReplyLanguage] = useState("en");
+  const resources = api.askTutor.recommend(courseId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -178,7 +181,7 @@ function AskTutorPanel({ userId, lesson, phrase, onClearPhrase, open, onToggle }
     setError(null);
     setBusy(true);
     try {
-      await api.askTutor.ask(userId, lesson, { question, phrase });
+      await api.askTutor.ask(userId, lesson, { question, phrase, language: replyLanguage });
       setQuestion("");
       onClearPhrase();
     } catch (e) {
@@ -233,6 +236,20 @@ function AskTutorPanel({ userId, lesson, phrase, onClearPhrase, open, onToggle }
               </li>
             ))}
           </ul>
+          {resources.length > 0 && (
+            <div className="mt-3" aria-label="Recommended resources" role="region">
+              <p className="text-caption-md font-semibold text-muted">Recommended resources</p>
+              <ul className="mt-1 space-y-1">
+                {resources.map((c) => (
+                  <li key={c.id}>
+                    <a href={`/courses/${c.id}`} className="text-body-md font-medium text-primary hover:underline">
+                      {c.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <form onSubmit={send} className="mt-3 flex flex-col gap-2">
             {phrase && (
               <p className="flex items-center justify-between gap-2 rounded-control bg-neutral-bg px-3 py-1.5 text-caption-md">
@@ -255,6 +272,16 @@ function AskTutorPanel({ userId, lesson, phrase, onClearPhrase, open, onToggle }
               placeholder={phrase ? "What would you like to know about this phrase?" : "Ask about this lesson…"}
               className="w-full rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
             />
+            <label className="flex items-center gap-2 text-caption-md text-muted">
+              Reply in
+              <select value={replyLanguage} onChange={(e) => setReplyLanguage(e.target.value)} className="rounded-control border border-line bg-surface px-2 py-1 text-ink">
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
             <div className="flex items-center justify-between">
               <span className="text-caption-md text-muted">
                 {question.length}/{ASK_LIMIT}

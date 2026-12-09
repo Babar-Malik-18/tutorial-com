@@ -72,7 +72,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           <ArrowLeft className="size-4" aria-hidden="true" /> {course.title}
         </Link>
 
-        <WatchExperience key={lesson.id} userId={user.id} lesson={lesson}>
+        <WatchExperience key={lesson.id} userId={user.id} lesson={lesson} courseId={course.id}>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-caption-md font-semibold tracking-wide text-primary uppercase">

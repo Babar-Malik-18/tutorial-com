@@ -126,6 +126,7 @@ export const httpApi = {
     getHistory: notYet("askTutor.getHistory"),
     ask: (_userId, lesson, { question, phrase }) => request("/ask-tutor/messages", { method: "POST", body: { lessonId: lesson.id, question, phrase } }),
     rate: (_userId, _lessonId, messageId, rating) => request(`/ask-tutor/messages/${messageId}/rating`, { method: "PUT", body: { rating } }),
+    recommend: () => [],
     chatKey: (userId, lessonId) => `asktutor:${userId}:${lessonId}`,
   },
   profiles: {

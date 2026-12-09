@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BookOpen, CheckCircle2, ListChecks, TrendingUp } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyLearning } from "@/lib/hooks";
+import { useMyLearning, useStoredValue } from "@/lib/hooks";
 import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components
 export function StudentDashboard() {
   const { user } = useSession();
   const { enrollments } = useMyLearning(user.id);
+  const recent = useStoredValue(api.engage.history.key(user.id), []).slice(0, 5);
 
   const rows = Object.values(enrollments)
     .map((e) => {
@@ -76,6 +77,27 @@ export function StudentDashboard() {
             )}
           </Card>
         </div>
+      )}
+
+      {recent.length > 0 && (
+        <Card as="section" aria-label="Recently viewed" className="mt-6 p-5 sm:p-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-headline-sm">Recently viewed</h2>
+            <Link href="/history" className="text-body-md font-medium text-primary hover:underline">
+              Full history
+            </Link>
+          </div>
+          <ul className="divide-y divide-line">
+            {recent.map((e) => (
+              <li key={e.lessonId} className="py-2">
+                <Link href={`/courses/${e.courseId}/learn/${e.lessonId}`} className="font-medium text-ink hover:text-primary">
+                  {e.lessonTitle}
+                </Link>
+                <span className="block text-caption-md text-muted">{e.courseTitle}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
     </div>
   );
