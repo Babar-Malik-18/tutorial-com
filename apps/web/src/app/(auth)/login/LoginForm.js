@@ -5,15 +5,13 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { api, API_MODE } from "@/lib/api";
-import { validateLogin } from "@/lib/validation";
+import { validateLogin, safeRedirectPath } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
 
-/** Only allow same-site relative redirects after sign-in. */
-function safeNext(next) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-}
+/** Only allow same-origin relative redirects after sign-in. */
+const safeNext = (next) => safeRedirectPath(next, typeof window === "undefined" ? undefined : window.location.origin);
 
 const ROLE_LABELS = { student: "Student", tutor: "Tutor", checker: "Content Checker", admin: "Administrator" };
 

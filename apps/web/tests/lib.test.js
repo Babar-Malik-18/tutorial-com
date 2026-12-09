@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatCount, formatDuration, formatPrice, pluralize } from "@/lib/format";
 import { computeProgress, getResumeLesson, getCourseLessons } from "@/lib/progress";
-import { formatCardNumber, isEmail, luhnValid, passwordStrength, validateCheckout, validateLogin, validateSignup } from "@/lib/validation";
+import { formatCardNumber, isEmail, luhnValid, passwordStrength, safeRedirectPath, validateCheckout, validateLogin, validateSignup } from "@/lib/validation";
 import { catalog } from "@/lib/api/mock";
 
 describe("format", () => {
@@ -71,5 +71,24 @@ describe("mock catalogue", () => {
   it("searches by keyword", () => {
     expect(catalog.listCourses({ q: "pandas" }).map((c) => c.id)).toContain("python-data-analysis-pandas");
     expect(catalog.listCourses({ q: "zzzz-no-match" })).toEqual([]);
+  });
+});
+
+describe("safeRedirectPath (open-redirect guard)", () => {
+  const origin = "https://app.example";
+  it("keeps same-origin paths with query and hash", () => {
+    expect(safeRedirectPath("/courses/x?tab=1#a", origin)).toBe("/courses/x?tab=1#a");
+    expect(safeRedirectPath("/my-courses", origin)).toBe("/my-courses");
+  });
+  const BS = String.fromCharCode(92); // backslash
+  it.each(["https://evil.com", "//evil.com", `/${BS}evil.com`, `/${BS}/evil.com`, "javascript:alert(1)", "evil.com", "", null, undefined])(
+    "rejects %s",
+    (value) => {
+      expect(safeRedirectPath(value, origin)).toBeNull();
+    },
+  );
+  it("rejects raw control characters", () => {
+    expect(safeRedirectPath("/a\nb", origin)).toBeNull();
+    expect(safeRedirectPath("/\t/evil.com", origin)).toBeNull();
   });
 });

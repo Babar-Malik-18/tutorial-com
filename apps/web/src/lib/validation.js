@@ -89,3 +89,23 @@ export function validateCheckout({ name, cardNumber, expiry, cvc }, now = new Da
   if (!/^\d{3,4}$/.test(cvc)) errors.cvc = "Enter the 3- or 4-digit code.";
   return errors;
 }
+
+/**
+ * Returns a safe same-origin path for a post-sign-in redirect, or null.
+ * Rejects absolute and protocol-relative URLs, backslashes (browsers treat
+ * "/\evil.com" as "//evil.com") and control characters.
+ */
+export function safeRedirectPath(next, origin = "http://localhost") {
+  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) return null;
+  for (const ch of next) {
+    const code = ch.charCodeAt(0);
+    if (ch === "\\" || code < 0x20 || code === 0x7f) return null;
+  }
+  try {
+    const url = new URL(next, origin);
+    if (url.origin !== new URL(origin).origin) return null;
+    return url.pathname + url.search + url.hash;
+  } catch {
+    return null;
+  }
+}
