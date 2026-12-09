@@ -73,4 +73,13 @@ export const httpApi = {
       request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } }),
   },
   uploads: { mock: false, upload: notYet("uploads.upload") },
+  subtitles: { listLanguages: notYet("subtitles.listLanguages"), getTrack: notYet("subtitles.getTrack") },
+  preferences: { languageKey: (userId) => `pref-language:${userId}`, setLanguage: notYet("preferences.setLanguage") },
+  askTutor: {
+    mock: false,
+    getHistory: notYet("askTutor.getHistory"),
+    ask: (_userId, lesson, { question, phrase }) => request("/ask-tutor/messages", { method: "POST", body: { lessonId: lesson.id, question, phrase } }),
+    rate: (_userId, _lessonId, messageId, rating) => request(`/ask-tutor/messages/${messageId}/rating`, { method: "PUT", body: { rating } }),
+    chatKey: (userId, lessonId) => `asktutor:${userId}:${lessonId}`,
+  },
 };

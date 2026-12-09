@@ -1,0 +1,271 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Captions, MessageSquareText, Pause, Play, RotateCcw, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
+import { api } from "@/lib/api";
+import { useStoredValue } from "@/lib/hooks";
+import { formatDuration } from "@/lib/format";
+import { cn } from "@/lib/cn";
+import { Button } from "@/components/ui/Button";
+import { Alert, Card } from "@/components/ui/display";
+
+const SPEEDS = [1, 2, 4, 8];
+const ASK_LIMIT = 500;
+
+/**
+ * Watch experience (C01–C04): player with subtitles and language menu, a transcript
+ * for choosing phrases, and the AskTutor panel. Playback is a clearly labelled demo
+ * because video storage is not selected yet (TBD-04, SRS M4-FE-1).
+ */
+export function WatchExperience({ userId, lesson, children }) {
+  const languages = api.subtitles.listLanguages();
+  const stored = useStoredValue(api.preferences.languageKey(userId), "en");
+  const language = stored === "off" || languages.some((l) => l.code === stored) ? stored : "en";
+  const track = useMemo(() => (language === "off" ? null : api.subtitles.getTrack(language, lesson.durationSec)), [language, lesson.durationSec]);
+  const cues = useMemo(() => api.subtitles.getTrack("en", lesson.durationSec).cues, [lesson.durationSec]);
+
+  const [time, setTime] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [phrase, setPhrase] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => {
+      setTime((t) => {
+        const next = t + 0.25 * speed;
+        if (next >= lesson.durationSec) {
+          setPlaying(false);
+          return lesson.durationSec;
+        }
+        return next;
+      });
+    }, 250);
+    return () => clearInterval(timer);
+  }, [playing, speed, lesson.durationSec]);
+
+  const activeIndex = Math.min(cues.length - 1, Math.floor((time / lesson.durationSec) * cues.length));
+  const ended = time >= lesson.durationSec;
+  const activeCue = track?.cues[activeIndex];
+
+  const askAbout = (text) => {
+    setPhrase(text);
+    setPanelOpen(true);
+    setPlaying(false);
+  };
+
+  return (
+    <section aria-label="Lesson video">
+      <div className="overflow-hidden rounded-card bg-ink text-white">
+        <div className="relative flex aspect-video flex-col items-center justify-center gap-2 px-6 text-center">
+          <p className="rounded-full bg-white/10 px-3 py-1 text-caption-md text-white/80">Demo playback: no video file is connected yet (TBD-04)</p>
+          <p className="text-headline-sm">{lesson.title}</p>
+          {activeCue && (
+            <p dir={track.language.dir} lang={language} data-testid="subtitle" className="absolute inset-x-4 bottom-4 mx-auto max-w-2xl rounded-control bg-black/70 px-3 py-2 text-body-lg">
+              {activeCue.text}
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 bg-black/40 px-4 py-3">
+          <button
+            type="button"
+            onClick={() => (ended ? (setTime(0), setPlaying(true)) : setPlaying((p) => !p))}
+            className="flex size-9 items-center justify-center rounded-full bg-white/15 hover:bg-white/25 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            aria-label={ended ? "Replay" : playing ? "Pause" : "Play"}
+          >
+            {ended ? <RotateCcw className="size-4" aria-hidden="true" /> : playing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={lesson.durationSec}
+            step={1}
+            value={Math.floor(time)}
+            onChange={(e) => setTime(Number(e.target.value))}
+            aria-label="Seek"
+            aria-valuetext={`${formatDuration(time)} of ${formatDuration(lesson.durationSec)}`}
+            className="min-w-32 flex-1 accent-primary"
+          />
+          <span className="text-caption-md tabular-nums">
+            {formatDuration(time)} / {formatDuration(lesson.durationSec)}
+          </span>
+          <label className="flex items-center gap-1.5 text-caption-md">
+            <span className="sr-only sm:not-sr-only">Speed</span>
+            <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="rounded-control bg-white/15 px-1.5 py-1 text-white">
+              {SPEEDS.map((s) => (
+                <option key={s} value={s} className="text-ink">
+                  {s}x
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 text-caption-md">
+            <Captions className="size-4" aria-hidden="true" />
+            <span className="sr-only">Subtitles</span>
+            <select
+              value={language}
+              onChange={(e) => api.preferences.setLanguage(userId, e.target.value)}
+              className="max-w-40 rounded-control bg-white/15 px-1.5 py-1 text-white"
+            >
+              <option value="off" className="text-ink">
+                Subtitles off
+              </option>
+              {languages.map((l) => (
+                <option key={l.code} value={l.code} className="text-ink">
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      <p className="mt-2 text-caption-md text-muted">Sample subtitles in five languages show how switching works. Real subtitles come from the language service later (M7). Your choice is remembered.</p>
+
+      {children}
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <Transcript cues={track?.cues ?? cues} dir={track?.language.dir ?? "ltr"} lang={track ? language : "en"} activeIndex={activeIndex} onSeek={setTime} onAsk={askAbout} />
+        <AskTutorPanel userId={userId} lesson={lesson} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
+      </div>
+    </section>
+  );
+}
+
+function Transcript({ cues, dir, lang, activeIndex, onSeek, onAsk }) {
+  const [selection, setSelection] = useState("");
+  const ref = useRef(null);
+  const readSelection = () => {
+    const sel = window.getSelection();
+    const text = sel?.toString().trim() ?? "";
+    setSelection(text && ref.current?.contains(sel.anchorNode) ? text.slice(0, 200) : "");
+  };
+  return (
+    <Card className="p-4">
+      <h2 className="text-headline-sm">Transcript</h2>
+      <p className="mt-0.5 mb-3 text-caption-md text-muted">Select a phrase, or use “Ask” on a line, to ask AskTutor about it.</p>
+      <ol ref={ref} onMouseUp={readSelection} onKeyUp={readSelection} dir={dir} lang={lang} className="max-h-64 space-y-1 overflow-y-auto">
+        {cues.map((cue, i) => (
+          <li key={cue.id} aria-current={i === activeIndex ? "true" : undefined} className={cn("flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", i === activeIndex && "bg-primary-soft")}>
+            <button type="button" onClick={() => onSeek(cue.start)} className="text-start hover:underline" aria-label={`Jump to ${formatDuration(cue.start)}`}>
+              <span className="me-2 text-caption-md text-muted tabular-nums" dir="ltr">
+                {formatDuration(cue.start)}
+              </span>
+              {cue.text}
+            </button>
+            <Button size="sm" variant="ghost" className="shrink-0" onClick={() => onAsk(cue.text)} aria-label={`Ask AskTutor about: ${cue.text}`}>
+              Ask
+            </Button>
+          </li>
+        ))}
+      </ol>
+      {selection && (
+        <Button size="sm" variant="ai" className="mt-3" onClick={() => onAsk(selection)}>
+          <MessageSquareText className="size-4" aria-hidden="true" /> Ask about “{selection.length > 40 ? `${selection.slice(0, 40)}…` : selection}”
+        </Button>
+      )}
+    </Card>
+  );
+}
+
+function AskTutorPanel({ userId, lesson, phrase, onClearPhrase, open, onToggle }) {
+  const history = useStoredValue(api.askTutor.chatKey(userId, lesson.id), []);
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  const send = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await api.askTutor.ask(userId, lesson, { question, phrase });
+      setQuestion("");
+      onClearPhrase();
+    } catch (e) {
+      setError(e.message || "AskTutor could not answer right now. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rate = (id, rating) => {
+    try {
+      api.askTutor.rate(userId, lesson.id, id, rating);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
+  return (
+    <Card id="asktutor" className="p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-headline-sm">
+          <MessageSquareText className="size-5 text-primary" aria-hidden="true" /> AskTutor
+        </h2>
+        <Button size="sm" variant="secondary" onClick={onToggle} aria-expanded={open} aria-controls="asktutor-body">
+          {open ? "Hide" : history.length ? `Show chat (${history.length / 2})` : "Open"}
+        </Button>
+      </div>
+      {open && (
+        <div id="asktutor-body" className="mt-3">
+          {api.askTutor.mock && (
+            <Alert tone="warning" className="mb-3">
+              Mock assistant: replies are samples. No AI service is connected yet (M6, later phase).
+            </Alert>
+          )}
+          <ul className="max-h-64 space-y-3 overflow-y-auto" aria-live="polite" aria-label="Conversation">
+            {history.length === 0 && <li className="text-body-md text-muted">Ask a question about this lesson, or pick a phrase from the transcript.</li>}
+            {history.map((m) => (
+              <li key={m.id} className={cn("rounded-control px-3 py-2 text-body-md", m.role === "user" ? "bg-primary-soft" : "border border-line")}>
+                <p className="text-caption-md font-semibold text-muted">{m.role === "user" ? "You" : "AskTutor"}</p>
+                {m.phrase && <p className="text-caption-md text-muted">About: “{m.phrase}”</p>}
+                <p>{m.text}</p>
+                {m.role === "assistant" && (
+                  <div className="mt-1.5 flex items-center gap-1" role="group" aria-label="Rate this response">
+                    <Button size="sm" variant={m.rating === "helpful" ? "primary" : "ghost"} aria-pressed={m.rating === "helpful"} onClick={() => rate(m.id, "helpful")}>
+                      <ThumbsUp className="size-4" aria-hidden="true" /> Helpful
+                    </Button>
+                    <Button size="sm" variant={m.rating === "not-helpful" ? "primary" : "ghost"} aria-pressed={m.rating === "not-helpful"} onClick={() => rate(m.id, "not-helpful")}>
+                      <ThumbsDown className="size-4" aria-hidden="true" /> Not helpful
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <form onSubmit={send} className="mt-3 flex flex-col gap-2">
+            {phrase && (
+              <p className="flex items-center justify-between gap-2 rounded-control bg-neutral-bg px-3 py-1.5 text-caption-md">
+                <span>About: “{phrase}”</span>
+                <button type="button" onClick={onClearPhrase} className="font-medium text-primary hover:underline">
+                  Clear
+                </button>
+              </p>
+            )}
+            {error && <Alert tone="danger">{error}</Alert>}
+            <label htmlFor="asktutor-question" className="sr-only">
+              Your question
+            </label>
+            <textarea
+              id="asktutor-question"
+              rows={2}
+              maxLength={ASK_LIMIT}
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder={phrase ? "What would you like to know about this phrase?" : "Ask about this lesson…"}
+              className="w-full rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
+            />
+            <div className="flex items-center justify-between">
+              <span className="text-caption-md text-muted">
+                {question.length}/{ASK_LIMIT}
+              </span>
+              <Button type="submit" variant="ai" size="sm" loading={busy}>
+                <SendHorizontal className="size-4" aria-hidden="true" /> Ask
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+    </Card>
+  );
+}

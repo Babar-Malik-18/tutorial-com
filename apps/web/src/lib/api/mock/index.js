@@ -2,6 +2,7 @@ import { categories, courses, tutors } from "@/mocks/data/catalog";
 import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
+import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { validateDecision, validateReview, validateSubmission, validateVideoFile } from "@/lib/validation";
 
@@ -306,5 +307,64 @@ function patchSubmission(submissionId, patch) {
   writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { ...overrides[submissionId], ...patch } });
 }
 
+
+/* ───────────── Subtitles, language preference and AskTutor (M6, M7) ───────────── */
+
+export const subtitles = {
+  listLanguages: () => SUBTITLE_LANGUAGES,
+  /** Sample cues spread evenly across the lesson. Unsupported languages are rejected (M7-FE-2). */
+  getTrack(code, durationSec) {
+    const language = SUBTITLE_LANGUAGES.find((l) => l.code === code);
+    if (!language) throw new ApiError("UNSUPPORTED_LANGUAGE", "That subtitle language is not supported.");
+    const length = Math.max(durationSec, SAMPLE_CUES.length) / SAMPLE_CUES.length;
+    return {
+      language,
+      cues: SAMPLE_CUES.map((cue, i) => ({ id: `cue-${i + 1}`, start: i * length, end: (i + 1) * length, text: cue[code] })),
+    };
+  },
+};
+
+export const preferences = {
+  languageKey: (userId) => `tutorial-com:pref-language:${userId}`,
+  /** Saves the preferred subtitle language; "off" turns subtitles off. */
+  setLanguage(userId, code) {
+    if (code !== "off" && !SUBTITLE_LANGUAGES.some((l) => l.code === code)) throw new ApiError("UNSUPPORTED_LANGUAGE", "That language is not supported.");
+    writeKey(preferences.languageKey(userId), code);
+  },
+};
+
+export const ASK_MAX_LENGTH = 500;
+const chatKey = (userId, lessonId) => `tutorial-com:asktutor:${userId}:${lessonId}`;
+
+/** Mock AskTutor. Replies are canned and say so; no AI service is connected (M6, Phase 5). */
+export const askTutor = {
+  mock: true,
+  getHistory: (userId, lessonId) => readKey(chatKey(userId, lessonId), EMPTY_LIST),
+  async ask(userId, lesson, { question, phrase }) {
+    await wait(600);
+    const text = question?.trim() ?? "";
+    if (!text) throw new ApiError("VALIDATION_ERROR", "Type a question first.");
+    if (text.length > ASK_MAX_LENGTH) throw new ApiError("VALIDATION_ERROR", `Keep your question under ${ASK_MAX_LENGTH} characters.`);
+    const now = Date.now();
+    const answer = phrase
+      ? `Sample reply: a real answer would explain “${phrase}” using the context of “${lesson.title}”. AskTutor is not connected to an AI service yet.`
+      : `Sample reply: a real answer to your question about “${lesson.title}” will appear here once AskTutor is connected to an AI service.`;
+    const history = askTutor.getHistory(userId, lesson.id);
+    writeKey(chatKey(userId, lesson.id), [
+      ...history,
+      { id: `m-${now}-q`, role: "user", text, phrase: phrase ?? null },
+      { id: `m-${now}-a`, role: "assistant", text: answer, rating: null },
+    ]);
+  },
+  /** Stores a rating for an AI response; unsupported values are rejected (M6-FE-7). */
+  rate(userId, lessonId, messageId, rating) {
+    if (rating !== "helpful" && rating !== "not-helpful") throw new ApiError("VALIDATION_ERROR", "Unsupported rating.");
+    const history = askTutor.getHistory(userId, lessonId);
+    if (!history.some((m) => m.id === messageId && m.role === "assistant")) throw new ApiError("NOT_FOUND", "That response could not be found.");
+    writeKey(chatKey(userId, lessonId), history.map((m) => (m.id === messageId ? { ...m, rating } : m)));
+  },
+  chatKey,
+};
+
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, uploads, subscribe };
+export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, subscribe };

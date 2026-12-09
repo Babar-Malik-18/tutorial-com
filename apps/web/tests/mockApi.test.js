@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { learning, payments, review } from "@/lib/api/mock";
+import { askTutor, learning, payments, preferences, review, subtitles } from "@/lib/api/mock";
 import { readKey } from "@/lib/storage/localStore";
 
 const state = (userId) => readKey(`tutorial-com:learning:${userId}`, { enrollments: {}, payments: [] });
@@ -105,5 +105,40 @@ describe("mock tutor submissions (M3-FE-1, M3-FE-10)", () => {
     await review.submitRecommendation(sub.id, "u-checker", { recommendation: "Approve", comments: "Good and accurate." });
     await review.decide(sub.id, { decision: "Publish" });
     expect(review.getSubmission(sub.id).status).toBe("Published");
+  });
+});
+
+
+describe("mock subtitles, language preference and AskTutor (M6, M7)", () => {
+  const lesson = { id: "l1", title: "Variables" };
+
+  it("returns sample tracks in all five languages with right-to-left Urdu, and rejects others", () => {
+    expect(subtitles.listLanguages().map((l) => l.code)).toEqual(["en", "ur", "hi", "bn", "zh"]);
+    const ur = subtitles.getTrack("ur", 600);
+    expect(ur.language.dir).toBe("rtl");
+    expect(ur.cues).toHaveLength(6);
+    expect(ur.cues[1].start).toBe(100);
+    expect(() => subtitles.getTrack("fr", 600)).toThrow(/not supported/);
+  });
+
+  it("saves a supported language preference and rejects unsupported codes", () => {
+    preferences.setLanguage("u1", "hi");
+    expect(readKey(preferences.languageKey("u1"), "en")).toBe("hi");
+    expect(() => preferences.setLanguage("u1", "xx")).toThrow();
+    expect(readKey(preferences.languageKey("u1"), "en")).toBe("hi");
+  });
+
+  it("keeps per-lesson chat history, rates replies and rejects bad input", async () => {
+    await expect(askTutor.ask("u1", lesson, { question: "   " })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(askTutor.ask("u1", lesson, { question: "x".repeat(501) })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await askTutor.ask("u1", lesson, { question: "What is it?", phrase: "A variable stores a value" });
+    const history = askTutor.getHistory("u1", "l1");
+    expect(history.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(history[0].phrase).toBe("A variable stores a value");
+    askTutor.rate("u1", "l1", history[1].id, "helpful");
+    expect(askTutor.getHistory("u1", "l1")[1].rating).toBe("helpful");
+    expect(() => askTutor.rate("u1", "l1", history[1].id, "five-stars")).toThrow();
+    expect(() => askTutor.rate("u1", "l1", history[0].id, "helpful")).toThrow();
+    expect(askTutor.getHistory("u2", "l1")).toHaveLength(0);
   });
 });

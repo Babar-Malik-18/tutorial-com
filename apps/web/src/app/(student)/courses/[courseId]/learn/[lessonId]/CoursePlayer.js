@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Lock, MessageSquareText, PartyPopper, PlayCircle, Video } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Lock, PartyPopper, PlayCircle } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useMyLearning } from "@/lib/hooks";
 import { computeProgress, getCourseLessons } from "@/lib/progress";
 import { formatDuration, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
+import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
@@ -64,14 +65,8 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           <ArrowLeft className="size-4" aria-hidden="true" /> {course.title}
         </Link>
 
-        {/* Video streaming connects to the approved storage provider in Phase 5 (SRS M4-FE-1, TBD-04). */}
-        <div className="relative flex aspect-video flex-col items-center justify-center gap-3 rounded-card bg-ink text-center text-white">
-          <Video className="size-12 text-white/60" aria-hidden="true" />
-          <p className="px-6 text-headline-sm text-white">{lesson.title}</p>
-          <p className="px-6 text-body-md text-white/60">Video playback is connected to video storage in a later phase. Lesson length: {formatDuration(lesson.durationSec)}</p>
-        </div>
-
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <WatchExperience key={lesson.id} userId={user.id} lesson={lesson}>
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-caption-md font-semibold tracking-wide text-primary uppercase">
               Lesson {index + 1} of {lessons.length}
@@ -104,6 +99,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             </span>
           </Alert>
         )}
+        </WatchExperience>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           {prev ? (
@@ -113,9 +109,6 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           ) : (
             <span />
           )}
-          <Button variant="ai" disabled title="AskTutor AI arrives in a later phase (SRS M6-FE-2)">
-            <MessageSquareText className="size-4" aria-hidden="true" /> Ask AskTutor (coming soon)
-          </Button>
           {next ? (
             <Button variant="secondary" href={`/courses/${course.id}/learn/${next.id}`}>
               Next <ChevronRight className="size-4" aria-hidden="true" />

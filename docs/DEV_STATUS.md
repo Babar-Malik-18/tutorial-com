@@ -21,7 +21,13 @@ _Last updated: 2026-12-09. Branch: `develop`._
   - `/checkout/[courseId]` sandbox card payment
   - `/dashboard`
   - `/my-courses`
-  - `/courses/[courseId]/learn/[lessonId]` player: mark complete, progress, auto-advance. The video itself is still a placeholder.
+  - `/courses/[courseId]/learn/[lessonId]` player: mark complete, progress, auto-advance. See "Watch experience" below.
+- **Watch experience** (inside the lesson player; C01–C04, M4-FE-1, M6, M7):
+  - Demo playback only: play/pause, seek, speed and time. There is no video file (TBD-04) and the UI says so.
+  - Sample subtitles in English, Urdu (right-to-left), Hindi, Bengali and Simplified Chinese (D8), with an Off option. The language can be switched during playback and is remembered per user (M7-FE-2/5). Every lesson shows the same six sample sentences.
+  - Transcript: jump to a time, "Ask" on a line, or select text to ask about a phrase.
+  - AskTutor panel (mock, labelled): question up to 500 characters, phrase context, per-lesson chat history that persists, and Helpful/Not helpful rating (M6-FE-4/7/8). Replies are canned samples.
+  - Existing progress: mark complete, auto-advance, previous/next and the progress bar are unchanged.
 - **Auth:** `/login` (demo accounts, safe `next` redirect) and `/signup`.
 - **Tutor:**
   - `/studio` dashboard (KPIs, monetization progress, courses, submissions with Edit/Delete for drafts).
@@ -48,17 +54,22 @@ _Last updated: 2026-12-09. Branch: `develop`._
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 46/46 passing (`tests/lib`, `mockApi` including review and tutor submissions, `components`).
+- Vitest: 49/49 passing (`tests/lib`, `mockApi` including review, tutor submissions, subtitles and AskTutor, `components`).
 - `next build`: passes in Docker, 104 static pages.
 - Browser checks (Playwright on `next start`), all with 0 console errors:
   - Checker review → admin return and publish.
   - Tutor video and course wizards, draft save and resume, validation errors.
   - Submission in the Admin queue → forward → Checker review → Admin publish.
+  - Student watch flow: language switch and persistence, seek and playback, phrase to AskTutor, rating, chat persistence, lesson navigation and progress.
 
 ## Remaining tasks (priority order)
 1. ~~Content review workflow (M3-FE-3/4/5)~~: done.
 2. ~~Tutor upload and course wizards (H01–H09)~~: done. Not built: edit of Submitted or Published content (H11–H13, M3-FE-8; the re-review policy needs supervisor approval), delete confirmation page (H14), drag-and-drop ordering.
-3. **Watch page (C01–C04).** Video player, WebVTT subtitles, phrase selection, AskTutor panel (mock), language menu with right-to-left Urdu (M4, M6, M7).
+3. ~~Watch page (C01–C04)~~: done, on demo playback. Not built:
+   - a standalone video watch page: the catalogue has courses only
+   - real WebVTT, real AI replies and reply-language selection (M6-FE-9), which need the Phase 5 services
+   - AskTutor recommended resources (M6-FE-5, E03) and the full chat history page (M6-FE-8, E01/E02)
+   - like, comment, share, notes and playlists (M4-FE-2/3/5)
 4. **Remaining auth screens.** A02 verify email, A04–A07 forgot and reset password, A08 logout, A09/A10 tutor application.
 5. **Profile and settings (G04–G09)** and **notifications (F04/F05, M9-FE-3/6).**
 6. **Monetization (I01–I04) and Admin extras** (K05 users, K08 payments, K09 withdrawals, K12 policy settings).
@@ -70,7 +81,4 @@ _Last updated: 2026-12-09. Branch: `develop`._
 - D3, the final approval authority, is still unconfirmed (E-1). It is implemented as "Checker recommends, Admin decides".
 
 ## Immediate next task
-Remaining task 3: the Watch page (C01–C04).
-- HTML5 video player with a mock source.
-- WebVTT subtitles with a language menu: English, Urdu (right-to-left), Hindi, Bengali, Simplified Chinese (D8).
-- Phrase selection that opens an AskTutor panel using a mock AI adapter.
+Remaining task 4: the remaining auth screens (A02 verify email, A04–A07 forgot and reset password, A08 logout confirmation, A09/A10 tutor application). Mock tokens and codes only.
