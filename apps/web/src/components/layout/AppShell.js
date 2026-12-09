@@ -234,6 +234,11 @@ export function AppShell({ area, children }) {
         )}
         <div className="min-w-0 flex-1">{area === "student" && <HeaderSearch />}</div>
         <div className="flex items-center gap-2">
+          {area === "student" && (
+            <Link href="/explore" aria-label="Search courses" className="inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-neutral-bg hover:text-ink md:hidden">
+              <Search className="size-5" aria-hidden="true" />
+            </Link>
+          )}
           {area === "student" && hasRole("tutor") && (
             <Button href="/studio" variant="secondary" size="sm" className="hidden sm:inline-flex">
               <Plus className="size-4" aria-hidden="true" />

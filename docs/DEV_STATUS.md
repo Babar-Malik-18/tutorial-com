@@ -8,7 +8,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 | 0 Repository and DevOps baseline | Done (`a93d488`, `48bd0ca`) |
 | 1 Frontend foundation | Done (`5d981d0`, `8f33d66`, `77eecce`, `227d0b7`) |
 | 2 Frontend screens (mock data) | **In progress** |
-| 3 Frontend verification (e2e, axe, cross-browser) | Done for Chromium (37 e2e); Firefox/WebKit and Lighthouse not run |
+| 3 Frontend verification (e2e, axe, cross-browser) | Done for Chromium (47 mock e2e + 5 real-API e2e); Firefox/WebKit and Lighthouse not run |
 | 4 Backend foundation (Express, Mongo, Flask) | **In progress:** `apps/api` has M1 auth, M2 profile/settings/notifications/activity, M3 content and review, tutor applications (28 tests, API CI). Web `http` adapter wired for those modules. Flask not started |
 | 5 Integration (mock → http per module) | Not started |
 | 6 QA, 7 Deployment and documents | Not started |
@@ -85,7 +85,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 99/99 passing (see also the list below) (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
+- Vitest: 100/100 passing (see also the list below) (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
 - `next build`: passes in Docker, 104 static pages.
 - Browser checks (Playwright on `next start`), all with 0 console errors:
   - Checker review → admin return and publish.
@@ -184,5 +184,23 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 - **Docker run for the real-API e2e:** web container with the API volume mounted at /api, `MONGOMS_DOWNLOAD_DIR=/mongo-bin`, `apt-get install libcurl4`, `NEXT_PUBLIC_API_MODE=http npm run build`, then `npx playwright test -c playwright.http.config.mjs`. Rebuild in mock mode afterwards.
 - **Stray files:** `D:uild.log` and `D:un-in-linux.sh` could not be deleted by the assistant (sandbox refusal); delete them by hand.
 
+## Frontend completion pass (latest)
+- **New since the M3 wiring:** `/admin/settings` (K12, editable provisional monetization policy, mock), `/checker/criteria` (J04, read-only; criteria unapproved), `/videos/[videoId]` (standalone published video, guests prompted to sign in), user detail modal (K06), subtitles and notes on the video wizard (M7-FE-4, M4-FE-5; stored by the API too), mobile search icon in the shell, Explore Videos section, AskTutor link on Home. A links crawler (`e2e/links.spec.js`) proves no internal link is dead for guest, Student, Tutor, Checker and Admin.
+- **Last validation (all executed, Docker):**
+  - web ESLint: clean
+  - Vitest: 100/100
+  - production build (mock mode): 133 pages
+  - mock-mode Playwright: 47/47 (smoke, auth, engagement, watch, wizards and review, M10, admin settings, links, axe + 360 px overflow)
+  - real-API Playwright (http-mode build): 5/5
+  - API lint clean, API tests 28/28
+- **Mock vs real:** the demo banner states the mode. In http mode only auth, profile, settings, notifications, activity, content/review and Tutor applications are real; catalogue, learning, payments, withdrawals, engagement, subtitles, AskTutor and uploads stay labelled mock, so in http mode the catalogue shows only the signed-in user's own content (M8 deferred).
+
+## Unfinished or blocked
+- **Deferred backend (by instruction):** M4/M5, M6, M7, M8, M9, M10. Flask service not started.
+- **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
+- **Providers not configured (kept disabled):** email, AI, payments and payouts, video storage.
+- **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
+- **Not built:** C12 liked videos (optional), Report/Complaints (C09, K11; pending scope ruling), G12.
+
 ## Immediate next task
-Continue `apps/api`: M4/M5 (enrolment, progress, watch engagement), M8 (catalogue and search, replacing the mock catalogue in http mode), M9 dashboards, then M7 (Flask) and M6 once providers are approved. Keep real email, AI, payments and payouts disabled. Send the open supervisor items (six M10 blockers, D3, J04 criteria, re-review policy, G12, unverified sign-in) in parallel.
+Keep auditing the frontend against the SRS screen inventory (dead controls, tablet layouts, accessibility on new pages). Backend modules come later, in order: M4/M5, M8, M9, M7, M6, M10, once providers and the open supervisor items are settled.

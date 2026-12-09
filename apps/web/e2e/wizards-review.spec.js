@@ -45,6 +45,30 @@ test.describe("Tutor wizards (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
     expect(errors).toEqual([]);
   });
 
+  test("video details: subtitles and notes are optional, validated, and shown on the review step (M7-FE-4, M4-FE-5)", async ({ page }) => {
+    await signIn(page, "tutor");
+    await page.goto("/studio/new?type=video");
+    await page.getByLabel(/Choose a video/).setInputFiles(MP4);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await fillVideoDetails(page, "E2E Subtitles And Notes");
+    await page.getByLabel("Subtitles", { exact: true }).selectOption("auto");
+    await expect(page.getByText(/speech-to-text service, which is not configured/)).toBeVisible();
+    await page.getByLabel("Subtitles", { exact: true }).selectOption("upload");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/Choose a WebVTT/).first()).toBeVisible(); // upload chosen but no file
+    await page.getByLabel("Subtitle file (.vtt)").setInputFiles({ name: "captions.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(page.getByText("Unsupported file type. Use a WebVTT (.vtt) file.")).toBeVisible();
+    await page.getByLabel("Subtitle file (.vtt)").setInputFiles({ name: "captions.vtt", mimeType: "text/vtt", buffer: Buffer.from("WEBVTT") });
+    await page.getByLabel(/^Study notes/).setInputFiles({ name: "notes.exe", mimeType: "application/octet-stream", buffer: Buffer.from("x") });
+    await expect(page.getByText("Unsupported file type. Use a PDF, TXT or Markdown file.")).toBeVisible();
+    await page.getByLabel(/^Study notes/).setInputFiles({ name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("captions.vtt")).toBeVisible();
+    await expect(page.getByText("notes.pdf")).toBeVisible();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+  });
+
   test("course wizard enforces details and curriculum, then submits", async ({ page }) => {
     await signIn(page, "tutor");
     await page.goto("/studio/new?type=course");

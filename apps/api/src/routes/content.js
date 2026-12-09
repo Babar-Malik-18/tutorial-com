@@ -23,6 +23,8 @@ export const submissionOf = (c) => ({
   priceMinor: c.priceMinor,
   sections: c.sections ?? [],
   file: c.file ?? null,
+  subtitles: c.subtitles ?? { mode: "none", fileName: null },
+  notes: c.notes ?? null,
   durationSec: c.durationSec,
   status: c.status,
   submittedAt: iso(c.submittedAt),
@@ -46,6 +48,8 @@ const contentBody = z.object({
   priceMinor: z.number().int().min(0).max(MAX_PRICE_MINOR).default(0),
   sections: z.array(z.any()).max(100).default([]),
   file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
+  subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish() }).nullish(),
+  notes: z.object({ fileName: z.string().max(200) }).nullish(),
   submit: z.boolean().default(false),
 });
 
@@ -57,6 +61,7 @@ function submissionErrors(input) {
   if (!CATEGORY_IDS.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
   if (input.type === "Video") {
     if (!input.file) errors.file = "Upload a video file.";
+    if (input.subtitles?.mode === "upload" && !input.subtitles.fileName) errors.subtitles = "Choose a WebVTT (.vtt) subtitle file, or pick another subtitle option.";
   } else {
     if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
     const sections = input.sections;
@@ -148,6 +153,8 @@ export function contentRouter({ config }) {
       priceMinor: isCourse ? input.priceMinor : 0,
       sections: isCourse ? input.sections : [],
       file: isCourse ? null : (input.file ?? null),
+      subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null }),
+      notes: isCourse ? null : (input.notes ?? null),
       durationSec: 0, // real duration comes from video processing, which is not configured
       status: input.submit ? "Submitted" : "Draft",
       submittedAt: input.submit ? new Date() : null,

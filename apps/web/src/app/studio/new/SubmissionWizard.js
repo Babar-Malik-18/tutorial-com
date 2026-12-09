@@ -7,7 +7,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useIsClient, useSubmissions } from "@/lib/hooks";
 import { formatPrice } from "@/lib/format";
-import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
+import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateAttachment, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { Alert, Card, EmptyState, PageHeader } from "@/components/ui/display";
@@ -18,7 +18,9 @@ const STEPS = {
   Course: ["Course details", "Curriculum", "Review and submit"],
 };
 
-const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
+const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, subtitles: { mode: "none", fileName: null }, notes: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
+
+const withoutUiState = ({ attachErrors: _ignored, ...rest }) => rest;
 
 function fromDraft(draft) {
   return {
@@ -27,6 +29,8 @@ function fromDraft(draft) {
     level: draft.level ?? "",
     priceText: draft.priceMinor ? (draft.priceMinor / 100).toFixed(2) : "",
     file: draft.file ?? null,
+    subtitles: draft.subtitles ?? { mode: "none", fileName: null },
+    notes: draft.notes ?? null,
     sections: draft.sections?.length ? draft.sections : blank(draft.type).sections,
   };
 }
@@ -90,7 +94,7 @@ function Wizard({ initial }) {
   const steps = STEPS[form.type];
   const categories = api.catalog.listCategories();
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
-  const payload = () => ({ ...form, priceMinor: parsePriceToMinor(form.priceText) ?? form.priceText, sections: form.type === "Course" ? form.sections : undefined });
+  const payload = () => ({ ...withoutUiState(form), priceMinor: parsePriceToMinor(form.priceText) ?? form.priceText, sections: form.type === "Course" ? form.sections : undefined });
 
   const chooseFile = async (file) => {
     if (!file) return;
@@ -128,7 +132,7 @@ function Wizard({ initial }) {
 
   const stepErrors = () => {
     const all = validateSubmission(payload());
-    const fields = form.type === "Video" ? [["file"], ["title", "description", "categoryId"]] : [["title", "description", "categoryId", "level", "priceMinor"], ["sections"]];
+    const fields = form.type === "Video" ? [["file"], ["title", "description", "categoryId", "subtitles"]] : [["title", "description", "categoryId", "level", "priceMinor"], ["sections"]];
     return Object.fromEntries(Object.entries(all).filter(([key]) => (fields[step] ?? []).includes(key)));
   };
 
@@ -259,6 +263,7 @@ function DetailsStep({ form, errors, set, categories }) {
         options={[{ value: "", label: "Select a language" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         error={errors.categoryId}
       />
+      {form.type === "Video" && <SubtitlesAndNotes form={form} errors={errors} set={set} />}
       {form.type === "Course" && (
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
@@ -326,6 +331,66 @@ function CurriculumStep({ sections, error, onChange }) {
   );
 }
 
+const SUBTITLE_OPTIONS = [
+  { value: "none", label: "No subtitles" },
+  { value: "auto", label: "Generate automatically (demo)" },
+  { value: "upload", label: "Upload a WebVTT (.vtt) file" },
+];
+
+/** Optional subtitles and study notes (M7-FE-4, M4-FE-5). Automatic generation needs a speech-to-text service that is not configured. */
+function SubtitlesAndNotes({ form, errors, set }) {
+  const onFile = (kind) => (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const problem = validateAttachment(kind, file);
+    if (problem) {
+      set({ attachErrors: { ...form.attachErrors, [kind]: problem } });
+      event.target.value = "";
+      return;
+    }
+    set(kind === "subtitles" ? { subtitles: { mode: "upload", fileName: file.name }, attachErrors: { ...form.attachErrors, subtitles: null } } : { notes: { fileName: file.name }, attachErrors: { ...form.attachErrors, notes: null } });
+  };
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-card border border-line p-4">
+      <legend className="px-1 text-body-md font-semibold text-ink">Subtitles and notes (optional)</legend>
+      <SelectField
+        label="Subtitles"
+        value={form.subtitles.mode}
+        onChange={(e) => set({ subtitles: { mode: e.target.value, fileName: e.target.value === "upload" ? form.subtitles.fileName : null } })}
+        options={SUBTITLE_OPTIONS}
+        error={form.attachErrors?.subtitles ?? (form.subtitles.mode === "upload" && !form.subtitles.fileName ? errors.subtitles : undefined)}
+      />
+      {form.subtitles.mode === "auto" && (
+        <Alert tone="info">Automatic subtitles need the speech-to-text service, which is not configured yet. In this demo, sample subtitles are shown instead. Nothing is sent to an external service.</Alert>
+      )}
+      {form.subtitles.mode === "upload" && (
+        <div>
+          <label htmlFor="subtitle-file" className="mb-1 block text-body-md font-medium text-ink">
+            Subtitle file (.vtt)
+          </label>
+          <input id="subtitle-file" type="file" accept=".vtt,text/vtt" onChange={onFile("subtitles")} className="block w-full text-body-md" />
+          {form.subtitles.fileName && <p className="mt-1 text-caption-md text-muted">Selected: {form.subtitles.fileName}</p>}
+        </div>
+      )}
+      <div>
+        <label htmlFor="notes-file" className="mb-1 block text-body-md font-medium text-ink">
+          Study notes (PDF, TXT or Markdown)
+        </label>
+        <input id="notes-file" type="file" accept=".pdf,.txt,.md" onChange={onFile("notes")} className="block w-full text-body-md" />
+        {form.attachErrors?.notes && <p className="mt-1 text-caption-md text-danger-fg">{form.attachErrors.notes}</p>}
+        {form.notes?.fileName && (
+          <p className="mt-1 text-caption-md text-muted">
+            Selected: {form.notes.fileName}{" "}
+            <button type="button" className="text-primary hover:underline" onClick={() => set({ notes: null })}>
+              Remove
+            </button>
+          </p>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
 function ReviewStep({ form, categories, errors }) {
   const price = parsePriceToMinor(form.priceText);
   const rows = [
@@ -333,7 +398,11 @@ function ReviewStep({ form, categories, errors }) {
     ["Description", form.description],
     ["Language", categories.find((c) => c.id === form.categoryId)?.name],
     ...(form.type === "Video"
-      ? [["Video file", form.file ? `${form.file.name} (mock upload)` : null]]
+      ? [
+          ["Video file", form.file ? `${form.file.name} (mock upload)` : null],
+          ["Subtitles", { none: "None", auto: "Generated automatically (demo: sample subtitles)", upload: form.subtitles.fileName ?? null }[form.subtitles.mode]],
+          ["Study notes", form.notes?.fileName ?? "None"],
+        ]
       : [
           ["Level", form.level],
           ["Price", price === null ? null : price === 0 ? "Free" : formatPrice(price)],

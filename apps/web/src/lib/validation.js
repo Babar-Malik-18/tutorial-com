@@ -182,6 +182,15 @@ export function validateCurriculum(sections) {
   return null;
 }
 
+/** Optional attachments on a video: WebVTT subtitles and study notes (M7-FE-4, M4-FE-5). Returns an error message or null. */
+export function validateAttachment(kind, file) {
+  const name = file?.name?.toLowerCase() ?? "";
+  if (kind === "subtitles" && !name.endsWith(".vtt")) return "Unsupported file type. Use a WebVTT (.vtt) file.";
+  if (kind === "notes" && ![".pdf", ".txt", ".md"].some((ext) => name.endsWith(ext))) return "Unsupported file type. Use a PDF, TXT or Markdown file.";
+  if (file.size > 5 * 1024 * 1024) return "The file is larger than 5 MB.";
+  return null;
+}
+
 /** Complete-submission rules. Drafts skip this; submitting enforces it. */
 export function validateSubmission(input, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"]) {
   const errors = {};
@@ -194,6 +203,7 @@ export function validateSubmission(input, categoryIds = ["python", "javascript",
   if (!categoryIds.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
   if (input.type === "Video") {
     if (!input.file) errors.file = "Upload a video file.";
+    if (input.subtitles?.mode === "upload" && !input.subtitles.fileName) errors.subtitles = "Choose a WebVTT (.vtt) subtitle file, or pick another subtitle option.";
   } else {
     if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
     if (!Number.isInteger(input.priceMinor) || input.priceMinor < 0 || input.priceMinor > MAX_PRICE_MINOR) errors.priceMinor = "Enter a valid price, or leave it empty for a free course.";

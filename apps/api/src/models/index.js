@@ -66,6 +66,8 @@ const contentSchema = new Schema(
     priceMinor: { type: Number, default: 0 },
     sections: { type: Schema.Types.Mixed, default: [] },
     file: { type: Schema.Types.Mixed, default: null },
+    subtitles: { type: Schema.Types.Mixed, default: null },
+    notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
     status: { type: String, enum: CONTENT_STATUSES, default: "Draft", index: true },
     submittedAt: { type: Date, default: null },
