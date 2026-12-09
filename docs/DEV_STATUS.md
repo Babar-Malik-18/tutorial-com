@@ -8,8 +8,8 @@ _Last updated: 2026-12-09. Branch: `develop`._
 | 0 Repository and DevOps baseline | Done (`a93d488`, `48bd0ca`) |
 | 1 Frontend foundation | Done (`5d981d0`, `8f33d66`, `77eecce`, `227d0b7`) |
 | 2 Frontend screens (mock data) | **In progress** |
-| 3 Frontend verification (e2e, axe, cross-browser) | Not started |
-| 4 Backend foundation (Express, Mongo, Flask) | Not started |
+| 3 Frontend verification (e2e, axe, cross-browser) | Done for Chromium (37 e2e); Firefox/WebKit and Lighthouse not run |
+| 4 Backend foundation (Express, Mongo, Flask) | **In progress:** `apps/api` with M1 authentication (10 tests, API CI). Flask not started |
 | 5 Integration (mock → http per module) | Not started |
 | 6 QA, 7 Deployment and documents | Not started |
 
@@ -85,7 +85,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 67/67 passing (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
+- Vitest: 93/93 passing (see also the list below) (`tests/lib`, `mockApi` including review, submissions, subtitles, AskTutor, verification, reset, Tutor applications, profile, settings, privacy, notifications and activity, `components`).
 - `next build`: passes in Docker, 104 static pages.
 - Browser checks (Playwright on `next start`), all with 0 console errors:
   - Checker review → admin return and publish.
@@ -166,5 +166,14 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
 - **Observation:** sign-out redirects straight to /login, so the "signed out" panel shows only on a repeat visit.
 - **Not covered yet:** other browsers (Firefox, WebKit), Lighthouse, and the items under Remaining tasks.
 
+## Fast-track pass (Step 2)
+- **M3 content manager:** Tutor Content page (revise a Returned item, remove own Draft/Rejected/Published); Admin All Content (remove needs a reason of 10+ characters). "Rejected" shows as "Returned"; "Removed" added. Re-review policy for editing Submitted or Published content still needs the supervisor.
+- **M4/M6/M8 engagement (mock):** watch history (`/history`), like, share, comments, notes download, playlists with a default "Watch later" (`/playlists`), AskTutor chat list (`/asktutor`), reply language (5 languages, unsupported gives UNSUPPORTED_LANGUAGE), recommended resources, "Recently viewed" on the dashboard. API: `api.engage.*`.
+- **E2E now 37 tests (all pass):** adds engagement and the full a11y/360 px sweep (about 40 routes).
+- **Backend `apps/api` (Express 5, Mongoose 9, zod 4, jose):** config validation, helmet, CORS, rate limit, response envelope, central error handler. M1 auth: register, verify email (6-digit code, 5 tries, resend), login (generic error, 5 failures lock for 15 minutes), refresh rotation with reuse detection (revokes all sessions), logout (needs CSRF), `/me`, forgot/reset password (single-use, other sessions revoked), RBAC (`GET /admin/users`). Passwords use scrypt from `node:crypto` (no native dependency; the plan named Argon2id, swap later if wanted). Mailer is a dev outbox: **nothing is sent**. 10 tests with supertest and mongodb-memory-server; ESLint clean. CI: `.github/workflows/api-ci.yml`.
+- **Defect fixed in the API:** jose cannot clone a Mongoose array, so the JWT roles claim is copied to a plain array.
+- **Run API checks in Docker** (image `tcom-api`, volumes `tcom-api-work`, `tcom-mongo-bin`): copy `apps/api` to /app, `npm ci`, `npm run lint`, `npm test`.
+- **Not yet in the API:** M2 profile, M3 content and review, M4/M5, M6 (AI provider unconfigured), M7 (Flask), M8, M9, M10 (provider and policy unapproved). The web `http` adapter is still mostly `notYet` stubs, so the web runs on the mock adapter.
+
 ## Immediate next task
-Continue Phase 3: Playwright specs for auth, Tutor wizards, review and watch flows, then axe and 360 px on all remaining routes, then Playwright in GitHub Actions. Send the six M10 blockers to the supervisor in parallel. Do not build K12 or Admin user actions until they are decided.
+Grow `apps/api` module by module in the order M2 profile, M3 content and review, M4/M5, M8, M9, then wire the matching `http` adapter methods. Keep real email, AI, payments and payouts disabled. Send the open supervisor items (six M10 blockers, D3, J04 criteria, re-review policy, G12, unverified sign-in) in parallel.
