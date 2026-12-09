@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, Settings, User, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
-import { DemoBanner } from "./DemoBanner";
 import { Avatar, Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { NotificationBell } from "./NotificationBell";
@@ -212,8 +211,7 @@ export function AppShell({ area, children }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-control focus:bg-primary focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
-      <DemoBanner />
-      <header className="sticky top-0 z-40 flex h-header items-center gap-2 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
+      <header className="sticky top-0 z-40 flex h-header items-center gap-1 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -224,7 +222,7 @@ export function AppShell({ area, children }) {
         >
           <Menu className="size-5" aria-hidden="true" />
         </button>
-        <Logo href={homeHref} className="h-8 w-auto sm:h-9" />
+        <Logo href={homeHref} className="h-10 w-auto sm:h-14 lg:h-16" />
         {areaLabels[area] && (
           <span className="hidden sm:inline-flex">
             <Badge tone="info" className="uppercase">
@@ -270,7 +268,7 @@ export function AppShell({ area, children }) {
             <div className="absolute inset-0 bg-ink/45" onClick={closeDrawer} aria-hidden="true" />
             <div id="mobile-drawer" role="dialog" aria-modal="true" aria-label="Navigation" className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-overlay">
               <div className="flex h-header items-center justify-between border-b border-line px-4">
-                <Logo href={homeHref} className="h-8 w-auto" />
+                <Logo href={homeHref} className="h-12 w-auto" />
                 <button type="button" onClick={closeDrawer} className="rounded-control p-2 hover:bg-neutral-bg" aria-label="Close navigation">
                   <X className="size-5" aria-hidden="true" />
                 </button>

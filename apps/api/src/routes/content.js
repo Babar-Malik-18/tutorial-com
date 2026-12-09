@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Content, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
-import { handler, ok, parse } from "../lib/http.js";
+import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
 
@@ -117,8 +117,8 @@ export function contentRouter({ config }) {
       const or = [{ ownerId: user._id }];
       if (user.roles.includes("checker")) or.push({ checkerId: user._id });
       const filter = user.roles.includes("admin") ? {} : { $or: or };
-      const items = await Content.find(filter).sort({ updatedAt: -1 }).limit(500);
-      ok(res, { items: items.map(submissionOf) });
+      const { items, meta } = await paginate(Content, filter, { updatedAt: -1 }, req.query, { defaultLimit: 500 });
+      ok(res, { items: items.map(submissionOf) }, 200, meta);
     }),
   );
 

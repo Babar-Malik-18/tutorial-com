@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
 import { ContinueLearning } from "@/components/course/ContinueLearning";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export const metadata = { title: "Home" };
 
@@ -54,6 +55,8 @@ export default function HomePage() {
           </Button>
         </div>
       </section>
+
+      <InDevelopment feature="catalogue" className="mt-4" />
 
       <ContinueLearning />
 

@@ -142,6 +142,7 @@ async function issueVerificationCode(user) {
 }
 
 export const auth = {
+  signsInOnVerify: true, // the mock verifies and signs in at once; the real API asks for the password once
   listDemoUsers: () => demoUsers,
   usersKey: USERS_KEY,
   grantsKey: GRANTS_KEY,

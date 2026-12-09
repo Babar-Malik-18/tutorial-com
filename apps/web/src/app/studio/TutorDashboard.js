@@ -10,6 +10,7 @@ import { formatCount, formatDate, formatPrice, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 
 export function TutorDashboard() {
@@ -39,6 +40,7 @@ export function TutorDashboard() {
 
   return (
     <div className="mx-auto max-w-7xl">
+      <InDevelopment feature="analytics" className="mb-4" />
       <PageHeader
         title="Tutor dashboard"
         description={`Welcome, ${user.name}. Here is how your content is performing.`}

@@ -6,6 +6,7 @@ import { formatCount, formatDate, formatDurationLong, pluralize } from "@/lib/fo
 import { Avatar, Card } from "@/components/ui/display";
 import { CourseCard } from "@/components/course/CourseCard";
 import { CourseEnrollment } from "@/components/course/EnrollPanel";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function generateStaticParams() {
   return api.catalog.listCourseIds().map((courseId) => ({ courseId }));
@@ -74,6 +75,8 @@ export default async function CourseDetailPage({ params }) {
           ))}
         </ul>
       </section>
+
+      <InDevelopment feature="catalogue" className="mt-4" />
 
       <div className="mt-6">
         <CourseEnrollment course={course}>

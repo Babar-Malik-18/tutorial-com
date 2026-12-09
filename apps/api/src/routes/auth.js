@@ -44,6 +44,14 @@ async function issueToken(type, user, secret, ttl) {
 export function authRouter({ config, mailer }) {
   const router = Router();
   const secure = config.NODE_ENV === "production";
+  /** A mail failure must never change the response: otherwise it would reveal which emails are registered. */
+  const deliver = async (message) => {
+    try {
+      await mailer.send(message);
+    } catch {
+      console.error(`Email delivery failed (${message.kind}).`); // no address, code or token in the log
+    }
+  };
   const cookie = (maxAge, extra = {}) => ({ httpOnly: true, sameSite: "lax", secure, maxAge, ...extra });
 
   async function startSession(res, user) {
@@ -67,7 +75,7 @@ export function authRouter({ config, mailer }) {
       const user = await User.create({ name: body.name, email: body.email, passwordHash: await hashPassword(body.password) });
       const code = randomCode();
       await issueToken("verify", user, `${user.email}:${code}`, CODE_TTL);
-      await mailer.send({ to: user.email, kind: "verify", code });
+      await deliver({ to: user.email, kind: "verify", code });
       ok(res, { email: user.email }, 201);
     }),
   );
@@ -110,7 +118,7 @@ export function authRouter({ config, mailer }) {
       if (user && !user.emailVerified && recent < MAX_CODES_PER_HOUR) {
         const code = randomCode();
         await issueToken("verify", user, `${user.email}:${code}`, CODE_TTL);
-        await mailer.send({ to: user.email, kind: "verify", code });
+        await deliver({ to: user.email, kind: "verify", code });
       }
       ok(res); // identical answer whether or not the account exists
     }),
@@ -185,7 +193,7 @@ export function authRouter({ config, mailer }) {
       if (user) {
         const token = randomToken();
         await issueToken("reset", user, token, RESET_TTL);
-        await mailer.send({ to: user.email, kind: "reset", token });
+        await deliver({ to: user.email, kind: "reset", token });
       }
       ok(res); // never reveals whether the email is registered
     }),

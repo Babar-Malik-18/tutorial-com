@@ -6,7 +6,15 @@ const schema = z.object({
   MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/tutorial-com"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
-});
+  // Email (D12). Leave SMTP_HOST unset to use the in-memory development mailer; nothing is then sent.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+}).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })
+  .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" });
 
 /** Validates the environment once at startup, so a bad deployment fails fast (M11). */
 export function loadConfig(env = process.env) {

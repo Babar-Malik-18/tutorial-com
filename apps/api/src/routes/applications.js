@@ -3,7 +3,7 @@ import { z } from "zod";
 import { TutorApplication, User } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
-import { handler, ok, parse } from "../lib/http.js";
+import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS } from "../lib/constants.js";
 
@@ -46,9 +46,9 @@ export function applicationsRouter({ config }) {
     "/tutor-applications",
     handler(async (req, res) => {
       const admin = req.user.roles.includes("admin");
-      const apps = await TutorApplication.find(admin ? {} : { userId: req.user._id }).sort({ createdAt: -1 }).limit(500);
+      const { items: apps, meta } = await paginate(TutorApplication, admin ? {} : { userId: req.user._id }, { createdAt: -1 }, req.query, { defaultLimit: 500 });
       const users = new Map((await User.find({ _id: { $in: apps.map((a) => a.userId) } })).map((u) => [String(u._id), u]));
-      ok(res, { items: apps.map((a) => view(a, users.get(String(a.userId)))) });
+      ok(res, { items: apps.map((a) => view(a, users.get(String(a.userId)))) }, 200, meta);
     }),
   );
 

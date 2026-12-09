@@ -58,6 +58,11 @@ export function LoginForm() {
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Welcome back</h1>
       <p className="mt-1 text-body-md text-muted">Sign in to continue learning.</p>
+      {params.get("verified") === "1" && (
+        <Alert tone="success" className="mt-4" title="Email verified">
+          Your account is ready. Sign in to continue.
+        </Alert>
+      )}
       {next && (
         <Alert tone="info" className="mt-4">
           Please sign in to continue.

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox, TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 const STRENGTH = [
   { label: "Too weak", color: "bg-danger" },
@@ -51,6 +52,7 @@ export function SignupForm() {
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Create your account</h1>
+      <InDevelopment feature="auth" className="mt-3" />
       <p className="mt-1 text-body-md text-muted">Join as a student and start learning programming.</p>
       {formError && (
         <Alert tone="danger" className="mt-4">

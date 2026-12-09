@@ -193,7 +193,7 @@ The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula,
   - mock-mode Playwright: 47/47 (smoke, auth, engagement, watch, wizards and review, M10, admin settings, links, axe + 360 px overflow)
   - real-API Playwright (http-mode build): 5/5
   - API lint clean, API tests 28/28
-- **Mock vs real:** the demo banner states the mode. In http mode only auth, profile, settings, notifications, activity, content/review and Tutor applications are real; catalogue, learning, payments, withdrawals, engagement, subtitles, AskTutor and uploads stay labelled mock, so in http mode the catalogue shows only the signed-in user's own content (M8 deferred).
+- **Mock vs real:** there is no global banner any more; features without a real service carry a small "In development" notice (`components/ui/InDevelopment.js`, registry in `lib/features.js`) or their existing feature-specific notice. In http mode only auth, profile, settings, notifications, activity, content/review and Tutor applications are real; catalogue, learning, payments, withdrawals, engagement, subtitles, AskTutor and uploads stay labelled mock, so in http mode the catalogue shows only the signed-in user's own content (M8 deferred).
 
 ## Final verification (develop at 6660217, 2026-12-09)
 All executed; nothing below is assumed.
@@ -205,6 +205,17 @@ All executed; nothing below is assumed.
 - Git: working tree clean; `origin/develop` = `develop`.
 - **Branch and PR state (observed, not changed):** PR #1 (develop to main) shows MERGED at 2026-12-09 04:49 UTC by the repository owner's account, and `origin/main` is 5e5b3fc ("Develop (#1)"), which holds the early develop work only. No assistant action merged it. Everything after 44c260a (M2/M3, http adapter, frontend completion) is on `develop` only and not on `main`. Local `main` is still the baseline a93d488 and was not touched.
 - **Limitations:** Firefox, WebKit and Lighthouse not run; accessibility is axe (serious/critical) on Chromium only, no manual screen-reader pass; tablet width is covered by the shell's responsive layout but only 360 px is asserted by test; http mode shows only the user's own content until M8 exists. Deferred and blocked items are listed under "Unfinished or blocked".
+
+## Real platform completion: Phase 0 (foundation), done
+Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered, all executed in Docker:
+- **Email:** `lib/mailer.js` sends through nodemailer when `SMTP_HOST` (+ `MAIL_FROM`) is set, otherwise the in-memory dev mailer. Delivery failures never change a response (no account enumeration). The dev mailbox endpoint `GET /api/v1/dev/mailbox?email=` exists only without SMTP and outside production; the web DevMailbox polls it, so a real new user can verify and reset in development. Mailpit instructions are in `apps/api/.env.example`. **No SMTP provider is configured; real delivery is untested against a live provider.**
+- **Defect fixed:** after email verification the web signed the user in locally although the API starts no session, so the session was dropped. The real API now sends the user to sign in once (`/login?verified=1`); mock mode is unchanged (`signsInOnVerify`).
+- **Admin bootstrap:** `npm run create-account` (env ACCOUNT_ROLE=admin|checker, ACCOUNT_NAME, ACCOUNT_EMAIL, ACCOUNT_PASSWORD) works in production, never overwrites an account, password never printed.
+- **Pagination:** `?page=&limit=` and `meta {page, limit, total, pages}` on users, content, notifications, activity and applications; default limits unchanged.
+- **OpenAPI:** `docs/api/openapi.yaml` (existing endpoints only); a test checks every documented path and method is a real route.
+- **Banner removed;** logo enlarged (header 4.5 rem, logo 40 px on phones up to 64 px on desktop, larger on the auth screens).
+- **Not done in Phase 0:** a shared server-state layer replacing the localStorage mirror (the mirror is kept; each later phase adds its own hydrate slice); a real SMTP provider.
+- **Results:** web lint clean, Vitest 100/100, build OK (134 pages), mock Playwright 47/47, real-API Playwright 6/6 (new: register, read the dev mailbox, verify, sign in, reset password), API lint clean, API tests 35/35 (new: mailer, failing mail service, dev mailbox gating, bootstrap, pagination, OpenAPI). Not run again: Firefox, WebKit, Lighthouse.
 
 ## Unfinished or blocked
 - **Deferred backend (by instruction):** M4/M5, M6, M7, M8, M9, M10. Flask service not started.

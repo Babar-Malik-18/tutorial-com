@@ -10,6 +10,7 @@ import { Tabs } from "@/components/ui/interactive";
 import { EmptyState, PageHeader } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function MyCourses() {
   const { user } = useSession();
@@ -36,6 +37,7 @@ export function MyCourses() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Your courses" description="Pick up where you left off and track your progress." />
+      <InDevelopment feature="learning" className="mb-6" />
       {items.length === 0 ? (
         <EmptyState
           icon={BookOpen}

@@ -45,8 +45,13 @@ export function VerifyEmailForm() {
     setBusy(true);
     try {
       const user = await api.auth.verifyEmail(email, code.trim());
-      signIn(user);
-      router.replace(homePathFor(user));
+      if (api.auth.signsInOnVerify) {
+        signIn(user);
+        router.replace(homePathFor(user));
+      } else {
+        // The real API verifies the address but does not start a session, so ask for the password once.
+        router.replace("/login?verified=1");
+      }
     } catch (e) {
       setError(e.message);
       setBusy(false);

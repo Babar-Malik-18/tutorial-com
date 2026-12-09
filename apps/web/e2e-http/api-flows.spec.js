@@ -41,6 +41,49 @@ async function checkerReview(page, title, recommendation, comments) {
 }
 
 test.describe("web against the real API (M1, M2, M3)", () => {
+  test("a new user registers, reads the code from the server's development mailbox, verifies and signs in; password reset works the same way (M1-FE-1/3/6)", async ({ page }) => {
+    const email = `real.user.${Date.now()}@example.com`;
+    const PASSWORD = "Strong#Pass123";
+    await page.goto("/signup");
+    await page.getByLabel("Full name").fill("Real Api User");
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel(/^Password/).fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await page.getByLabel(/I agree to the Terms/).check();
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page).toHaveURL(/verify-email/);
+    await expect(page.getByText("Development mailbox: no email was sent")).toBeVisible();
+    const code = (await page.locator("strong.font-mono").innerText()).trim();
+    expect(code).toMatch(/^[0-9]{6}$/);
+    await page.getByLabel("Verification code").fill(code);
+    await page.getByRole("button", { name: "Verify email" }).click();
+    // The API verifies the address but starts no session, so the user is sent to sign in once.
+    await expect(page).toHaveURL(/login/);
+    await expect(page.getByText("Email verified")).toBeVisible();
+    await page.reload(); // a fresh document: the router keeps the previous page mounted but hidden
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel(/^Password/).fill(PASSWORD);
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await expect(page).not.toHaveURL(/login/);
+    await signOut(page);
+
+    // Password reset: the link comes from the same server mailbox and works once.
+    await page.goto("/forgot-password");
+    await page.getByLabel("Email address").fill(email);
+    await page.getByRole("button", { name: /send reset link/i }).click();
+    await page.getByRole("link", { name: "Open the reset link" }).click();
+    await expect(page).toHaveURL(/reset-password[?]token=/);
+    const NEW_PASSWORD = "Another#Pass456";
+    await page.getByLabel(/^New password/).fill(NEW_PASSWORD);
+    await page.getByLabel(/^Confirm new password/).fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: /update password|reset password|save/i }).click();
+    await page.goto("/login");
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel(/^Password/).fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await expect(page).not.toHaveURL(/login/);
+  });
+
   test("sign-in uses the API: a wrong password is refused, the right one works, and the session survives a reload", async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto("/login");

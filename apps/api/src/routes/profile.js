@@ -4,7 +4,7 @@ import { z } from "zod";
 import { Activity, Notification, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
-import { handler, ok, parse } from "../lib/http.js";
+import { handler, ok, paginate, parse } from "../lib/http.js";
 import { recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, PICTURE_MAX_BYTES, PREF_LANGUAGES } from "../lib/constants.js";
 
@@ -112,16 +112,16 @@ export function profileRouter({ config }) {
   router.get(
     "/activity",
     handler(async (req, res) => {
-      const items = await Activity.find({ userId: req.user._id }).sort({ createdAt: -1 }).limit(100);
-      ok(res, { items: items.map((a) => ({ id: String(a._id), text: a.text, at: a.createdAt.toISOString() })) });
+      const { items, meta } = await paginate(Activity, { userId: req.user._id }, { createdAt: -1 }, req.query, { defaultLimit: 100 });
+      ok(res, { items: items.map((a) => ({ id: String(a._id), text: a.text, at: a.createdAt.toISOString() })) }, 200, meta);
     }),
   );
 
   router.get(
     "/notifications",
     handler(async (req, res) => {
-      const items = await Notification.find({ userId: req.user._id }).sort({ createdAt: -1 }).limit(100);
-      ok(res, { items: items.map(notificationOf) });
+      const { items, meta } = await paginate(Notification, { userId: req.user._id }, { createdAt: -1 }, req.query, { defaultLimit: 100 });
+      ok(res, { items: items.map(notificationOf) }, 200, meta);
     }),
   );
 

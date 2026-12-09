@@ -10,6 +10,7 @@ import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
 import { lessonHref } from "@/lib/progress";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function StudentDashboard() {
   const { user } = useSession();
@@ -32,6 +33,7 @@ export function StudentDashboard() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title={`Welcome back, ${user.name.split(" ")[0]}`} description="Your learning progress at a glance." />
+      <InDevelopment feature="learning" className="mb-6" />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard icon={BookOpen} label="Enrolled courses" value={rows.length} />

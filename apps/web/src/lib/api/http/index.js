@@ -21,6 +21,7 @@ const wired = {
   subscribe: subscribeStorage,
   hydrate,
   auth: {
+    signsInOnVerify: false,
     listDemoUsers: () => [],
     login: async (credentials) => (await request("/auth/login", { method: "POST", body: credentials })).user,
     signup: async (data) => {
@@ -41,6 +42,18 @@ const wired = {
     grantsKey: "tutorial-com:http:grants",
     outboxKey: "tutorial-com:http:outbox",
     listDevMessages: () => [],
+    /** Pulls the server's development mailbox (only exists when no email service is configured). Returns false once it is known to be unavailable. */
+    fetchDevMailbox: async (email) => {
+      try {
+        const { messages } = await request(`/dev/mailbox?email=${encodeURIComponent(email)}`);
+        putCache(cacheKey("outbox"), messages);
+        return true;
+      } catch (error) {
+        if (error instanceof ApiError && error.code === "NETWORK") return true; // transient: keep trying
+        putCache(cacheKey("outbox"), []);
+        return false;
+      }
+    },
     verifyEmail: async (email, code) => (await request("/auth/verify-email", { method: "POST", body: { email, code } })).user,
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
     requestPasswordReset: (email) => request("/auth/forgot-password", { method: "POST", body: { email } }),
