@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   web:
-    name: Lint, test and build
+    name: Lint, test, build and e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/web
@@ -53,3 +53,9 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Install Chromium for end-to-end tests
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests (Playwright)
+        run: npm run test:e2e

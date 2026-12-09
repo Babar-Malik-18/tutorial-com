@@ -69,9 +69,9 @@ export function EditProfileForm() {
           {message.text}
         </Alert>
       )}
-      <div className="mt-5 flex items-center gap-4">
+      <div className="mt-5 flex flex-wrap items-center gap-4">
         <Avatar name={values.name || user.name} size="xl" src={profile.picture} />
-        <div>
+        <div className="min-w-0 max-w-full">
           <label htmlFor="picture" className="block text-body-md font-medium text-ink">
             Profile picture
           </label>
@@ -84,7 +84,7 @@ export function EditProfileForm() {
               choosePicture(e.target.files?.[0]);
               e.target.value = "";
             }}
-            className="mt-1 block text-body-md file:mr-3 file:rounded-control file:border-0 file:bg-primary file:px-3 file:py-1.5 file:font-medium file:text-white"
+            className="mt-1 block w-full max-w-full text-body-md file:mr-3 file:rounded-control file:border-0 file:bg-primary file:px-3 file:py-1.5 file:font-medium file:text-white"
           />
           <p className="mt-1 text-caption-md text-muted">JPEG, PNG or WebP, up to {PICTURE_MAX_BYTES / 1048576} MB. Mock storage: kept in this browser only.</p>
           {profile.picture && (

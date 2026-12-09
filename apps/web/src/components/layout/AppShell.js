@@ -225,7 +225,13 @@ export function AppShell({ area, children }) {
           <Menu className="size-5" aria-hidden="true" />
         </button>
         <Logo href={homeHref} className="h-8 w-auto sm:h-9" />
-        {areaLabels[area] && <Badge tone="info" className="hidden uppercase sm:inline-flex">{areaLabels[area]}</Badge>}
+        {areaLabels[area] && (
+          <span className="hidden sm:inline-flex">
+            <Badge tone="info" className="uppercase">
+              {areaLabels[area]}
+            </Badge>
+          </span>
+        )}
         <div className="min-w-0 flex-1">{area === "student" && <HeaderSearch />}</div>
         <div className="flex items-center gap-2">
           {area === "student" && hasRole("tutor") && (

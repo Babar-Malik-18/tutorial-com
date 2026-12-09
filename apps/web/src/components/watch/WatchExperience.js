@@ -147,7 +147,7 @@ function Transcript({ cues, dir, lang, activeIndex, onSeek, onAsk }) {
         {cues.map((cue, i) => (
           <li key={cue.id} aria-current={i === activeIndex ? "true" : undefined} className={cn("flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", i === activeIndex && "bg-primary-soft")}>
             <button type="button" onClick={() => onSeek(cue.start)} className="text-start hover:underline" aria-label={`Jump to ${formatDuration(cue.start)}`}>
-              <span className="me-2 text-caption-md text-muted tabular-nums" dir="ltr">
+              <span className={cn("me-2 text-caption-md tabular-nums", i === activeIndex ? "text-body" : "text-muted")} dir="ltr">
                 {formatDuration(cue.start)}
               </span>
               {cue.text}

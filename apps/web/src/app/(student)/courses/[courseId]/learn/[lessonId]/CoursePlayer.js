@@ -149,14 +149,14 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
                     <>
                       <Icon className={cn("size-4 shrink-0", done ? "text-success-fg" : locked ? "text-subtle" : "text-primary")} aria-hidden="true" />
                       <span className="flex-1">{l.title}</span>
-                      <span className="text-caption-md text-muted tabular-nums">{formatDuration(l.durationSec)}</span>
+                      <span className={cn("text-caption-md tabular-nums", current ? "text-body" : "text-muted")}>{formatDuration(l.durationSec)}</span>
                     </>
                   );
-                  const classes = cn("flex items-center gap-3 px-4 py-2.5 text-body-md", current ? "bg-primary-soft font-semibold text-primary" : "text-body");
+                  const classes = cn("flex items-center gap-3 px-4 py-2.5 text-body-md", current ? "bg-primary-soft font-semibold text-primary" : locked ? "text-muted" : "text-body");
                   return (
                     <li key={l.id}>
                       {locked ? (
-                        <span className={cn(classes, "cursor-not-allowed opacity-70")}>{content}</span>
+                        <span className={cn(classes, "cursor-not-allowed")}>{content}</span>
                       ) : (
                         <Link href={`/courses/${course.id}/learn/${l.id}`} aria-current={current ? "page" : undefined} className={cn(classes, !current && "hover:bg-neutral-bg")}>
                           {content}

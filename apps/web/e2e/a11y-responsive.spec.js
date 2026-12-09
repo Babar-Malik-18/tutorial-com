@@ -2,16 +2,19 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { signIn } from "./helpers";
 
+const LEARN = "/courses/complete-python-masterclass/learn/complete-python-masterclass-s1-l1";
 const ROUTES = {
-  tutor: ["/studio", "/studio/earnings", "/studio/withdrawals"],
+  guest: ["/login", "/signup", "/forgot-password", "/explore", "/courses/complete-python-masterclass", "/checkout/complete-python-masterclass"],
+  tutor: ["/studio", "/studio/earnings", "/studio/withdrawals", "/studio/new", "/studio/new?type=video", "/studio/new?type=course"],
   admin: ["/admin", "/admin/withdrawals", "/admin/payments", "/admin/users"],
-  student: ["/", "/explore", "/dashboard", "/profile", "/notifications"],
+  checker: ["/checker", "/checker/review/sub-103"],
+  student: ["/", "/explore", "/dashboard", "/my-courses", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor"],
 };
 
 for (const [role, paths] of Object.entries(ROUTES)) {
   test(`${role}: no serious axe violations and no horizontal page overflow at 360 px`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await signIn(page, role);
+    if (role !== "guest") await signIn(page, role);
     for (const path of paths) {
       await page.goto(path);
       await expect(page.getByRole("heading").first()).toBeVisible();

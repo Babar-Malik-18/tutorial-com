@@ -1,0 +1,165 @@
+import { expect, test } from "@playwright/test";
+import { signIn, signOut, watchErrors } from "./helpers";
+
+const MP4 = { name: "lesson.mp4", mimeType: "video/mp4", buffer: Buffer.from("mock video bytes") };
+const DESCRIPTION = "A short, clear walkthrough written for the end-to-end test suite of the platform.";
+
+async function fillVideoDetails(page, title) {
+  await page.getByLabel(/^Title/).fill(title);
+  await page.getByLabel(/^Description/).fill(DESCRIPTION);
+  await page.getByLabel(/^Programming language/).selectOption({ index: 1 });
+}
+
+test.describe("Tutor wizards (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
+  test("video wizard validates each step, saves a draft, resumes it and submits", async ({ page }) => {
+    const errors = watchErrors(page);
+    await signIn(page, "tutor");
+    await page.goto("/studio/new");
+    await page.getByRole("link", { name: "Start" }).first().click();
+    await page.goto("/studio/new?type=video");
+
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Upload a video file.")).toBeVisible();
+    await page.getByLabel(/Choose a video/).setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+    await expect(page.getByText(/Unsupported format/)).toBeVisible();
+    await page.getByLabel(/Choose a video/).setInputFiles(MP4);
+    await expect(page.getByText("lesson.mp4")).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByRole("button", { name: "Continue" }).click(); // empty details
+    await expect(page.getByText(/title/i).first()).toBeVisible();
+    await fillVideoDetails(page, "E2E Closures Explained");
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+
+    await page.goto("/studio");
+    await expect(page.getByText("E2E Closures Explained")).toBeVisible();
+    await page.getByRole("row", { name: /E2E Closures Explained/ }).getByRole("link", { name: /Resume|Edit|Continue/ }).click();
+    await expect(page.getByText("lesson.mp4")).toBeVisible(); // the saved file is restored on step 1
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByLabel(/^Title/)).toHaveValue("E2E Closures Explained");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("lesson.mp4 (mock upload)")).toBeVisible();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("course wizard enforces details and curriculum, then submits", async ({ page }) => {
+    await signIn(page, "tutor");
+    await page.goto("/studio/new?type=course");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/title/i).first()).toBeVisible();
+    await fillVideoDetails(page, "E2E Course Basics");
+    await page.getByLabel(/^Level/).selectOption({ index: 1 });
+    await page.getByLabel(/^Price/).fill("abc");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/price/i).first()).toBeVisible();
+    await page.getByLabel(/^Price/).fill("19.99");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByRole("button", { name: "Continue" }).click(); // empty curriculum
+    await expect(page.getByText(/section|lesson/i).first()).toBeVisible();
+    await page.getByLabel("Section title").fill("Getting started");
+    await page.getByLabel("Lesson 1 title").fill("Welcome");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+  });
+});
+
+test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () => {
+  async function submitVideo(page, title) {
+    await signIn(page, "tutor");
+    await page.goto("/studio/new?type=video");
+    await page.getByLabel(/Choose a video/).setInputFiles(MP4);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await fillVideoDetails(page, title);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+    await signOut(page);
+  }
+
+  async function forward(page, title) {
+    await signIn(page, "admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
+    await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: "Demo Content Checker" });
+    await page.getByRole("button", { name: "Forward", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0); // saved before leaving
+    await signOut(page);
+  }
+
+  async function checkerReview(page, title, recommendation, comments) {
+    await signIn(page, "checker");
+    await page.goto("/checker");
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
+    await page.getByRole("button", { name: "Send to administrator" }).click();
+    await expect(page.getByText(/recommendation|comments/i).first()).toBeVisible(); // incomplete review refused
+    await page.getByLabel(recommendation).check();
+    await page.getByLabel(/Comments for the administrator/).fill(comments);
+    await page.getByRole("button", { name: "Send to administrator" }).click();
+    await expect(page.getByText("Your recommendation was sent to the administrator.")).toBeVisible();
+    await signOut(page);
+  }
+
+  async function adminDecision(page, title, decisionLabel) {
+    await signIn(page, "admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: /Decision needed/ }).click();
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
+    await page.getByLabel(decisionLabel).check();
+  }
+
+  test("approve path: forward, Checker approves, Admin publishes", async ({ page }) => {
+    const errors = watchErrors(page);
+    const title = "E2E Publish Path";
+    await submitVideo(page, title);
+    await forward(page, title);
+    await checkerReview(page, title, /^Recommend approval/, "Accurate and well structured for learners.");
+    await adminDecision(page, title, /^Publish/);
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /Published/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("reject path: Checker rejects, Admin cannot publish, must return with a note, Tutor sees it", async ({ page }) => {
+    const title = "E2E Return Path";
+    await submitVideo(page, title);
+    await forward(page, title);
+    await checkerReview(page, title, /^Recommend rejection/, "The audio is unclear in the second half.");
+    await adminDecision(page, title, /^Return to tutor/);
+    await expect(page.getByLabel(/^Publish/)).toHaveCount(0); // D3: publishing needs a Checker approval
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await expect(page.getByText(/at least|note/i).first()).toBeVisible();
+    await page.getByLabel(/Note for the tutor/).fill("Please re-record the audio and resubmit.");
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /Returned/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    await signOut(page);
+    await signIn(page, "tutor");
+    await page.goto("/studio");
+    await expect(page.getByText(title).first()).toBeVisible();
+  });
+
+  test("reassign path: Admin sends the review to a different Checker", async ({ page }) => {
+    const title = "E2E Reassign Path";
+    await submitVideo(page, title);
+    await forward(page, title);
+    await checkerReview(page, title, /^Recommend rejection/, "Needs a second opinion on accuracy.");
+    await adminDecision(page, title, /^Reassign/);
+    await page.getByRole("dialog").getByLabel("New Content Checker").selectOption({ label: "Farah Iqbal" });
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /With checker/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) }).getByText("Farah Iqbal")).toBeVisible();
+  });
+
+  test("a Checker cannot open a submission assigned to someone else", async ({ page }) => {
+    await signIn(page, "checker");
+    await page.goto("/checker/review/sub-105");
+    await expect(page.getByText(/Not assigned to you|not found/i).first()).toBeVisible();
+  });
+});
