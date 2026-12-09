@@ -8,6 +8,7 @@ import { useStoredValue } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, PageHeader } from "@/components/ui/display";
+import { lessonHref } from "@/lib/progress";
 import { DataTable } from "@/components/ui/Table";
 
 const NONE = [];
@@ -26,7 +27,7 @@ export function WatchHistory() {
           caption="Watch history"
           rows={entries.map((e) => ({ ...e, id: e.lessonId }))}
           columns={[
-            { key: "lesson", header: "Lesson", render: (e) => <Link href={`/courses/${e.courseId}/learn/${e.lessonId}`} className="font-medium text-primary hover:underline">{e.lessonTitle}</Link> },
+            { key: "lesson", header: "Lesson", render: (e) => <Link href={lessonHref(e.courseId, e.lessonId)} className="font-medium text-primary hover:underline">{e.lessonTitle}</Link> },
             { key: "course", header: "Course", render: (e) => e.courseTitle },
             { key: "at", header: "Last watched", render: (e) => formatDate(e.at) },
           ]}

@@ -28,3 +28,6 @@ export function getProgressState(progress) {
   if (progress.completed > 0) return "in-progress";
   return "not-started";
 }
+
+/** Where a lesson or standalone video plays. A standalone video is its own "course" (course id = video id). */
+export const lessonHref = (courseId, lessonId) => (courseId === lessonId ? `/videos/${lessonId}` : `/courses/${courseId}/learn/${lessonId}`);

@@ -201,3 +201,57 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await expect(page.getByText(/Not assigned to you|not found/i).first()).toBeVisible();
   });
 });
+
+test.describe("published standalone videos (M3-FE-1, M4-FE-1)", () => {
+  test("a video published through the review workflow appears in Explore and a Student can watch it", async ({ page }) => {
+    const errors = watchErrors(page);
+    const title = "E2E Watch Published Video";
+    await signIn(page, "tutor");
+    await page.goto("/studio/new?type=video");
+    await page.getByLabel(/Choose a video/).setInputFiles(MP4);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await fillVideoDetails(page, title);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Submit for review" }).click();
+    await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+    await signOut(page);
+    await signIn(page, "admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
+    await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: "Demo Content Checker" });
+    await page.getByRole("button", { name: "Forward", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0);
+    await signOut(page);
+    await signIn(page, "checker");
+    await page.goto("/checker");
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
+    await page.getByLabel(/^Recommend approval/).check();
+    await page.getByLabel(/Comments for the administrator/).fill("Accurate and well structured for learners.");
+    await page.getByRole("button", { name: "Send to administrator" }).click();
+    await expect(page.getByText("Your recommendation was sent to the administrator.")).toBeVisible();
+    await signOut(page);
+    await signIn(page, "admin");
+    await page.goto("/admin");
+    await page.getByRole("tab", { name: /Decision needed/ }).click();
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
+    await page.getByLabel(/^Publish/).check();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /Published/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    await signOut(page);
+
+    await signIn(page, "student");
+    await page.goto("/explore");
+    await page.getByRole("link", { name: new RegExp(title) }).click();
+    await expect(page).toHaveURL(/\/videos\//);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await page.getByRole("button", { name: /Play/ }).first().click();
+    await page.goto("/history");
+    await page.getByRole("link", { name: title }).click(); // history links back to the video, not a course route
+    await expect(page).toHaveURL(/\/videos\//);
+    await page.goto("/videos/does-not-exist");
+    await expect(page.getByText("Video not found")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});

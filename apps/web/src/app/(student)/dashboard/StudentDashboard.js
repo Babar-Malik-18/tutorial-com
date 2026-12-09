@@ -9,6 +9,7 @@ import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
+import { lessonHref } from "@/lib/progress";
 
 export function StudentDashboard() {
   const { user } = useSession();
@@ -90,7 +91,7 @@ export function StudentDashboard() {
           <ul className="divide-y divide-line">
             {recent.map((e) => (
               <li key={e.lessonId} className="py-2">
-                <Link href={`/courses/${e.courseId}/learn/${e.lessonId}`} className="font-medium text-ink hover:text-primary">
+                <Link href={lessonHref(e.courseId, e.lessonId)} className="font-medium text-ink hover:text-primary">
                   {e.lessonTitle}
                 </Link>
                 <span className="block text-caption-md text-muted">{e.courseTitle}</span>

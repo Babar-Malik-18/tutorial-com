@@ -48,9 +48,9 @@ export default function HomePage() {
             <Compass className="size-5" aria-hidden="true" />
             Explore courses
           </Button>
-          <Button variant="outline-light" size="lg" disabled title="AskTutor AI chat arrives in a later phase (SRS M6)">
+          <Button href="/asktutor" variant="outline-light" size="lg">
             <MessageSquareText className="size-5" aria-hidden="true" />
-            AskTutor AI (coming soon)
+            AskTutor AI
           </Button>
         </div>
       </section>

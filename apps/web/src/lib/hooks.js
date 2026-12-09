@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
+import { POLICY_KEY, PROVISIONAL_POLICY } from "@/lib/monetization";
 import { readKey, subscribe as subscribeStorage } from "@/lib/storage/localStore";
 
 /**
@@ -50,6 +51,9 @@ export function useSubmissions() {
     () => NO_SUBMISSIONS,
   );
 }
+
+/** The monetization policy in force (provisional values unless the Admin edited them, K12). */
+export const usePolicy = () => useStoredValue(POLICY_KEY, PROVISIONAL_POLICY);
 
 const NONE = Object.freeze([]);
 const useApiList = (read) => useSyncExternalStore(api.subscribe, read, () => NONE);

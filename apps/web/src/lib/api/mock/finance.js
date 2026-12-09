@@ -1,6 +1,6 @@
 import { readKey, writeKey } from "@/lib/storage/localStore";
 import { SAMPLE_PAYMENTS, SAMPLE_WITHDRAWALS } from "@/mocks/data/finance";
-import { PROVISIONAL_POLICY, computeEarnings, isEligible } from "@/lib/monetization";
+import { computeEarnings, getPolicy, isEligible } from "@/lib/monetization";
 import { ApiError } from "../errors";
 
 /**
@@ -80,7 +80,7 @@ export function createFinanceApi({ allUsers, readPayments, listTutorCourses, adm
       }
       const earnings = computeEarnings({ payments: payments.listForTutor(user.tutorId), withdrawals: withdrawals.listMine(user.tutorId), courses });
       if (!Number.isInteger(amountMinor) || amountMinor <= 0) errors.amount = "Enter a valid amount.";
-      else if (amountMinor < PROVISIONAL_POLICY.minWithdrawalMinor) errors.amount = "The amount is below the minimum withdrawal (provisional, pending supervisor approval).";
+      else if (amountMinor < getPolicy().minWithdrawalMinor) errors.amount = "The amount is below the minimum withdrawal (provisional, pending supervisor approval).";
       else if (amountMinor > earnings.availableMinor) errors.amount = "The amount is more than your available balance.";
       if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", errors);
 

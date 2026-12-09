@@ -8,6 +8,7 @@ import { useStoredValue } from "@/lib/hooks";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card, PageHeader } from "@/components/ui/display";
+import { lessonHref } from "@/lib/progress";
 
 const NONE = [];
 
@@ -57,7 +58,7 @@ export function Playlists() {
               <ul className="mt-3 divide-y divide-line">
                 {list.items.map((item) => (
                   <li key={item.lessonId} className="flex items-center justify-between gap-3 py-2">
-                    <Link href={`/courses/${item.courseId}/learn/${item.lessonId}`} className="text-body-md">
+                    <Link href={lessonHref(item.courseId, item.lessonId)} className="text-body-md">
                       <span className="font-medium text-primary hover:underline">{item.lessonTitle}</span>
                       <span className="block text-caption-md text-muted">{item.courseTitle}</span>
                     </Link>

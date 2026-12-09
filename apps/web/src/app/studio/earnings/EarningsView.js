@@ -4,8 +4,8 @@
 import { Banknote, Eye, TrendingUp, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyWithdrawals, useTutorPayments } from "@/lib/hooks";
-import { PROVISIONAL_POLICY, computeEarnings, isEligible } from "@/lib/monetization";
+import { useMyWithdrawals, usePolicy, useTutorPayments } from "@/lib/hooks";
+import { computeEarnings, isEligible } from "@/lib/monetization";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
@@ -17,13 +17,14 @@ const money = (minor) => formatPrice(minor) === "Free" ? "$0.00" : formatPrice(m
 /** Tutor monetization overview, earnings and payment history (I01, I02; M10-FE-5/6/7). Own records only. */
 export function EarningsView() {
   const { user } = useSession();
+  const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);
   const withdrawals = useMyWithdrawals(user.tutorId);
   const courses = api.catalog.listByTutor(user.tutorId);
   const totalViews = courses.reduce((sum, c) => sum + c.views, 0);
   const eligible = isEligible(totalViews);
   const earnings = computeEarnings({ payments, withdrawals, courses });
-  const pct = (Math.min(totalViews, PROVISIONAL_POLICY.thresholdViews) / PROVISIONAL_POLICY.thresholdViews) * 100;
+  const pct = (Math.min(totalViews, policy.thresholdViews) / policy.thresholdViews) * 100;
   const show = (minor) => (earnings.available ? money(minor) : "Unavailable");
   const courseTitle = (id) => api.catalog.getCourse(id)?.title ?? id;
 
@@ -38,7 +39,7 @@ export function EarningsView() {
           </Button>
         }
       />
-      <MockNotice>Earnings count confirmed payments for your own courses only, at the provisional {PROVISIONAL_POLICY.tutorShareBp / 100}% tutor share.</MockNotice>
+      <MockNotice>Earnings count confirmed payments for your own courses only, at the provisional {policy.tutorShareBp / 100}% tutor share.</MockNotice>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard icon={Eye} label="Total views" value={formatCount(totalViews)} />
@@ -53,7 +54,7 @@ export function EarningsView() {
             Monetization eligibility <Badge tone="warning">Provisional</Badge>
           </h2>
           <span className="text-body-md text-muted">
-            {formatCount(Math.min(totalViews, PROVISIONAL_POLICY.thresholdViews))} / {formatCount(PROVISIONAL_POLICY.thresholdViews)} views
+            {formatCount(Math.min(totalViews, policy.thresholdViews))} / {formatCount(policy.thresholdViews)} views
           </span>
         </div>
         <ProgressBar className="mt-3" value={pct} label="Monetization eligibility" />
@@ -72,7 +73,7 @@ export function EarningsView() {
           { key: "date", header: "Date", render: (p) => formatDate(p.createdAt) },
           { key: "course", header: "Course", render: (p) => <span className="font-medium text-ink">{courseTitle(p.courseId)}</span> },
           { key: "amount", header: "Payment", render: (p) => money(p.amountMinor) },
-          { key: "share", header: "Your share", render: (p) => (p.status === "Success" ? money(Math.floor((p.amountMinor * PROVISIONAL_POLICY.tutorShareBp) / 10000)) : "-") },
+          { key: "share", header: "Your share", render: (p) => (p.status === "Success" ? money(Math.floor((p.amountMinor * policy.tutorShareBp) / 10000)) : "-") },
           { key: "status", header: "Status", render: (p) => <Badge tone={p.status === "Success" ? "success" : "danger"}>{p.status}</Badge> },
           { key: "sample", header: "Source", render: (p) => (p.sample ? <Badge>Sample data</Badge> : <Badge tone="info">Sandbox</Badge>) },
         ]}

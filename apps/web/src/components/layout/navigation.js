@@ -73,7 +73,7 @@ export const navigation = {
       items: [
         { label: "Dashboard", href: "/checker", icon: LayoutDashboard },
         { label: "Review Queue", href: "/checker#queue", icon: ClipboardList },
-        { label: "Review Criteria", icon: ListChecks, soon: "BR-04" },
+        { label: "Review Criteria", href: "/checker/criteria", icon: ListChecks },
         { label: "Reviewed History", href: "/checker#history", icon: ClipboardCheck },
       ],
     },
@@ -97,7 +97,7 @@ export const navigation = {
     },
     {
       title: "System",
-      items: [{ label: "System Settings", icon: Settings, soon: "Table 2.1" }],
+      items: [{ label: "System Settings", href: "/admin/settings", icon: Settings }],
     },
   ],
 };

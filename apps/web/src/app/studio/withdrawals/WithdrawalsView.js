@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyWithdrawals, useTutorPayments } from "@/lib/hooks";
-import { PROVISIONAL_POLICY, computeEarnings, isEligible } from "@/lib/monetization";
+import { useMyWithdrawals, usePolicy, useTutorPayments } from "@/lib/hooks";
+import { computeEarnings, isEligible } from "@/lib/monetization";
 import { formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -16,6 +16,7 @@ import { WithdrawalBadge } from "@/components/finance/WithdrawalBadge";
 /** Tutor withdrawal request form and status list (I03, I04; M10-FE-8). No money moves. */
 export function WithdrawalsView() {
   const { user } = useSession();
+  const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);
   const withdrawals = useMyWithdrawals(user.tutorId);
   const courses = api.catalog.listByTutor(user.tutorId);
@@ -46,7 +47,7 @@ export function WithdrawalsView() {
     }
   };
 
-  const min = formatPrice(PROVISIONAL_POLICY.minWithdrawalMinor);
+  const min = formatPrice(policy.minWithdrawalMinor);
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Withdrawals" description="Request a withdrawal and follow its status." />

@@ -5,18 +5,16 @@ import { useEffect, useState } from "react";
 import { BookOpen, Eye, Upload, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useSubmissions } from "@/lib/hooks";
-import { PROVISIONAL_POLICY } from "@/lib/monetization";
+import { usePolicy, useSubmissions } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
-/** Example threshold from SRS BR-15 / TBD-01. Provisional, pending supervisor approval (D18); see lib/monetization. */
-const MONETIZATION_THRESHOLD_VIEWS = PROVISIONAL_POLICY.thresholdViews;
 
 export function TutorDashboard() {
   const { user, activeMode, switchMode } = useSession();
+  const MONETIZATION_THRESHOLD_VIEWS = usePolicy().thresholdViews; // provisional until the supervisor approves (D18); the Admin can edit it (K12)
 
   // Entering the studio puts the tutor in Tutor mode (M9-FE-4).
   useEffect(() => {

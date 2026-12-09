@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { SearchX } from "lucide-react";
+import Link from "next/link";
+import { PlayCircle, SearchX } from "lucide-react";
 import { api } from "@/lib/api";
+import { useSubmissions } from "@/lib/hooks";
 import { pluralize } from "@/lib/format";
 import { Chip } from "@/components/ui/interactive";
 import { SelectField } from "@/components/ui/Field";
@@ -38,6 +40,11 @@ export function ExploreResults() {
     sort: params.get("sort") ?? "relevance",
   };
   const results = api.catalog.listCourses(filters);
+  const needle = filters.q.trim().toLowerCase();
+  // Published standalone videos from the review workflow (M3-FE-1, M4-FE-1), filtered by the same keyword and language.
+  const videos = useSubmissions().filter(
+    (s) => s.type === "Video" && s.status === "Published" && (!filters.category || s.categoryId === filters.category) && (!needle || `${s.title} ${s.description}`.toLowerCase().includes(needle)),
+  );
   const categories = api.catalog.listCategories();
 
   const update = (changes) => {
@@ -116,6 +123,27 @@ export function ExploreResults() {
             )
           }
         />
+      )}
+
+      {videos.length > 0 && (
+        <section aria-labelledby="explore-videos" className="mt-10">
+          <h2 id="explore-videos" className="mb-4 text-headline-md">
+            Videos
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {videos.map((v) => (
+              <li key={v.id}>
+                <Link href={`/videos/${v.id}`} className="flex h-full items-start gap-3 rounded-card border border-line bg-surface p-4 hover:border-primary">
+                  <PlayCircle className="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    <span className="block font-semibold text-ink">{v.title}</span>
+                    <span className="mt-0.5 line-clamp-2 block text-body-md text-muted">{v.description}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
