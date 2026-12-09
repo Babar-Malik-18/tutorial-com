@@ -111,3 +111,37 @@ export function safeRedirectPath(next, origin = "http://localhost") {
     return null;
   }
 }
+
+export const REVIEW_COMMENT_MIN = 10;
+export const REVIEW_COMMENT_MAX = 2000;
+
+/** Checker review (M3-FE-4): a result is required, with comments explaining it. */
+export function validateReview({ recommendation, comments } = {}) {
+  const errors = {};
+  if (recommendation !== "Approve" && recommendation !== "Reject") errors.recommendation = "Choose a recommendation.";
+  const text = typeof comments === "string" ? comments.trim() : "";
+  if (text.length < REVIEW_COMMENT_MIN) errors.comments = `Write at least ${REVIEW_COMMENT_MIN} characters explaining your recommendation.`;
+  else if (text.length > REVIEW_COMMENT_MAX) errors.comments = `Keep comments under ${REVIEW_COMMENT_MAX} characters.`;
+  return errors;
+}
+
+/**
+ * Admin decision (M3-FE-5, D3). Publishing needs a Checker "Approve"; returning to
+ * the tutor needs a note; reassigning needs a different checker.
+ */
+export function validateDecision({ decision, note, checkerId } = {}, submission, checkers = []) {
+  const errors = {};
+  const text = typeof note === "string" ? note.trim() : "";
+  if (decision === "Publish") {
+    if (submission?.recommendation !== "Approve") errors.decision = "Content can only be published after the Content Checker recommends approval.";
+  } else if (decision === "Return") {
+    if (text.length < REVIEW_COMMENT_MIN) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
+  } else if (decision === "Reassign") {
+    if (!checkers.some((c) => c.id === checkerId)) errors.checkerId = "Choose a Content Checker.";
+    else if (checkerId === submission?.checkerId) errors.checkerId = "Choose a different Content Checker.";
+  } else {
+    errors.decision = "Choose a decision.";
+  }
+  if (text.length > REVIEW_COMMENT_MAX) errors.note = `Keep the note under ${REVIEW_COMMENT_MAX} characters.`;
+  return errors;
+}

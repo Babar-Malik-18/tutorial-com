@@ -85,6 +85,21 @@ export function TutorDashboard() {
             { key: "type", header: "Type" },
             { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
             { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+            {
+              // Feedback is shown only once the admin returns the content (M3-FE-7, M3-FE-8).
+              key: "feedback",
+              header: "Feedback",
+              className: "min-w-64",
+              render: (s) =>
+                s.status === "Rejected" ? (
+                  <div className="text-caption-md">
+                    <p className="text-ink">{s.adminNote}</p>
+                    {s.checkerComments && <p className="mt-1 text-muted">Checker: {s.checkerComments}</p>}
+                  </div>
+                ) : (
+                  <span className="text-muted">-</span>
+                ),
+            },
           ]}
         />
       )}

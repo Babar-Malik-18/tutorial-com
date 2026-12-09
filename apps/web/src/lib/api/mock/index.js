@@ -3,6 +3,7 @@ import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
+import { validateDecision, validateReview } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
@@ -195,13 +196,62 @@ export const review = {
     }
     return merged.list;
   },
+  getSubmission(submissionId) {
+    return review.listSubmissions().find((s) => s.id === submissionId) ?? null;
+  },
   /** Admin forwards a submission to a Content Checker (M3-FE-2). */
   async forwardToChecker(submissionId, checkerId) {
     await wait();
-    const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
-    writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { status: "WithChecker", checkerId } });
+    const current = requireSubmission(submissionId);
+    if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
+    if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
+    patchSubmission(submissionId, { status: "WithChecker", checkerId });
+  },
+  /** Assigned checker records a recommendation and comments, returning it to the admin (M3-FE-3, M3-FE-4). */
+  async submitRecommendation(submissionId, checkerId, input) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.checkerId !== checkerId) throw new ApiError("FORBIDDEN", "Only the assigned Content Checker can review this submission.");
+    if (current.status !== "WithChecker") throw new ApiError("INVALID_STATE", "This submission is no longer waiting for your review.");
+    const errors = validateReview(input);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "The review is incomplete.", errors);
+    patchSubmission(submissionId, {
+      status: "AwaitingAdmin",
+      recommendation: input.recommendation,
+      checkerComments: input.comments.trim(),
+      reviewedAt: new Date().toISOString(),
+    });
+  },
+  /**
+   * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
+   * "Publish" only after an Approve recommendation; "Return" sends it back to the tutor
+   * with a note; "Reassign" sends it to another checker for a fresh review.
+   */
+  async decide(submissionId, input) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.status !== "AwaitingAdmin") throw new ApiError("INVALID_STATE", "This submission has no review recommendation to act on.");
+    const errors = validateDecision(input, current, contentCheckers);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
+    const decidedAt = new Date().toISOString();
+    if (input.decision === "Publish") patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
+    if (input.decision === "Return") patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
+    if (input.decision === "Reassign") {
+      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
+    }
   },
 };
+
+function requireSubmission(submissionId) {
+  const found = review.getSubmission(submissionId);
+  if (!found) throw new ApiError("NOT_FOUND", "The submission could not be found.");
+  return found;
+}
+
+function patchSubmission(submissionId, patch) {
+  const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
+  writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { ...overrides[submissionId], ...patch } });
+}
 
 /** Notifies listeners when mock state changes (used by the client hooks). */
 export const mockApi = { catalog, auth, learning, payments, review, subscribe };

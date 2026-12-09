@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { useSubmissions } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
+import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
 export function CheckerDashboard() {
@@ -15,6 +15,7 @@ export function CheckerDashboard() {
   const mine = all.filter((s) => s.checkerId === user.id);
   const queue = mine.filter((s) => s.status === "WithChecker");
   const sentToAdmin = mine.filter((s) => s.status === "AwaitingAdmin");
+  const reviewed = mine.filter((s) => s.recommendation);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -42,9 +43,38 @@ export function CheckerDashboard() {
           {
             key: "action",
             header: <span className="sr-only">Action</span>,
-            render: () => (
-              <Button size="sm" variant="secondary" disabled title="The review screen with criteria arrives in Phase 2 (SRS M3-FE-3, M3-FE-4)">
-                Review (soon)
+            render: (s) => (
+              <Button size="sm" href={`/checker/review/${s.id}`}>
+                Review
+              </Button>
+            ),
+          },
+        ]}
+      />
+
+      <h2 id="history" className="mt-8 mb-3 scroll-mt-24 text-headline-sm">
+        Reviewed by you
+      </h2>
+      <DataTable
+        caption="Reviewed by you"
+        rows={reviewed}
+        empty="Submissions you review appear here."
+        columns={[
+          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+          { key: "type", header: "Type" },
+          {
+            key: "recommendation",
+            header: "Your recommendation",
+            render: (s) => <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge>,
+          },
+          { key: "reviewedAt", header: "Reviewed", render: (s) => formatDate(s.reviewedAt) },
+          { key: "status", header: "Current status", render: (s) => <StatusPill status={s.status} /> },
+          {
+            key: "action",
+            header: <span className="sr-only">Action</span>,
+            render: (s) => (
+              <Button size="sm" variant="ghost" href={`/checker/review/${s.id}`}>
+                View
               </Button>
             ),
           },

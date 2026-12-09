@@ -63,5 +63,10 @@ export const httpApi = {
     listSubmissions: notYet("review.listSubmissions"),
     forwardToChecker: (submissionId, checkerId) =>
       request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } }),
+    getSubmission: notYet("review.getSubmission"),
+    submitRecommendation: (submissionId, _checkerId, { recommendation, comments }) =>
+      request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } }),
+    decide: (submissionId, { decision, note, checkerId }) =>
+      request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } }),
   },
 };

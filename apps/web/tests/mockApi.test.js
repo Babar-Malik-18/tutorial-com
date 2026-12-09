@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { learning, payments } from "@/lib/api/mock";
+import { learning, payments, review } from "@/lib/api/mock";
 import { readKey } from "@/lib/storage/localStore";
 
 const state = (userId) => readKey(`tutorial-com:learning:${userId}`, { enrollments: {}, payments: [] });
@@ -29,5 +29,46 @@ describe("mock learning and payments", () => {
     });
     expect(state("u4").enrollments["complete-python-masterclass"]).toBeUndefined();
     expect(state("u4").payments[0].status).toBe("Failed");
+  });
+});
+
+describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
+  const status = (id) => review.getSubmission(id).status;
+
+  it("lets only the assigned checker record a complete recommendation", async () => {
+    await expect(review.submitRecommendation("sub-103", "c-farah", { recommendation: "Approve", comments: "Looks accurate overall." })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.submitRecommendation("sub-103", "u-checker", { recommendation: "", comments: "Looks accurate overall." })).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+    expect(status("sub-103")).toBe("WithChecker");
+
+    await review.submitRecommendation("sub-103", "u-checker", { recommendation: "Approve", comments: "  Looks accurate overall.  " });
+    expect(review.getSubmission("sub-103")).toMatchObject({ status: "AwaitingAdmin", recommendation: "Approve", checkerComments: "Looks accurate overall." });
+  });
+
+  it("blocks publishing after a Reject recommendation but allows returning to the tutor", async () => {
+    await expect(review.decide("sub-106", { decision: "Publish" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(status("sub-106")).toBe("AwaitingAdmin");
+    await expect(review.decide("sub-106", { decision: "Return", note: "" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await review.decide("sub-106", { decision: "Return", note: "Please update the session fixation section." });
+    expect(review.getSubmission("sub-106")).toMatchObject({ status: "Rejected", adminNote: "Please update the session fixation section." });
+  });
+
+  it("publishes after an Approve recommendation", async () => {
+    await review.decide("sub-105", { decision: "Publish" });
+    expect(status("sub-105")).toBe("Published");
+    await expect(review.decide("sub-105", { decision: "Publish" })).rejects.toMatchObject({ code: "INVALID_STATE" });
+  });
+
+  it("reassigns to a different checker and clears the previous recommendation", async () => {
+    await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "u-checker" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await review.decide("sub-106", { decision: "Reassign", checkerId: "c-farah" });
+    expect(review.getSubmission("sub-106")).toMatchObject({ status: "WithChecker", checkerId: "c-farah", recommendation: null });
+  });
+
+  it("forwards only newly submitted content", async () => {
+    await expect(review.forwardToChecker("sub-104", "c-farah")).rejects.toMatchObject({ code: "INVALID_STATE" });
+    await review.forwardToChecker("sub-101", "c-farah");
+    expect(review.getSubmission("sub-101")).toMatchObject({ status: "WithChecker", checkerId: "c-farah" });
   });
 });
