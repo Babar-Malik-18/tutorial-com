@@ -10,7 +10,6 @@ import { ApiError } from "../errors";
 const PREFIX = "tutorial-com:http:";
 export const cacheKey = (name, id = "") => `${PREFIX}${name}${id ? `:${id}` : ""}`;
 export const SESSION_KEY = "tutorial-com:session";
-const OWNED = ["applications", "profile", "settings", "notifications", "activity", "content", "checkers"];
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
 const csrfToken = () => (typeof document === "undefined" ? "" : (document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1] ?? ""));
@@ -50,7 +49,16 @@ function put(key, value) {
   if (JSON.stringify(readKey(key, undefined)) !== JSON.stringify(value)) writeKey(key, value);
 }
 
-export const clearCache = () => OWNED.forEach((name) => writeKey(cacheKey(name), null));
+/** Removes every mirrored key, including the per-user ones, so nothing of the previous user stays in this browser after sign-out. */
+export function clearCache() {
+  if (typeof window === "undefined") return;
+  const stale = [];
+  for (let i = 0; i < window.localStorage.length; i += 1) {
+    const key = window.localStorage.key(i);
+    if (key?.startsWith(PREFIX)) stale.push(key);
+  }
+  stale.forEach((key) => writeKey(key, null));
+}
 
 /** Loads everything the signed-in user's screens read synchronously. A dead session signs the user out. */
 export async function hydrate(user) {

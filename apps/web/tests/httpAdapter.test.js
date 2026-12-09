@@ -63,6 +63,17 @@ describe("http adapter (M1, M2, M3 wiring)", () => {
     await expect(httpApi.auth.requestPasswordReset("a@b.co")).rejects.toMatchObject({ code: "NETWORK" });
   });
 
+  it("sign-out removes every mirrored key, including the per-user ones", async () => {
+    window.localStorage.setItem(cacheKey("profile", "u1"), "{}");
+    window.localStorage.setItem(cacheKey("notifications", "u1"), "[]");
+    window.localStorage.setItem(cacheKey("content"), "[]");
+    window.localStorage.setItem("tutorial-com:other", "keep");
+    route({ "POST /auth/logout": () => ok(null) });
+    await httpApi.auth.logout();
+    expect(Object.keys(window.localStorage).filter((k) => k.startsWith("tutorial-com:http:"))).toEqual([]);
+    expect(window.localStorage.getItem("tutorial-com:other")).toBe("keep");
+  });
+
   it("falls back to the mock adapter for modules the API does not have yet", () => {
     expect(typeof httpApi.catalog.listCourses).toBe("function");
     expect(httpApi.catalog.listCourses().length).toBeGreaterThan(0);
