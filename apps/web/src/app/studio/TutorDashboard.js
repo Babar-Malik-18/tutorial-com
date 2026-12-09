@@ -6,13 +6,14 @@ import { BookOpen, Eye, Upload, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useSubmissions } from "@/lib/hooks";
+import { PROVISIONAL_POLICY } from "@/lib/monetization";
 import { formatCount, formatDate, formatPrice, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Alert, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
+import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
-/** Example threshold from SRS BR-15 / TBD-01, pending supervisor approval (D18). */
-const MONETIZATION_THRESHOLD_VIEWS = 5000;
+/** Example threshold from SRS BR-15 / TBD-01. Provisional, pending supervisor approval (D18); see lib/monetization. */
+const MONETIZATION_THRESHOLD_VIEWS = PROVISIONAL_POLICY.thresholdViews;
 
 export function TutorDashboard() {
   const { user, activeMode, switchMode } = useSession();
@@ -58,7 +59,9 @@ export function TutorDashboard() {
 
       <Card className="mt-6 p-5 sm:p-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-headline-sm">Monetization eligibility</h2>
+          <h2 className="text-headline-sm">
+            Monetization eligibility <Badge tone="warning">Provisional</Badge>
+          </h2>
           <span className="text-body-md text-muted">
             {formatCount(Math.min(totalViews, MONETIZATION_THRESHOLD_VIEWS))} / {formatCount(MONETIZATION_THRESHOLD_VIEWS)} qualified views
           </span>

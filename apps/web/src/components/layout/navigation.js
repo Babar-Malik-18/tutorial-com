@@ -60,9 +60,9 @@ export const navigation = {
     {
       title: "Monetization",
       items: [
-        { label: "Monetization", icon: BarChart3, soon: "M10-FE-5" },
-        { label: "Earnings", icon: Wallet, soon: "M10-FE-6" },
-        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-8" },
+        { label: "Monetization", href: "/studio/earnings#monetization", icon: BarChart3 },
+        { label: "Earnings", href: "/studio/earnings", icon: Wallet },
+        { label: "Withdrawals", href: "/studio/withdrawals", icon: Banknote },
       ],
     },
   ],
@@ -83,14 +83,14 @@ export const navigation = {
         { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
         { label: "All Content", icon: FileText, soon: "M3-FE-5" },
         { label: "Tutor Applications", href: "/admin#applications", icon: Users },
-        { label: "Users", icon: Users, soon: "M1-FE-4" },
+        { label: "Users", href: "/admin/users", icon: Users },
       ],
     },
     {
       title: "Finance",
       items: [
-        { label: "Payments", icon: CreditCard, soon: "M10-FE-2" },
-        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-9" },
+        { label: "Payments", href: "/admin/payments", icon: CreditCard },
+        { label: "Withdrawals", href: "/admin/withdrawals", icon: Banknote },
       ],
     },
     {

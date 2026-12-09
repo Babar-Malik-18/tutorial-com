@@ -74,7 +74,17 @@ export const httpApi = {
   },
   payments: {
     checkout: ({ courseId }) => request("/payments/checkout", { method: "POST", body: { courseId } }),
+    listAll: notYet("payments.listAll"),
+    listForTutor: notYet("payments.listForTutor"),
   },
+  withdrawals: {
+    key: "withdrawals",
+    listMine: notYet("withdrawals.listMine"),
+    listAll: notYet("withdrawals.listAll"),
+    request: (_user, input) => request("/withdrawals", { method: "POST", body: input }),
+    decide: (_actor, id, { decision, note }) => request(`/withdrawals/${id}/decision`, { method: "POST", body: { decision, note } }),
+  },
+  users: { list: notYet("users.list") },
   review: {
     listCheckers: notYet("review.listCheckers"),
     listSubmissions: notYet("review.listSubmissions"),

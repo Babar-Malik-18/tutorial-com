@@ -105,7 +105,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
    - like, comment, share, notes and playlists (M4-FE-2/3/5)
 4. ~~Remaining auth screens and the Tutor application~~: done on the mock adapter. Real email delivery, password hashing, lockout after failed sign-ins (5 tries for 15 minutes in the design notes), session cookies and CSRF arrive with the backend (Phase 4/5).
 5. ~~Profile, settings and notifications~~: done on the mock adapter. Not built: watch history (C10), playlists and liked videos (G02, G10), the public Tutor profile (G11), account deletion or deactivation (G12, open question), email notifications (needs the email service).
-6. **Monetization (I01–I04) and Admin extras** (K05 users, K08 payments, K09 withdrawals, K12 policy settings).
+6. ~~Monetization and Admin extras~~: the five ready items are done as labelled mock features (see "M10 build" below). Not built: K12 settings screen, Admin user actions, payment provider, real payouts.
 7. **Phase 3:** Playwright e2e for every role, axe, 360 px responsive checks.
 8. **Phase 4 onward:** backend.
 
@@ -115,5 +115,45 @@ _Last updated: 2026-12-09. Branch: `develop`._
 - J04 review criteria are not approved. The SRS (p.69) lists only *proposed* criteria, so the review form records a recommendation and comments only, with no criteria checklist.
 - D3, the final approval authority, is still unconfirmed (E-1). It is implemented as "Checker recommends, Admin decides".
 
+## M10 build: five ready items (mock features)
+Done on the mock adapter, each screen labelled "Demo feature with provisional figures". No real payment or transfer.
+- **Tutor** `/studio/earnings` (I01/I02, M10-FE-5/6/7): eligibility bar, totals, payment history for own courses only, "Unavailable" (not zero) if inputs are missing. `/studio/withdrawals` (I03/I04, M10-FE-8): request form (amount, free-text payout reference), unique reference, Pending status, own requests only.
+- **Admin** `/admin/withdrawals` (K09, M10-FE-9): queue, Approve or Reject, reason required to reject, "Approved" never claims funds were sent. `/admin/payments` (K08) and `/admin/users` (K05/K06): read-only.
+- **Provisional figures** (70/30, $50, 5,000 views) live only in `src/lib/monetization.js`. The Tutor dashboard bar now says "Provisional".
+- **Access:** adapter reads and writes check the role (`FORBIDDEN` or an empty list), and the routes sit behind `RequireRole`. The real API must enforce the same (Phase 5).
+- **Sample data:** `src/mocks/data/finance.js` (rows flagged `sample`). Withdrawals are stored in localStorage `tutorial-com:mock-withdrawals`.
+- **Not built, by design:** a "Paid" status (when a withdrawal counts as paid is undecided), refunds, Admin user actions, K12.
+- **Verified:** lint clean, 82 tests pass (new: `finance.test.js`, `financeUi.test.jsx`), build passes in Docker. No browser run: local Next is blocked by Smart App Control; Phase 3 Playwright should cover these routes.
+
+## M10 monetization and Admin extras: requirements check (read-only, no code changed)
+The SRS opens Module 10 with: provider, view threshold, revenue-sharing formula, fees, currencies, refund policy and withdrawal rules "have not been finalized" and "must be approved before implementation and acceptance testing". TBD-01 (threshold, eligible view, period, fraud handling, formula) and TBD-03 (provider, methods, refunds) are still open. The mockups (I02, K05, K09) are visual references only and contain figures the SRS does not define.
+
+| Area | Approved requirements and screens | Defined by the SRS | Unspecified or needs a decision | Existing code |
+|---|---|---|---|---|
+| Tutor earnings and history | M10-FE-3, 4, 5, 6, 7; I01, I02, I04 | Earnings are calculated from confirmed, eligible transactions only. A tutor sees only their own records. Missing data is shown as unavailable, never as a confirmed zero. A failed calculation is flagged and does not overwrite verified earnings. | The revenue-sharing formula, the eligible-view definition, the threshold, the period, anti-abuse rules, and whether earnings come from sales, views or both (M10-FE-6 says "sales, view, engagement"). | Student sandbox payments are recorded (M10-FE-1/2, partly). The Tutor dashboard shows an eligibility bar. Its 5,000 is a hardcoded constant from fixture view counts. No earnings records exist. |
+| Tutor withdrawals | M10-FE-8; UC-11; I03, I04 | An eligible tutor can request a withdrawal. The request gets a unique reference and a Pending status. Requests that break the balance or account rules are rejected. A failed save shows no false confirmation. | The minimum balance, the withdrawal policy, what "account requirements" are (payout account fields), who is eligible, and whether any hold or clearing period exists. | None. |
+| Admin user management | M1-FE-4 and the Admin role (Table 2.1, "manage users"); K05, K06, K07 | An Admin manages users. Role-based access applies. Tutor applications are reviewed (built as D4). | Which user actions exist (suspend, remove, deactivate), their effects and reasons, and whether manual registration or CSV export are in scope. Account deletion is still an open question (G12). | Tutor applications (approve or reject with a reason) in `/admin`. No users list. |
+| Admin payment management | M10-FE-2, M10-FE-10; K08 | Transactions and their reported statuses are recorded. Duplicate or unverifiable confirmations create no extra purchase. Failures and timeouts give a pending or failed status "according to the approved transaction-handling policy". | The provider (TBD-03), the transaction-handling policy, refunds and cancellations, and what an Admin may do with a payment. | Mock payment records per student (status, last 4 digits only). No Admin view. |
+| Admin withdrawal management | M10-FE-9; UC-11; K09 | An Admin approves or rejects a request and records the decision. Reject reasons are recorded "where required". Unauthorized users cannot decide. A failed update keeps the last confirmed state. "Approval does not itself prove that funds were transferred." | The withdrawal policy, the payout method, and when a request counts as paid. | None. |
+| Admin monetization and policy settings | Table 2.1 ("administer monetization and withdrawal requests"); K12 | Nothing detailed. No M10 requirement defines a settings screen or its fields. | Everything: which settings exist, their values and any approval rules. | None. |
+
+**Mockup content the SRS does not support** (do not build without approval): the 14-day escrow, the "70% Tutor Share" label, the $50 minimum, auto-clearing and scheduled payouts, goal pacing, the statement PDF, bank-account and "Direct Wire" details, JazzCash and Easypaisa methods, batch processing, SLA and priority tiers, held or flagged requests, manual registration, CSV exports and a "Super Admin" role. Several were already excluded by decisions D5 and D6.
+
+**Implementation-ready now (no business figures needed):**
+1. Admin withdrawal queue and decision flow (M10-FE-9): list, Approve or Reject, a reason recorded for rejections, a status that never claims funds were sent, an unauthorized-role check, and a failed update that keeps the last state. It works on mock withdrawal requests whose amounts are sample data.
+2. Tutor withdrawal request form and status list (M10-FE-8, I03/I04): unique reference and Pending status, validation, and no false confirmation. The minimum balance, and any payout-account fields beyond a free-text reference, must come from a settings value that is explicitly marked "pending approval".
+3. Tutor earnings and payment history view (M10-FE-7): the layout, the rule that only the tutor's own records show, and an "unavailable" state instead of a zero. Amounts come from mock transactions through a formula held in one clearly labelled provisional setting.
+4. Admin payments list (K08, M10-FE-2): a read-only list of recorded transactions with their status.
+5. Admin users list (K05/K06): a read-only list with roles and verified status, plus the existing Tutor applications. No suspend or remove until the actions are defined.
+
+**Genuine supervisor blockers** (needed before acceptance, not before a clearly labelled mock):
+1. The revenue-sharing formula, or whether tutors earn from sales only (M10-FE-3/6). The 70/30 split is only a working assumption (D18).
+2. The monetization threshold and the eligible-view definition, period and anti-abuse rules (TBD-01). The 5,000 figure must not be called final; the Tutor dashboard bar should say "provisional".
+3. The withdrawal policy: the minimum balance, payout account requirements, eligibility and when a withdrawal counts as paid (M10-FE-8/9).
+4. The payment provider, refunds, cancellations and the transaction-handling policy (TBD-03). Currency is USD under D5.
+5. Which Admin user actions exist (suspend, remove, deactivate) and their effects (K05–K07, G12).
+6. Whether a monetization settings screen (K12) is wanted, and which fields it has.
+
+
 ## Immediate next task
-Remaining task 6: Monetization and Admin extras (I01–I04 Tutor monetization, earnings and withdrawals; K05 users, K08 payments, K09 withdrawals, K12 policy settings; M10, working assumptions D5/D18). Alternatively, Phase 3 verification first. Check the SRS section for M10 before starting.
+Phase 3 verification (Playwright e2e for every role including the new finance routes, axe, 360 px checks). Send the six M10 blockers to the supervisor in parallel. Do not build K12 or Admin user actions until they are decided.

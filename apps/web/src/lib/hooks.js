@@ -50,3 +50,13 @@ export function useSubmissions() {
     () => NO_SUBMISSIONS,
   );
 }
+
+const NONE = Object.freeze([]);
+const useApiList = (read) => useSyncExternalStore(api.subscribe, read, () => NONE);
+
+/** Finance reads (M10). Each read is role-checked in the adapter, so other roles get an empty list. */
+export const useMyWithdrawals = (tutorId) => useApiList(() => api.withdrawals.listMine(tutorId));
+export const useAllWithdrawals = (actor) => useApiList(() => api.withdrawals.listAll(actor));
+export const useTutorPayments = (tutorId) => useApiList(() => api.payments.listForTutor(tutorId));
+export const useAllPayments = (actor) => useApiList(() => api.payments.listAll(actor));
+export const useAllUsers = (actor) => useApiList(() => api.users.list(actor));

@@ -5,6 +5,7 @@ import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
+import { createFinanceApi } from "./finance";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
@@ -345,7 +346,7 @@ function enrollInternal(userId, courseId) {
 
 /* ───────────── Payments (M10-FE-1, sandbox only) ───────────── */
 
-export const payments = {
+export const checkoutApi = {
   /**
    * Simulated card payment. Only the last 4 digits are kept. A card number
    * ending in 0002 simulates a declined payment (payment-failure state).
@@ -571,4 +572,17 @@ export const askTutor = {
 };
 
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+const finance = createFinanceApi({
+  allUsers,
+  readPayments: (userId) => readLearning(userId),
+  listTutorCourses: (tutorId) => catalog.listByTutor(tutorId),
+  adminIds,
+  tutorUserId,
+  notify,
+  activity: account.activity,
+});
+export const { withdrawals, users } = finance;
+/** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
+export const payments = { ...checkoutApi, ...finance.payments };
+
+export const mockApi = { catalog, auth, learning, payments, withdrawals, users, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
