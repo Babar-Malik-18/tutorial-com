@@ -23,7 +23,13 @@ _Last updated: 2026-12-09. Branch: `develop`._
   - `/my-courses`
   - `/courses/[courseId]/learn/[lessonId]` player: mark complete, progress, auto-advance. The video itself is still a placeholder.
 - **Auth:** `/login` (demo accounts, safe `next` redirect) and `/signup`.
-- **Tutor:** `/studio` dashboard (KPIs, monetization progress, courses, submissions).
+- **Tutor:**
+  - `/studio` dashboard (KPIs, monetization progress, courses, submissions with Edit/Delete for drafts).
+  - `/studio/new` create menu (H01), then:
+    - Video wizard: file, details, review and submit (H02–H05, H09).
+    - Course wizard: details with level and USD price, curriculum sections and lessons, review and submit (H06–H08, H09).
+  - Saved drafts resume at `/studio/new?draft=<id>`.
+  - Only a complete, valid submission can be submitted. Status flow: `Draft → Submitted` (admin queue) → review workflow below.
 - **Checker:**
   - `/checker` dashboard with the review queue and a "Reviewed by you" history (J01, J02, J06).
   - `/checker/review/[submissionId]` content review (J03): a recommendation plus required comments. Only the assigned checker can review (M3-FE-3/4).
@@ -37,17 +43,21 @@ _Last updated: 2026-12-09. Branch: `develop`._
 - **Service adapter:** `@/lib/api`, mock or http. Mock state lives in localStorage. Client hooks are in `@/lib/hooks`.
 - **Session:** `SessionProvider` with demo users per role. `RequireRole` guards each area, for UX only.
 - **Primitives:** see CLAUDE.md. Added `TextAreaField` and `RadioCards` (in `Field.js`). Shared shell: `AppShell`, with a drawer below 1024 px.
+- **Mock upload adapter:** `api.uploads.upload` records file name, size and type only (MP4 or WebM, ≤500 MB). Nothing is stored and nothing is playable; the UI says so (TBD-04). Created submissions live in localStorage (`mock-created`).
 - **Fixtures:** `src/mocks/data/` holds `catalog`, `users` and `review`.
 
 ## Quality gates (last run)
 - ESLint: 0 problems.
-- Vitest: 38/38 passing (`tests/lib`, `mockApi` including the review workflow, `components`).
+- Vitest: 46/46 passing (`tests/lib`, `mockApi` including review and tutor submissions, `components`).
 - `next build`: passes in Docker, 104 static pages.
-- Browser check of checker review → admin return and publish (Playwright on `next start`): passes with 0 console errors.
+- Browser checks (Playwright on `next start`), all with 0 console errors:
+  - Checker review → admin return and publish.
+  - Tutor video and course wizards, draft save and resume, validation errors.
+  - Submission in the Admin queue → forward → Checker review → Admin publish.
 
 ## Remaining tasks (priority order)
 1. ~~Content review workflow (M3-FE-3/4/5)~~: done.
-2. **Tutor upload and course wizard (H02–H09, M3-FE-1/9/10).** New submissions enter the review flow.
+2. ~~Tutor upload and course wizards (H01–H09)~~: done. Not built: edit of Submitted or Published content (H11–H13, M3-FE-8; the re-review policy needs supervisor approval), delete confirmation page (H14), drag-and-drop ordering.
 3. **Watch page (C01–C04).** Video player, WebVTT subtitles, phrase selection, AskTutor panel (mock), language menu with right-to-left Urdu (M4, M6, M7).
 4. **Remaining auth screens.** A02 verify email, A04–A07 forgot and reset password, A08 logout, A09/A10 tutor application.
 5. **Profile and settings (G04–G09)** and **notifications (F04/F05, M9-FE-3/6).**
@@ -60,7 +70,7 @@ _Last updated: 2026-12-09. Branch: `develop`._
 - D3, the final approval authority, is still unconfirmed (E-1). It is implemented as "Checker recommends, Admin decides".
 
 ## Immediate next task
-Remaining task 2: the Tutor upload wizard (H02–H05) and course wizard (H06–H08).
-- Fields come from SRS M3-FE-1/9/10.
-- Mock submissions are stored in localStorage with status `Submitted`, so they appear in the Admin queue.
-- No real file upload yet: storage is TBD-04, so record only the file metadata.
+Remaining task 3: the Watch page (C01–C04).
+- HTML5 video player with a mock source.
+- WebVTT subtitles with a language menu: English, Urdu (right-to-left), Hindi, Bengali, Simplified Chinese (D8).
+- Phrase selection that opens an AskTutor panel using a mock AI adapter.

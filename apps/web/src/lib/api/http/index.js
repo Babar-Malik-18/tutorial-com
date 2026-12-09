@@ -64,9 +64,13 @@ export const httpApi = {
     forwardToChecker: (submissionId, checkerId) =>
       request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } }),
     getSubmission: notYet("review.getSubmission"),
+    saveSubmission: (_tutorId, input, { submit = false } = {}) =>
+      request(input.id ? `/content/${input.id}` : "/content", { method: input.id ? "PUT" : "POST", body: { ...input, submit } }),
+    deleteDraft: (_tutorId, id) => request(`/content/${id}`, { method: "DELETE" }),
     submitRecommendation: (submissionId, _checkerId, { recommendation, comments }) =>
       request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } }),
     decide: (submissionId, { decision, note, checkerId }) =>
       request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } }),
   },
+  uploads: { mock: false, upload: notYet("uploads.upload") },
 };

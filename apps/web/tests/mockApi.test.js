@@ -72,3 +72,38 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     expect(review.getSubmission("sub-101")).toMatchObject({ status: "WithChecker", checkerId: "c-farah" });
   });
 });
+
+describe("mock tutor submissions (M3-FE-1, M3-FE-10)", () => {
+  const video = { type: "Video", title: "Closures explained", description: "How closures capture variables in JavaScript.", categoryId: "javascript", file: { name: "a.mp4", sizeBytes: 10, mimeType: "video/mp4", storage: "mock" } };
+
+  it("saves an incomplete draft that stays out of the review queue, then submits it", async () => {
+    const draft = await review.saveSubmission("t-alan-smith", { type: "Video", title: "Work in progress" });
+    expect(review.getSubmission(draft.id)).toMatchObject({ status: "Draft", submittedAt: null });
+    await expect(review.saveSubmission("t-alan-smith", { ...video, id: draft.id }, { submit: true })).resolves.toMatchObject({ id: draft.id, status: "Submitted" });
+    expect(review.listSubmissions().filter((s) => s.id === draft.id)).toHaveLength(1);
+    expect(review.getSubmission(draft.id).submittedAt).toBeTruthy();
+  });
+
+  it("refuses to submit incomplete content and does not create a submission", async () => {
+    const before = review.listSubmissions().length;
+    await expect(review.saveSubmission("t-alan-smith", { ...video, file: null, title: "Valid title" }, { submit: true })).rejects.toMatchObject({ code: "VALIDATION_ERROR", details: { file: expect.any(String) } });
+    expect(review.listSubmissions()).toHaveLength(before);
+  });
+
+  it("lets only the owner edit or delete a draft, and not submitted content", async () => {
+    const draft = await review.saveSubmission("t-alan-smith", { type: "Video", title: "Mine only" });
+    await expect(review.saveSubmission("t-sara-khan", { ...draft, title: "Hijack" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.deleteDraft("t-sara-khan", draft.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.deleteDraft("t-alan-smith", "sub-101")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await review.deleteDraft("t-alan-smith", draft.id);
+    expect(review.getSubmission(draft.id)).toBeNull();
+  });
+
+  it("sends a submitted video through forward, review and publish", async () => {
+    const sub = await review.saveSubmission("t-alan-smith", video, { submit: true });
+    await review.forwardToChecker(sub.id, "u-checker");
+    await review.submitRecommendation(sub.id, "u-checker", { recommendation: "Approve", comments: "Good and accurate." });
+    await review.decide(sub.id, { decision: "Publish" });
+    expect(review.getSubmission(sub.id).status).toBe("Published");
+  });
+});

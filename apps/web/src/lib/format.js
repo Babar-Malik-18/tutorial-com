@@ -35,7 +35,7 @@ export function formatCount(n) {
 const dateFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function formatDate(iso) {
-  return dateFormatter.format(new Date(iso));
+  return iso ? dateFormatter.format(new Date(iso)) : "-";
 }
 
 export function pluralize(n, word, plural = `${word}s`) {

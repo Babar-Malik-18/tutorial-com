@@ -54,7 +54,7 @@ export const navigation = {
       items: [
         { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
         { label: "Content", icon: Library, soon: "M3-FE-10" },
-        { label: "Upload", icon: Upload, soon: "M3-FE-1" },
+        { label: "Create content", href: "/studio/new", icon: Upload },
       ],
     },
     {

@@ -1,0 +1,351 @@
+"use client";
+
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, FileVideo, Library, Plus, Trash2, UploadCloud } from "lucide-react";
+import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
+import { useIsClient, useSubmissions } from "@/lib/hooks";
+import { formatPrice } from "@/lib/format";
+import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
+import { Button } from "@/components/ui/Button";
+import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
+import { Alert, Card, EmptyState, PageHeader } from "@/components/ui/display";
+import { Stepper } from "@/components/ui/Stepper";
+
+const STEPS = {
+  Video: ["Video file", "Details", "Review and submit"],
+  Course: ["Course details", "Curriculum", "Review and submit"],
+};
+
+const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
+
+function fromDraft(draft) {
+  return {
+    ...blank(draft.type),
+    ...draft,
+    level: draft.level ?? "",
+    priceText: draft.priceMinor ? (draft.priceMinor / 100).toFixed(2) : "",
+    file: draft.file ?? null,
+    sections: draft.sections?.length ? draft.sections : blank(draft.type).sections,
+  };
+}
+
+export function SubmissionWizard() {
+  const params = useSearchParams();
+  const draftId = params.get("draft");
+  const type = { video: "Video", course: "Course" }[params.get("type")];
+  const ready = useIsClient();
+  const submissions = useSubmissions();
+  const { user } = useSession();
+
+  // Load the draft once. After submitting, its status changes, but the wizard must stay mounted to show the result.
+  const [seed, setSeed] = useState(null);
+  const found = draftId ? submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId && s.status === "Draft") : null;
+  if (found && !seed) setSeed(fromDraft(found));
+
+  if (!ready) return null;
+  if (draftId) {
+    if (!seed) {
+      return <EmptyState icon={FileVideo} title="Draft not found" description="Only your own drafts can be edited." action={<Button href="/studio">Back to dashboard</Button>} />;
+    }
+    return <Wizard key={draftId} initial={seed} />;
+  }
+  if (!type) return <CreateMenu />;
+  return <Wizard key={type} initial={blank(type)} />;
+}
+
+/** H01: choose what to create. */
+function CreateMenu() {
+  const options = [
+    { href: "/studio/new?type=video", icon: UploadCloud, title: "Upload a video", text: "Submit a single recorded video with its details for review." },
+    { href: "/studio/new?type=course", icon: Library, title: "Create a course", text: "Organise lessons into sections and submit the course for review." },
+  ];
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Create content" description="Everything you submit is reviewed by a Content Checker and approved by an administrator before students can see it." />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {options.map(({ href, icon: Icon, title, text }) => (
+          <Card key={href} className="p-5">
+            <Icon className="size-8 text-primary" aria-hidden="true" />
+            <h2 className="mt-3 text-headline-sm">{title}</h2>
+            <p className="mt-1 mb-4 text-body-md text-muted">{text}</p>
+            <Button href={href}>Start</Button>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Wizard({ initial }) {
+  const { user } = useSession();
+  const [form, setForm] = useState(initial);
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [done, setDone] = useState(null);
+  const steps = STEPS[form.type];
+  const categories = api.catalog.listCategories();
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const payload = () => ({ ...form, priceMinor: parsePriceToMinor(form.priceText) ?? form.priceText, sections: form.type === "Course" ? form.sections : undefined });
+
+  const chooseFile = async (file) => {
+    if (!file) return;
+    const problems = validateVideoFile(file);
+    setMessage(null);
+    if (Object.keys(problems).length) return setErrors({ file: problems.file });
+    setErrors({});
+    setUploading(true);
+    try {
+      set({ file: await api.uploads.upload({ name: file.name, size: file.size, type: file.type }) });
+    } catch (error) {
+      setErrors({ file: error.message });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const save = async (submit) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const record = await api.review.saveSubmission(user.tutorId, payload(), { submit });
+      if (submit) setDone(record);
+      else {
+        set({ id: record.id });
+        setMessage({ tone: "success", text: "Draft saved. You can continue later from your dashboard." });
+      }
+    } catch (error) {
+      setErrors(error.details ?? {});
+      setMessage({ tone: "danger", text: error.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stepErrors = () => {
+    const all = validateSubmission(payload());
+    const fields = form.type === "Video" ? [["file"], ["title", "description", "categoryId"]] : [["title", "description", "categoryId", "level", "priceMinor"], ["sections"]];
+    return Object.fromEntries(Object.entries(all).filter(([key]) => (fields[step] ?? []).includes(key)));
+  };
+
+  const next = () => {
+    const found = stepErrors();
+    setErrors(found);
+    setMessage(null);
+    if (Object.keys(found).length === 0) setStep((s) => s + 1);
+  };
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <EmptyState
+          icon={CheckCircle2}
+          title="Submitted for review"
+          description={`“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
+          action={<Button href="/studio">Back to dashboard</Button>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.id ? "Editing a saved draft." : undefined} />
+      <Stepper steps={steps} current={step} className="mb-6" />
+      {message && (
+        <Alert tone={message.tone} className="mb-4">
+          {message.text}
+        </Alert>
+      )}
+      <Card className="p-5">
+        {form.type === "Video" && step === 0 && <FileStep form={form} errors={errors} uploading={uploading} onFile={chooseFile} onRemove={() => set({ file: null })} />}
+        {((form.type === "Video" && step === 1) || (form.type === "Course" && step === 0)) && <DetailsStep form={form} errors={errors} set={set} categories={categories} />}
+        {form.type === "Course" && step === 1 && <CurriculumStep sections={form.sections} error={errors.sections} onChange={(sections) => set({ sections })} />}
+        {step === 2 && <ReviewStep form={form} categories={categories} errors={errors} />}
+      </Card>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => s - 1)}>
+          Back
+        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" loading={busy} disabled={uploading} onClick={() => save(false)}>
+            Save draft
+          </Button>
+          {step < 2 ? (
+            <Button disabled={uploading} onClick={next}>
+              Continue
+            </Button>
+          ) : (
+            <Button loading={busy} onClick={() => save(true)}>
+              Submit for review
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FileStep({ form, errors, uploading, onFile, onRemove }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Video file</h2>
+      <Alert tone="warning" title="Mock upload">
+        Video storage is not connected yet (TBD-04). Only the file&apos;s name, size and type are recorded; the video itself is not stored or playable.
+      </Alert>
+      {form.file ? (
+        <div className="flex items-center justify-between gap-3 rounded-control border border-line p-3">
+          <span className="flex items-center gap-2 text-body-md">
+            <FileVideo className="size-5 text-primary" aria-hidden="true" />
+            <span className="font-medium text-ink">{form.file.name}</span>
+            <span className="text-muted">({(form.file.sizeBytes / 1048576).toFixed(1)} MB)</span>
+          </span>
+          <Button variant="ghost" size="sm" onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <div>
+          <label htmlFor="video-file" className="mb-1.5 block text-body-md font-medium text-ink">
+            Choose a video <span className="text-danger">*</span>
+          </label>
+          <input
+            id="video-file"
+            type="file"
+            accept="video/mp4,video/webm"
+            disabled={uploading}
+            aria-invalid={Boolean(errors.file) || undefined}
+            aria-describedby="video-file-hint"
+            onChange={(e) => onFile(e.target.files?.[0])}
+            className="block w-full text-body-md file:mr-3 file:rounded-control file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-white"
+          />
+          <p id="video-file-hint" className="mt-1.5 text-caption-md text-muted">
+            MP4 or WebM, up to {VIDEO_MAX_BYTES / 1048576} MB.
+          </p>
+          {uploading && <p className="mt-2 text-body-md text-muted">Uploading (mock)…</p>}
+        </div>
+      )}
+      {errors.file && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {errors.file}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DetailsStep({ form, errors, set, categories }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Details</h2>
+      <TextField label="Title" required maxLength={100} value={form.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} />
+      <TextAreaField label="Description" required maxLength={2000} value={form.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
+      <SelectField
+        label="Programming language"
+        required
+        value={form.categoryId}
+        onChange={(e) => set({ categoryId: e.target.value })}
+        options={[{ value: "", label: "Select a language" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+        error={errors.categoryId}
+      />
+      {form.type === "Course" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Level"
+            required
+            value={form.level}
+            onChange={(e) => set({ level: e.target.value })}
+            options={[{ value: "", label: "Select a level" }, ...LEVELS.map((l) => ({ value: l, label: l }))]}
+            error={errors.level}
+          />
+          <TextField
+            label="Price (USD)"
+            inputMode="decimal"
+            placeholder="0.00"
+            hint="Leave empty for a free course."
+            value={form.priceText}
+            onChange={(e) => set({ priceText: e.target.value })}
+            error={errors.priceMinor}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CurriculumStep({ sections, error, onChange }) {
+  const updateSection = (i, patch) => onChange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const updateLesson = (i, k, title) => updateSection(i, { lessons: sections[i].lessons.map((l, m) => (m === k ? { title } : l)) });
+  return (
+    <div className="flex flex-col gap-5">
+      <h2 className="text-headline-sm">Curriculum</h2>
+      {error && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {error}
+        </p>
+      )}
+      {sections.map((section, i) => (
+        <fieldset key={i} className="rounded-control border border-line p-4">
+          <legend className="px-1 text-body-md font-semibold">Section {i + 1}</legend>
+          <div className="flex items-end gap-2">
+            <TextField label="Section title" className="flex-1" value={section.title} onChange={(e) => updateSection(i, { title: e.target.value })} />
+            <Button variant="ghost" size="sm" aria-label={`Remove section ${i + 1}`} disabled={sections.length === 1} onClick={() => onChange(sections.filter((_, j) => j !== i))}>
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-col gap-2">
+            {section.lessons.map((lesson, k) => (
+              <div key={k} className="flex items-end gap-2">
+                <TextField label={`Lesson ${k + 1} title`} className="flex-1" value={lesson.title} onChange={(e) => updateLesson(i, k, e.target.value)} />
+                <Button variant="ghost" size="sm" aria-label={`Remove lesson ${k + 1} from section ${i + 1}`} disabled={section.lessons.length === 1} onClick={() => updateSection(i, { lessons: section.lessons.filter((_, m) => m !== k) })}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ))}
+          </div>
+          <Button variant="secondary" size="sm" className="mt-3" onClick={() => updateSection(i, { lessons: [...section.lessons, { title: "" }] })}>
+            <Plus className="size-4" aria-hidden="true" /> Add lesson
+          </Button>
+        </fieldset>
+      ))}
+      <Button variant="secondary" className="self-start" onClick={() => onChange([...sections, { title: "", lessons: [{ title: "" }] }])}>
+        <Plus className="size-4" aria-hidden="true" /> Add section
+      </Button>
+    </div>
+  );
+}
+
+function ReviewStep({ form, categories, errors }) {
+  const price = parsePriceToMinor(form.priceText);
+  const rows = [
+    ["Title", form.title],
+    ["Description", form.description],
+    ["Language", categories.find((c) => c.id === form.categoryId)?.name],
+    ...(form.type === "Video"
+      ? [["Video file", form.file ? `${form.file.name} (mock upload)` : null]]
+      : [
+          ["Level", form.level],
+          ["Price", price === null ? null : price === 0 ? "Free" : formatPrice(price)],
+          ["Curriculum", validateCurriculum(form.sections) ? null : form.sections.map((s) => `${s.title.trim()} (${s.lessons.length})`).join(", ")],
+        ]),
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Review and submit</h2>
+      {Object.keys(errors).length > 0 && <Alert tone="danger">Some details are missing or invalid. Go back to fix: {Object.values(errors).join(" ")}</Alert>}
+      <dl className="grid gap-3">
+        {rows.map(([term, detail]) => (
+          <div key={term}>
+            <dt className="text-caption-md text-muted">{term}</dt>
+            <dd className={detail ? "text-body-md text-ink" : "text-body-md text-danger-fg"}>{detail || "Missing"}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-caption-md text-muted">After you submit, an administrator forwards the content to a Content Checker. You can&apos;t edit it while it&apos;s under review.</p>
+    </div>
+  );
+}

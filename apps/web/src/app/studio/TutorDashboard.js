@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, Eye, Upload, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -23,6 +23,16 @@ export function TutorDashboard() {
   }, [activeMode, switchMode]);
 
   const courses = api.catalog.listByTutor(user.tutorId);
+  const [notice, setNotice] = useState(null);
+  const removeDraft = async (draft) => {
+    if (!window.confirm(`Delete the draft “${draft.title}”? This cannot be undone.`)) return;
+    try {
+      await api.review.deleteDraft(user.tutorId, draft.id);
+      setNotice({ tone: "success", text: `Draft “${draft.title}” was deleted.` });
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+    }
+  };
   const submissions = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Published");
   const totalViews = courses.reduce((sum, c) => sum + c.views, 0);
   const totalStudents = courses.reduce((sum, c) => sum + c.enrolledCount, 0);
@@ -34,8 +44,8 @@ export function TutorDashboard() {
         title="Tutor dashboard"
         description={`Welcome, ${user.name}. Here is how your content is performing.`}
         actions={
-          <Button disabled title="The upload flow arrives in Phase 2 (SRS M3-FE-1)">
-            <Upload className="size-4" aria-hidden="true" /> Upload (coming soon)
+          <Button href="/studio/new">
+            <Upload className="size-4" aria-hidden="true" /> Create content
           </Button>
         }
       />
@@ -73,18 +83,38 @@ export function TutorDashboard() {
         ]}
       />
 
-      <h2 className="mt-8 mb-3 text-headline-sm">Submissions in review</h2>
+      <h2 className="mt-8 mb-3 text-headline-sm">Submissions</h2>
+      {notice && (
+        <Alert tone={notice.tone} className="mb-3">
+          {notice.text}
+        </Alert>
+      )}
       {submissions.length === 0 ? (
-        <Alert tone="info">You have no submissions waiting for review.</Alert>
+        <Alert tone="info">You have no submissions yet. Use “Create content” to upload a video or build a course.</Alert>
       ) : (
         <DataTable
-          caption="Submissions in review"
+          caption="Submissions"
           rows={submissions}
           columns={[
             { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
             { key: "type", header: "Type" },
             { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
             { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+            {
+              key: "action",
+              header: <span className="sr-only">Action</span>,
+              render: (s) =>
+                s.status === "Draft" && (
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="secondary" href={`/studio/new?draft=${s.id}`}>
+                      Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" aria-label={`Delete draft ${s.title}`} onClick={() => removeDraft(s)}>
+                      Delete
+                    </Button>
+                  </div>
+                ),
+            },
             {
               // Feedback is shown only once the admin returns the content (M3-FE-7, M3-FE-8).
               key: "feedback",
@@ -103,7 +133,7 @@ export function TutorDashboard() {
           ]}
         />
       )}
-      <p className="mt-2 text-caption-md text-muted">{pluralize(submissions.length, "item")} in the review workflow.</p>
+      <p className="mt-2 text-caption-md text-muted">{pluralize(submissions.length, "item")} including drafts and items in review.</p>
     </div>
   );
 }

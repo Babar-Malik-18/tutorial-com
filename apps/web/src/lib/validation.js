@@ -145,3 +145,60 @@ export function validateDecision({ decision, note, checkerId } = {}, submission,
   if (text.length > REVIEW_COMMENT_MAX) errors.note = `Keep the note under ${REVIEW_COMMENT_MAX} characters.`;
   return errors;
 }
+
+/* ───────────── Tutor upload and course wizards (M3-FE-1, M3-FE-9, M3-FE-10) ───────────── */
+
+export const VIDEO_TYPES = ["video/mp4", "video/webm"];
+export const VIDEO_MAX_BYTES = 500 * 1024 * 1024; // working assumption D11: <= 500 MB
+export const LEVELS = ["Beginner", "Intermediate", "Advanced"];
+export const MAX_PRICE_MINOR = 99999;
+
+/** Unsupported formats and files over the limit are rejected (M3-FE-1 invalid case). */
+export function validateVideoFile(file) {
+  if (!file || !file.name) return { file: "Choose a video file to upload." };
+  if (!VIDEO_TYPES.includes(file.type)) return { file: "Unsupported format. Upload an MP4 or WebM video." };
+  if (file.size <= 0) return { file: "The file is empty." };
+  if (file.size > VIDEO_MAX_BYTES) return { file: "The file is larger than the 500 MB limit." };
+  return {};
+}
+
+/** Price text ("24.99") to integer cents, or null when invalid. Empty means free. */
+export function parsePriceToMinor(text) {
+  const value = String(text ?? "").trim();
+  if (value === "") return 0;
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value)) return null;
+  const minor = Math.round(parseFloat(value) * 100);
+  return minor <= MAX_PRICE_MINOR ? minor : null;
+}
+
+/** Curriculum: at least one section, every section titled and holding at least one titled lesson. */
+export function validateCurriculum(sections) {
+  if (!Array.isArray(sections) || sections.length === 0) return "Add at least one section.";
+  for (const [i, section] of sections.entries()) {
+    if (!section.title?.trim()) return `Give section ${i + 1} a title.`;
+    if (!section.lessons?.length) return `Add a lesson to “${section.title.trim()}”.`;
+    if (section.lessons.some((l) => !l.title?.trim())) return `Every lesson in “${section.title.trim()}” needs a title.`;
+  }
+  return null;
+}
+
+/** Complete-submission rules. Drafts skip this; submitting enforces it. */
+export function validateSubmission(input, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"]) {
+  const errors = {};
+  const title = input.title?.trim() ?? "";
+  if (title.length < 5) errors.title = "Enter a title of at least 5 characters.";
+  else if (title.length > 100) errors.title = "Keep the title under 100 characters.";
+  const description = input.description?.trim() ?? "";
+  if (description.length < 20) errors.description = "Describe the content in at least 20 characters.";
+  else if (description.length > 2000) errors.description = "Keep the description under 2000 characters.";
+  if (!categoryIds.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
+  if (input.type === "Video") {
+    if (!input.file) errors.file = "Upload a video file.";
+  } else {
+    if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
+    if (!Number.isInteger(input.priceMinor) || input.priceMinor < 0 || input.priceMinor > MAX_PRICE_MINOR) errors.priceMinor = "Enter a valid price, or leave it empty for a free course.";
+    const curriculum = validateCurriculum(input.sections);
+    if (curriculum) errors.sections = curriculum;
+  }
+  return errors;
+}

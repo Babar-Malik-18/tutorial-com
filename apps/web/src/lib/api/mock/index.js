@@ -3,17 +3,19 @@ import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
-import { validateDecision, validateReview } from "@/lib/validation";
+import { validateDecision, validateReview, validateSubmission, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
 const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
 const USERS_KEY = "tutorial-com:mock-users";
 const REVIEW_KEY = "tutorial-com:mock-review";
+const CREATED_KEY = "tutorial-com:mock-created";
 const learningKey = (userId) => `tutorial-com:learning:${userId}`;
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
+const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null };
 
 /* ───────────── Catalogue (M8, M5-FE-1) ───────────── */
 
@@ -184,17 +186,68 @@ export const payments = {
 
 /* ───────────── Content review (M3-FE-2 to M3-FE-5) ───────────── */
 
-let merged = { overrides: null, list: submissions };
+let merged = { overrides: null, created: null, list: submissions };
+
+/** Mock upload adapter. It records file METADATA only; no bytes are stored (video storage is TBD-04). */
+export const uploads = {
+  mock: true,
+  async upload(file) {
+    await wait(400);
+    const errors = validateVideoFile(file);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", errors.file, errors);
+    return { uploadId: `mock-${Date.now().toString(36)}`, name: file.name, sizeBytes: file.size, mimeType: file.type, storage: "mock" };
+  },
+};
 
 export const review = {
   listCheckers: () => contentCheckers,
-  /** Submissions including local changes (forwarding); stable reference until they change. */
+  /** Fixtures + tutor-created submissions + local changes; stable reference until something changes. */
   listSubmissions() {
     const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
-    if (overrides !== merged.overrides) {
-      merged = { overrides, list: submissions.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
+    const created = readKey(CREATED_KEY, EMPTY_LIST);
+    if (overrides !== merged.overrides || created !== merged.created) {
+      const all = [...created, ...submissions];
+      merged = { overrides, created, list: all.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
     }
     return merged.list;
+  },
+  /**
+   * Tutor saves a draft or submits for review (M3-FE-1, M3-FE-9, M3-FE-10). A draft may be
+   * incomplete; submitting needs complete, valid metadata. Submitted content enters the
+   * admin queue with status "Submitted".
+   */
+  async saveSubmission(tutorId, input, { submit = false } = {}) {
+    await wait();
+    const existing = input.id ? review.getSubmission(input.id) : null;
+    if (existing && (existing.tutorId !== tutorId || existing.status !== "Draft")) {
+      throw new ApiError("FORBIDDEN", "Only your own drafts can be edited.");
+    }
+    if (!input.title?.trim()) throw new ApiError("VALIDATION_ERROR", "Give the content a title before saving.", { title: "Enter a title." });
+    if (submit) {
+      const errors = validateSubmission(input);
+      if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
+    }
+    const record = {
+      ...EMPTY_SUBMISSION,
+      ...existing,
+      ...input,
+      id: existing?.id ?? `sub-${Date.now().toString(36)}`,
+      tutorId,
+      title: input.title.trim(),
+      status: submit ? "Submitted" : "Draft",
+      submittedAt: submit ? new Date().toISOString() : null,
+      durationSec: input.type === "Course" ? 0 : (input.file ? 600 : 0),
+    };
+    const created = readKey(CREATED_KEY, EMPTY_LIST);
+    writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
+    return record;
+  },
+  /** Tutor deletes their own draft (M3-FE-6). */
+  async deleteDraft(tutorId, submissionId) {
+    await wait();
+    const found = review.getSubmission(submissionId);
+    if (!found || found.tutorId !== tutorId || found.status !== "Draft") throw new ApiError("FORBIDDEN", "Only your own drafts can be deleted.");
+    writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
   },
   getSubmission(submissionId) {
     return review.listSubmissions().find((s) => s.id === submissionId) ?? null;
@@ -254,4 +307,4 @@ function patchSubmission(submissionId, patch) {
 }
 
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, subscribe };
+export const mockApi = { catalog, auth, learning, payments, review, uploads, subscribe };
