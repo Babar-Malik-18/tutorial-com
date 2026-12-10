@@ -17,6 +17,12 @@ const schema = z.object({
   UPLOAD_DIR: z.string().min(1).default("uploads"),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
   VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(3600),
+  // AskTutor (M6, D9). Without ANTHROPIC_API_KEY the feature reports that it is not set up. The key stays on the server.
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  AI_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  AI_MAX_TOKENS: z.coerce.number().int().positive().default(800),
+  ASKTUTOR_PER_MINUTE: z.coerce.number().int().positive().default(10),
   // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
   DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })

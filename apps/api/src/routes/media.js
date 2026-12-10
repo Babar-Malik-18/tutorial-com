@@ -41,7 +41,7 @@ async function requireAccess(user, upload) {
     $or: [{ "file.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
   }).select("type status checkerId ownerId sections");
   if (!holder) throw new ApiError(404, "NOT_FOUND", "That file is not available.");
-  if (holder.checkerId && String(holder.checkerId) === String(user._id) && ["WithChecker", "AwaitingAdmin", "Published"].includes(holder.status)) return;
+  if (user.roles.includes("checker") && holder.checkerId && String(holder.checkerId) === String(user._id) && ["WithChecker", "AwaitingAdmin", "Published"].includes(holder.status)) return;
   if (holder.status !== "Published") throw new ApiError(404, "NOT_FOUND", "That file is not available.");
   if (holder.type === "Video") return; // published standalone videos are open to any signed-in user
   const lesson = (holder.sections ?? []).flatMap((s) => s.lessons ?? []).find((l) => l.file?.uploadId === id || l.subtitles?.tracks?.some((t) => t.uploadId === id));
@@ -134,6 +134,7 @@ export function mediaRouter({ config, storage }) {
       res.set("Content-Length", String(end - start + 1));
       const stream = storage.read(upload.storageKey, { start, end });
       stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy()); // a player that seeks or leaves aborts the request: release the file at once
       return stream.pipe(res);
     }),
   );

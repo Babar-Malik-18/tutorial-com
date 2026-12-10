@@ -49,7 +49,7 @@ const commentOf = (c) => ({ id: String(c._id), userId: String(c.userId), name: c
 const lessonsOf = (course) => (course.sections ?? []).flatMap((s) => s.lessons ?? []);
 
 /** Finds the published content that owns a lesson. A video's lesson id is the video's own id. */
-async function resolveLesson(lessonId, courseId) {
+export async function resolveLesson(lessonId, courseId) {
   let content;
   if (courseId) content = isId(courseId) ? await Content.findOne({ _id: courseId, status: "Published" }) : null;
   else if (isId(lessonId)) content = await Content.findOne({ _id: lessonId, type: "Video", status: "Published" });
@@ -65,7 +65,7 @@ async function resolveLesson(lessonId, courseId) {
 }
 
 /** Videos are public; a course lesson needs enrolment, or to be a free preview, or to be the Tutor's own (M4-FE-1). */
-async function requireWatchable(user, { content, lesson }) {
+export async function requireWatchable(user, { content, lesson }) {
   if (content.type === "Video" || lesson.isFreePreview || String(content.ownerId) === String(user._id)) return;
   if (await Enrollment.exists({ userId: user._id, courseId: content._id })) return;
   throw forbidden("Enrol in this course to use this lesson.");

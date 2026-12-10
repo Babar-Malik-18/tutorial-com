@@ -199,6 +199,23 @@ export const Content = mongoose.models.Content ?? mongoose.model("Content", cont
 export const Notification = mongoose.models.Notification ?? mongoose.model("Notification", notificationSchema);
 export const Activity = mongoose.models.Activity ?? mongoose.model("Activity", activitySchema);
 export const Enrollment = mongoose.models.Enrollment ?? mongoose.model("Enrollment", enrollmentSchema);
+/** One question or answer in a student's AskTutor conversation about a lesson (M6-FE-6, M6-FE-7). */
+const chatMessageSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, required: true },
+    courseId: { type: String, required: true },
+    lessonId: { type: String, required: true },
+    role: { type: String, enum: ["user", "assistant"], required: true },
+    text: { type: String, required: true },
+    phrase: { type: String, default: null },
+    language: { type: String, default: "en" },
+    rating: { type: String, enum: ["helpful", "not-helpful", null], default: null },
+  },
+  { timestamps: true },
+);
+chatMessageSchema.index({ userId: 1, lessonId: 1, createdAt: 1 });
+export const ChatMessage = mongoose.models.ChatMessage ?? mongoose.model("ChatMessage", chatMessageSchema);
+
 /** When a view was last counted for a user and lesson. Kept apart from History so that clearing or pruning history cannot reset the 24-hour window. */
 const viewMarkSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, lessonId: { type: String, required: true }, countedAt: { type: Date, required: true } });
 viewMarkSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
