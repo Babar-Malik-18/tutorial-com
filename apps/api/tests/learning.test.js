@@ -192,3 +192,35 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).toEqual(["Watch later", "Python basics"]);
   });
 });
+
+describe("Tutor analytics (M9-FE-2, M9-FE-5)", () => {
+  it("counts the Tutor's own published content from stored records, and only Tutors see it", async () => {
+    const w = await world();
+    await request(app).get("/api/v1/analytics/tutor").expect(401);
+    await w.ann.get("/analytics/tutor").expect(403);
+    const empty = (await w.tutor.get("/analytics/tutor").expect(200)).body.data;
+    expect(empty).toEqual({ items: [], totals: { published: 0, views: 0, enrolments: 0, completions: 0, likes: 0, comments: 0, askTutorQuestions: 0 } });
+
+    const id = await publish(w, course());
+    const [l1, l2, l3] = await lessonIdsOf(w, id);
+    let row = (await w.tutor.get("/analytics/tutor")).body.data.items[0];
+    expect(row).toMatchObject({ id, type: "Course", lessonCount: 3, views: 0, enrolments: 0, completions: 0, averageProgress: null }); // no enrolments is not 0%
+
+    await w.ann.post("/learning/enroll", { courseId: id }).expect(201);
+    await w.bob.post("/learning/enroll", { courseId: id }).expect(201);
+    for (const l of [l1, l2, l3]) await w.ann.put(`/learning/${id}/lessons/${l}`, { completed: true }).expect(200);
+    await w.ann.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
+    await w.bob.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
+    await w.ann.put(`/engage/likes/${l1}`, { liked: true }).expect(200);
+    await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "Great start" }).expect(201);
+
+    const data = (await w.tutor.get("/analytics/tutor")).body.data;
+    row = data.items[0];
+    expect(row).toMatchObject({ views: 2, enrolments: 2, completions: 1, averageProgress: 50, likes: 1, comments: 1, askTutorQuestions: 0 });
+    expect(data.totals).toMatchObject({ published: 1, views: 2, enrolments: 2, completions: 1, likes: 1, comments: 1 });
+
+    // Another Tutor sees only their own (empty) analytics.
+    await makeUser("tutor2@example.com", ["student", "tutor"], { name: "Grace", tutorId: "t-grace" });
+    expect((await (await signIn("tutor2@example.com")).get("/analytics/tutor")).body.data.items).toEqual([]);
+  });
+});

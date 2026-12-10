@@ -249,12 +249,17 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Web:** `lib/api/http/asktutor.js`; the panel loads the server conversation, sends the current video time, rates answers on the server, and labels answers as AI-written.
 - **Results:** API 77/77 (fake AI client; the real provider is never called in tests), web Vitest 122/122, real-API Playwright 18/18, mock Playwright 47/47. A live Gemini call was not run in tests.
 
-## Unfinished or blocked
-- **Deferred backend (by instruction):** M4/M5, M6, M7, M8, M9, M10. Flask service not started.
+## Real platform completion: Phase 6 (M9 Tutor analytics, AskTutor hardening), done
+- **Tutor analytics (M9-FE-2, M9-FE-5):** `GET /api/v1/analytics/tutor` (Tutor only, own published content only) counts from stored records: views (once per student and lesson per 24 h), enrolments, completions, average progress (completed / lessons x 100, averaged over enrolments; null with no enrolments), likes, comments and AskTutor questions. Watch time and revenue are not recorded, so they are not reported. The Tutor dashboard shows these per item; while loading or on failure it shows "…" or "Unavailable" with a retry, never zeros. The demo mode reports only the sample catalogue's views and enrolments and marks the rest "Not recorded".
+- **AskTutor hardening (security review):** the per-minute and new daily limit (`ASKTUTOR_PER_DAY`, default 100) run after validation and the access check, directly before the AI call, and every AI call counts, including failed ones; VTT tag stripping is linear and cue text capped; AI failure logs carry only status, error kind and provider code.
+- **Student, Checker and Admin dashboards (M9-FE-1, M9-FE-4):** already read real data in real-API mode (enrolments and progress, review queue, submissions).
+- **Results:** API 80/80, web Vitest 124/124, real-API Playwright 18/18.
+
+- **Not built in the backend:** M7 automatic subtitle generation and translation (Flask service not started; Tutors upload WebVTT files instead), M10 payments and withdrawals (need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers not configured (kept disabled):** email, AI, payments and payouts, video storage.
 - **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
 - **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
 
 ## Immediate next task
-M9 dashboards and Tutor analytics from real counters, then payments (needs Stripe test keys), then Admin extras and hardening.
+Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Live Gemini check once GEMINI_API_KEY is in apps/api/.env.

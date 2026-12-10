@@ -643,4 +643,16 @@ export const policy = {
   },
 };
 
-export const mockApi = { policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+/**
+ * Tutor analytics (M9-FE-2). The demo has only the sample catalogue's views and enrolments; engagement it does not record is
+ * null, so the dashboard shows it as not recorded instead of a made-up zero.
+ */
+export const analytics = {
+  async tutor(tutorId) {
+    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrolments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
+    const sum = (key) => items.reduce((total, r) => total + r[key], 0);
+    return { items, totals: { published: items.length, views: sum("views"), enrolments: sum("enrolments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
+  },
+};
+
+export const mockApi = { analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

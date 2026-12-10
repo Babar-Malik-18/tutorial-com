@@ -30,6 +30,8 @@ const wired = {
   engage: httpEngage,
   uploads: httpUploads,
   askTutor: httpAskTutor,
+  /** Tutor analytics counted on the server from stored records, own content only (M9-FE-2, M9-FE-5). */
+  analytics: { tutor: () => request("/analytics/tutor") },
   /**
    * Money (M10). No payment provider is configured, so no payment can exist: purchases are refused, and the lists are
    * empty. The sample rows the demo mode shows are never used here. Real payments and withdrawals come with the provider.

@@ -193,6 +193,15 @@ paths:
       description: "Signed in only. Visible to the file's owner, Admins, the assigned Checker while the item is under review, and, once published, to any signed-in user for a standalone video, or to enrolled students (and everyone, for a free preview) for a course lesson. Files that are not available to the caller answer 404."
       parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }, { name: Range, in: header, required: false, schema: { type: string, example: "bytes=0-1023" } }]
       responses: { "200": { description: The whole file }, "206": { description: The requested range }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not found or not available }, "416": { description: Range not satisfiable } }
+  /analytics/tutor:
+    get:
+      tags: [Analytics]
+      summary: The signed-in Tutor's analytics for their own published content (M9-FE-2, M9-FE-5)
+      description: Counted from stored records. averageProgress is null when nobody is enrolled. Videos have no enrolment fields.
+      responses:
+        "200": { description: "{ items: [{ id, type, title, lessonCount, views, likes, comments, askTutorQuestions, enrolments?, completions?, averageProgress? }], totals }" }
+        "401": { description: Not signed in }
+        "403": { description: Not a Tutor }
   /asktutor/status:
     get: { tags: [AskTutor], summary: "Whether an AI service is configured (M6)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /asktutor/history:
