@@ -60,15 +60,19 @@ describe("email delivery (M1-FE-3, M1-FE-6, D12)", () => {
 
   it("exposes the development mailbox only without SMTP and outside production", async () => {
     const dev = createDevMailer();
-    const app = createApp({ config: loadConfig(env), mailer: dev, logger: { error: () => {} } });
+    const app = createApp({ config: loadConfig({ ...env, DEV_MAILBOX: "true" }), mailer: dev, logger: { error: () => {} } });
     await request(app).post("/api/v1/auth/register").send({ name: "Real User", email: "real@example.com", password: PASSWORD }).expect(201);
     const res = await request(app).get("/api/v1/dev/mailbox").query({ email: "Real@Example.com" }).expect(200);
     expect(res.body.data.messages[0]).toMatchObject({ kind: "verify", to: "real@example.com" });
     expect((await request(app).get("/api/v1/dev/mailbox").query({ email: "other@example.com" })).body.data.messages).toEqual([]);
 
+    // Opt-in: without DEV_MAILBOX the endpoint does not exist, and it never exists in production or beside SMTP.
+    const optedOut = createApp({ config: loadConfig(env), mailer: createDevMailer(), logger: { error: () => {} } });
+    expect((await request(optedOut).get("/api/v1/dev/mailbox").query({ email: "real@example.com" })).status).toBe(404);
+    expect(() => loadConfig({ ...env, NODE_ENV: "production", DEV_MAILBOX: "true" })).toThrow(/DEV_MAILBOX/);
     const prod = createApp({ config: loadConfig({ ...env, NODE_ENV: "production" }), mailer: createDevMailer(), logger: { error: () => {} } });
     expect((await request(prod).get("/api/v1/dev/mailbox").query({ email: "real@example.com" })).status).toBe(404);
-    const smtp = createApp({ config: loadConfig({ ...env, SMTP_HOST: "h", MAIL_FROM: "a@b.co" }), mailer: { delivers: true, send: async () => {} }, logger: { error: () => {} } });
+    const smtp = createApp({ config: loadConfig({ ...env, DEV_MAILBOX: "true", SMTP_HOST: "h", MAIL_FROM: "a@b.co" }), mailer: { delivers: true, send: async () => {} }, logger: { error: () => {} } });
     expect((await request(smtp).get("/api/v1/dev/mailbox").query({ email: "real@example.com" })).status).toBe(404);
   });
 });
@@ -117,7 +121,7 @@ describe("OpenAPI document (docs/api/openapi.yaml)", () => {
     const { readFileSync } = await import("node:fs");
     const spec = parse(readFileSync(new URL("../../../docs/api/openapi.yaml", import.meta.url), "utf8"));
     expect(spec.openapi).toBe("3.1.0");
-    const app = createApp({ config: loadConfig(env), logger: { error: () => {} } });
+    const app = createApp({ config: loadConfig({ ...env, DEV_MAILBOX: "true" }), logger: { error: () => {} } });
     const missing = [];
     for (const [path, ops] of Object.entries(spec.paths)) {
       for (const method of Object.keys(ops)) {

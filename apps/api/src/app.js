@@ -25,10 +25,13 @@ export function createApp({ config, mailer = createDevMailer(), logger = console
 
   // Brute-force protection on the credential endpoints (NFR-11/12). Account lockout adds to this.
   const limiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 10_000 : 200, standardHeaders: true, legacyHeaders: false });
-  // Development mailbox: lets a local developer read the code or link that would have been emailed. It exists only
-  // when no email service is configured and never in production.
-  if (!mailer.delivers && config.NODE_ENV !== "production") {
-    app.get("/api/v1/dev/mailbox", limiter, (req, res) => {
+  // Development mailbox: lets a local developer read the code or link that would have been emailed. It is opt-in
+  // (DEV_MAILBOX=true), only in development or test, only without an email service, and only for requests from the
+  // same machine. Anyone who could read it could verify or take over accounts, so it is never reachable otherwise.
+  const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+  if (config.DEV_MAILBOX && !mailer.delivers && ["development", "test"].includes(config.NODE_ENV)) {
+    app.get("/api/v1/dev/mailbox", limiter, (req, res, next) => {
+      if (!LOOPBACK.has(req.socket.remoteAddress)) return next(); // looks like any unknown path (404)
       const to = String(req.query.email ?? "").trim().toLowerCase();
       ok(res, { messages: mailer.outbox.filter((m) => m.to === to).map(({ to: _to, ...m }) => ({ to, ...m })) });
     });

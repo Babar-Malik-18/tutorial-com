@@ -13,7 +13,10 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
+  DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })
+  .refine((v) => !(v.DEV_MAILBOX && v.NODE_ENV === "production"), { path: ["DEV_MAILBOX"], message: "DEV_MAILBOX must not be enabled in production" })
   .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" });
 
 /** Validates the environment once at startup, so a bad deployment fails fast (M11). */

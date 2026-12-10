@@ -70,7 +70,7 @@ paths:
     get:
       tags: [Development]
       summary: Messages the development mailer holds for an address
-      description: Exists only when SMTP is not configured and NODE_ENV is not production; otherwise 404.
+      description: Exists only with DEV_MAILBOX=true, no SMTP, NODE_ENV development or test, and a request from the same machine; otherwise 404.
       security: []
       parameters: [{ name: email, in: query, required: true, schema: { type: string, format: email } }]
       responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not available } }

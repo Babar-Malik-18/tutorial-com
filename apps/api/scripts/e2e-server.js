@@ -7,7 +7,7 @@ import { seedDemoUsers } from "../src/seed.js";
 
 const mongod = await MongoMemoryServer.create();
 await mongoose.connect(mongod.getUri());
-const config = loadConfig({ NODE_ENV: "test", JWT_SECRET: "e2e-only-secret-".repeat(3), WEB_ORIGIN: process.env.WEB_ORIGIN ?? "http://localhost:3100", PORT: process.env.PORT ?? "4000" });
+const config = loadConfig({ NODE_ENV: "test", DEV_MAILBOX: "true", JWT_SECRET: "e2e-only-secret-".repeat(3), WEB_ORIGIN: process.env.WEB_ORIGIN ?? "http://localhost:3100", PORT: process.env.PORT ?? "4000" });
 await seedDemoUsers("test");
 const server = createApp({ config }).listen(config.PORT, () => console.log(`E2E API listening on :${config.PORT}`));
 const stop = () => server.close(() => mongoose.disconnect().then(() => mongod.stop()).then(() => process.exit(0)));
