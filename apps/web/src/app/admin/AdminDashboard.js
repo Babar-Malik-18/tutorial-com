@@ -122,7 +122,7 @@ export function AdminDashboard() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Admin dashboard" description="Manage the content review workflow across the platform." />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={BookOpen} label="Published courses" value={api.catalog.count()} />
+        <KpiCard icon={BookOpen} label="Published content" value={count("Published")} />
         <KpiCard icon={Inbox} label="Awaiting forwarding" value={count("Submitted")} />
         <KpiCard icon={ClipboardList} label="With checkers" value={count("WithChecker")} />
         <KpiCard icon={Gavel} label="Decisions needed" value={count("AwaitingAdmin")} />

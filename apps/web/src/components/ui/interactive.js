@@ -16,7 +16,7 @@ export function Tabs({ tabs, value, onChange, label, className }) {
     document.getElementById(`tab-${next.id}`)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}>
+    <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={cn("flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line", className)}>
       {tabs.map((tab) => {
         const selected = tab.id === value;
         return (

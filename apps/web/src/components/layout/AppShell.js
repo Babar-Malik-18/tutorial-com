@@ -15,10 +15,19 @@ import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
 import { cn } from "@/lib/cn";
 
-function isActive(pathname, href) {
-  const path = href.split("#")[0];
+function matches(pathname, path) {
   if (path === "/") return pathname === "/";
   return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+/**
+ * The one link that is current: the page link with the longest path that contains the current page, so the area's dashboard
+ * is not also lit on its sub-pages. In-page anchors (/admin#approvals) are shortcuts, never the current page.
+ */
+function currentHref(items, pathname) {
+  return items
+    .filter((i) => !i.href.includes("#") && matches(pathname, i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
 function SidebarNav({ area, pathname, onNavigate }) {
@@ -26,6 +35,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
   const guest = ready && !user;
   // Visitors see only public pages; personal ones would only send them to the sign-in page.
   const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
+  const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
     <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className="flex flex-col gap-4 p-3">
       {sections.map((section, i) => (
@@ -49,7 +59,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
                   </li>
                 );
               }
-              const active = isActive(pathname, item.href);
+              const active = item.href === current;
               return (
                 <li key={item.label}>
                   <Link
