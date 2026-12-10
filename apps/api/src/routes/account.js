@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import {
   Activity,
@@ -37,20 +38,30 @@ const DISPOSABLE = ["Draft", "Rejected", "Removed"];
  */
 export function accountRouter({ config, storage }) {
   const router = Router();
+  // Password guesses here are limited twice: per user and per time window, and by the shared lockout counter below.
+  const perUser = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in 15 minutes." } }) });
 
   router.delete(
     "/account",
     authenticate(config),
     requireCsrf,
+    perUser,
     handler(async (req, res) => {
       const { password } = parse(body, req.body);
       const user = req.user;
-      if (user.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Try again in 15 minutes.");
+      // Reserve the attempt atomically before checking, so parallel guesses cannot all slip under the lockout.
+      const now = new Date();
+      const reserved = await User.findOneAndUpdate(
+        { _id: user._id, failedLogins: { $lt: MAX_FAILED }, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] },
+        { $inc: { failedLogins: 1 } },
+        { returnDocument: "after" },
+      );
+      if (!reserved) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Try again in 15 minutes.");
       if (!(await verifyPassword(password, user.passwordHash))) {
-        const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLogins: 1 } }, { returnDocument: "after" });
-        if (updated && updated.failedLogins >= MAX_FAILED) await User.updateOne({ _id: user._id }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
+        if (reserved.failedLogins >= MAX_FAILED) await User.updateOne({ _id: user._id }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
         throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { password: "That is not your password." });
       }
+      await User.updateOne({ _id: user._id }, { failedLogins: 0 });
       if (user.roles.includes("admin") || user.roles.includes("checker")) {
         throw new ApiError(403, "FORBIDDEN", "Staff accounts can't be deleted here. Ask another administrator to remove the account.");
       }
@@ -59,8 +70,12 @@ export function accountRouter({ config, storage }) {
         throw new ApiError(409, "HAS_CONTENT", "You have published or in-review content. Delete your drafts and ask an administrator to remove your published content first, so learners are not left with broken courses.");
       }
 
-      const enrolments = await Enrollment.find({ userId: user._id }).select("courseId").lean();
-      if (enrolments.length) await Content.updateMany({ _id: { $in: enrolments.map((e) => e.courseId) }, enrolledCount: { $gt: 0 } }, { $inc: { enrolledCount: -1 } });
+      // Each enrolment lowers its course's counter only if this request is the one that deleted it, so a repeated request cannot
+      // lower other Tutors' counts twice.
+      for (const e of await Enrollment.find({ userId: user._id }).select("_id courseId").lean()) {
+        const { deletedCount } = await Enrollment.deleteOne({ _id: e._id });
+        if (deletedCount) await Content.updateOne({ _id: e.courseId, enrolledCount: { $gt: 0 } }, { $inc: { enrolledCount: -1 } });
+      }
       const uploads = await Upload.find({ ownerId: user._id }).select("storageKey").lean();
       const mine = { userId: user._id };
       await Promise.all([

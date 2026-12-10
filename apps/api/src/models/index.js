@@ -47,6 +47,10 @@ const sessionSchema = new Schema(
     refreshHash: { type: String, required: true, unique: true },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
+    // Why it ended: "rotated" (replaced by a refresh; presenting it again means theft), or "ended" (sign-out, sign out
+    // everywhere, password change or reset). Only reuse of a rotated token triggers the sign-everyone-out response.
+    revokedReason: { type: String, enum: ["rotated", "ended", "reuse", null], default: null },
+    sessionVersion: { type: Number, default: 0 }, // the user's sessionVersion when it began; a later bump ends it
   },
   { timestamps: true },
 );

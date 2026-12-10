@@ -4,8 +4,8 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
-import { hashPassword } from "../src/lib/security.js";
-import { ChatMessage, Content, Enrollment, Session, User } from "../src/models/index.js";
+import { hashPassword, sha256 } from "../src/lib/security.js";
+import { AuthToken, ChatMessage, Content, Enrollment, Session, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
@@ -63,6 +63,25 @@ describe("sessions (M1-FE-5)", () => {
     expect((await laptop.post("/auth/change-password", { currentPassword: PASSWORD, newPassword: "Another#Pass456", confirmPassword: "Another#Pass456" })).status).toBe(200);
     await phone.get("/auth/me").expect(401);
     await laptop.get("/auth/me").expect(200);
+  });
+  it("resetting the password by email ends every signed-in device at once", async () => {
+    const ann = await makeUser("ann@example.com", ["student"]);
+    const laptop = await signIn("ann@example.com");
+    await laptop.get("/auth/me").expect(200);
+    const token = "reset-token-0123456789";
+    await AuthToken.create({ type: "reset", userId: ann._id, hash: sha256(`reset:${token}`), expiresAt: new Date(Date.now() + 60_000) });
+    await request(app).post("/api/v1/auth/reset-password").send({ token, password: "Another#Pass456" }).expect(200);
+    await laptop.get("/auth/me").expect(401); // the old access token stops working immediately
+    expect((await laptop.post("/auth/refresh")).status).toBe(401); // and it cannot be renewed
+  });
+
+  it("limits password guesses when deleting the account, even when they arrive together", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    const ann = await signIn("ann@example.com");
+    const guesses = await Promise.all(Array.from({ length: 8 }, () => ann.del("/account", { password: "wrong-guess" })));
+    expect(guesses.filter((r) => r.status === 400).length).toBeLessThanOrEqual(5);
+    expect((await ann.del("/account", { password: PASSWORD })).status).toBe(429); // locked, even with the right password
+    expect(await User.countDocuments()).toBe(1);
   });
 });
 

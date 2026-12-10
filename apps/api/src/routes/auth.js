@@ -58,10 +58,16 @@ export function authRouter({ config, mailer }) {
 
   async function startSession(res, user) {
     const refresh = randomToken();
-    await Session.create({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL) });
+    await Session.create({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL), sessionVersion: user.sessionVersion ?? 0 });
     res.cookie(ACCESS_COOKIE, await signAccessToken(config.JWT_SECRET, user), cookie(15 * MINUTE));
     res.cookie(REFRESH_COOKIE, refresh, cookie(REFRESH_TTL, { path: "/api/v1/auth" }));
     res.cookie(CSRF_COOKIE, randomToken(16), { httpOnly: false, sameSite: "lax", secure, maxAge: REFRESH_TTL });
+  }
+  /** Ends every session of a user at once: raises sessionVersion atomically (access tokens stop working) and ends refresh sessions. */
+  async function endAllSessions(userId) {
+    const user = await User.findOneAndUpdate({ _id: userId }, { $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+    await Session.updateMany({ userId, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
+    return user;
   }
   const clearSession = (res) => {
     res.clearCookie(ACCESS_COOKIE);
@@ -159,15 +165,21 @@ export function authRouter({ config, mailer }) {
       const hash = presented ? sha256(presented) : null;
       const now = new Date();
       // Atomic rotation: only one request can revoke a live session; any other presenter of the same token is reuse.
-      const session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now }));
+      const session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
       if (!session) {
         const known = hash && (await Session.findOne({ refreshHash: hash }));
-        if (known?.revokedAt) await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now });
+        // A rotated token shown again means it was copied: end every session of that user. A token that was ended on purpose
+        // (sign-out, sign out everywhere, password change) just gets a 401, so a signed-out device cannot sign the owner out.
+        if (known?.revokedReason === "rotated") await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
         if (known) clearSession(res);
         throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
       }
       const user = await User.findById(session.userId);
       if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
+      if ((session.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+        clearSession(res); // begun before a sign-out-everywhere or password change
+        throw new ApiError(401, "UNAUTHENTICATED", "Your session has ended. Sign in again.");
+      }
       await startSession(res, user);
       ok(res, { user: publicUser(user) });
     }),
@@ -179,7 +191,7 @@ export function authRouter({ config, mailer }) {
     requireCsrf,
     handler(async (req, res) => {
       const presented = req.cookies?.[REFRESH_COOKIE];
-      if (presented) await Session.updateOne({ refreshHash: sha256(presented), userId: req.user._id }, { revokedAt: new Date() });
+      if (presented) await Session.updateOne({ refreshHash: sha256(presented), userId: req.user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
       clearSession(res);
       ok(res);
     }),
@@ -191,10 +203,7 @@ export function authRouter({ config, mailer }) {
     authenticate(config),
     requireCsrf,
     handler(async (req, res) => {
-      const user = req.user;
-      user.sessionVersion = (user.sessionVersion ?? 0) + 1;
-      await user.save();
-      await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() });
+      const user = await endAllSessions(req.user._id);
       await startSession(res, user);
       await recordActivity(user._id, "Signed out of all other devices");
       ok(res);
@@ -243,7 +252,7 @@ export function authRouter({ config, mailer }) {
       await user.save();
       found.usedAt = new Date();
       await found.save();
-      await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() }); // sign out everywhere
+      await endAllSessions(user._id); // sign out everywhere, including access tokens already issued
       ok(res);
     }),
   );
@@ -267,10 +276,8 @@ export function authRouter({ config, mailer }) {
       user.passwordHash = await hashPassword(body.newPassword);
       user.failedLogins = 0;
       user.lockedUntil = null;
-      user.sessionVersion = (user.sessionVersion ?? 0) + 1; // other devices' sign-ins end at once, not when their token expires
       await user.save();
-      await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() });
-      await startSession(res, user);
+      await startSession(res, await endAllSessions(user._id)); // other devices end at once; this one continues
       await recordActivity(user._id, "Changed password");
       ok(res);
     }),
