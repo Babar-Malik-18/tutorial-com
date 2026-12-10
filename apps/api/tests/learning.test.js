@@ -6,6 +6,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Content, User } from "../src/models/index.js";
+import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
 let mongod;
@@ -13,13 +14,16 @@ let app;
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), logger: { error: () => {} } });
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR }), logger: { error: () => {} } });
 });
 afterAll(async () => {
   await mongoose.disconnect();
   await mongod.stop();
 });
-beforeEach(() => mongoose.connection.db.dropDatabase());
+beforeEach(async () => {
+  await mongoose.connection.db.dropDatabase();
+  await Promise.all(Object.values(mongoose.models).map((m) => m.createIndexes())); // the unique indexes the routes rely on
+});
 
 const cookieValue = (res, name) => (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith(`${name}=`))?.split("=")[1];
 const makeUser = async (email, roles, extra = {}) => User.create({ name: extra.name ?? email.split("@")[0], email, passwordHash: await hashPassword(PASSWORD), emailVerified: true, roles, ...extra });
@@ -55,7 +59,7 @@ async function world() {
 }
 
 async function publish(w, body) {
-  const sub = (await w.tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+  const sub = (await w.tutor.post("/content", { ...(await fill(w.tutor, body)), submit: true }).expect(201)).body.data;
   await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checkerId }).expect(200);
   await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
   await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);

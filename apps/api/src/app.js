@@ -5,17 +5,19 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { errorHandler, notFound, ok } from "./lib/http.js";
 import { createDevMailer } from "./lib/mailer.js";
+import { createLocalStorage } from "./lib/storage.js";
 import { adminRouter } from "./routes/admin.js";
 import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { contentRouter } from "./routes/content.js";
 import { learningRouter } from "./routes/learning.js";
+import { mediaRouter } from "./routes/media.js";
 import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
-export function createApp({ config, mailer = createDevMailer(), logger = console } = {}) {
+export function createApp({ config, mailer = createDevMailer(), storage = createLocalStorage(config.UPLOAD_DIR), logger = console } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(helmet());
@@ -45,7 +47,7 @@ export function createApp({ config, mailer = createDevMailer(), logger = console
   app.use("/api/v1", catalogRouter());
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), contentRouter({ config }), applicationsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

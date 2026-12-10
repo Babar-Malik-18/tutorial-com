@@ -11,7 +11,7 @@ import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Engagement } from "@/components/watch/Engagement";
 import { EmptyState, Skeleton } from "@/components/ui/display";
 
-const DEFAULT_DURATION_SEC = 600; // real duration needs video processing, which is not configured (TBD-04)
+const DEFAULT_DURATION_SEC = 600; // only the demo player uses this; the real player reads the length from the video itself
 
 /** A published standalone video. It plays as a one-lesson item whose course id is its own id. */
 export function VideoPlayer({ videoId }) {
@@ -20,7 +20,7 @@ export function VideoPlayer({ videoId }) {
   // The review workflow knows the Tutor's own and assigned content; every published video is also in the public catalogue.
   const found = useSubmissions().find((s) => s.id === videoId && s.type === "Video" && s.status === "Published") ?? api.catalog.getVideo(videoId);
   const tutor = found ? (found.tutor ?? api.catalog.getTutor(found.tutorId)) : null;
-  const lesson = found ? { id: found.id, title: found.title, durationSec: found.durationSec || DEFAULT_DURATION_SEC } : null;
+  const lesson = found ? { id: found.id, title: found.title, durationSec: found.durationSec || DEFAULT_DURATION_SEC, videoId: found.videoId ?? found.file?.uploadId ?? null, subtitleTracks: found.subtitleTracks ?? found.subtitles?.tracks ?? [] } : null;
 
   useEffect(() => {
     if (user && lesson) api.engage.history.record(user.id, { courseId: lesson.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: lesson.title });

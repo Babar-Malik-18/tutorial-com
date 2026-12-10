@@ -12,8 +12,8 @@ const PREFIX = "tutorial-com:http:";
 export const cacheKey = (name, id = "") => `${PREFIX}${name}${id ? `:${id}` : ""}`;
 export const SESSION_KEY = "tutorial-com:session";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
-const csrfToken = () => (typeof document === "undefined" ? "" : (document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1] ?? ""));
+export const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
+export const csrfToken = () => (typeof document === "undefined" ? "" : (document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1] ?? ""));
 
 async function send(path, { method = "GET", body }) {
   const headers = {};
@@ -24,7 +24,7 @@ async function send(path, { method = "GET", body }) {
 
 let refreshing = null;
 /** One refresh at a time: the rotating refresh token is single-use. */
-const refreshSession = () => (refreshing ??= send("/auth/refresh", { method: "POST" }).finally(() => { refreshing = null; }));
+export const refreshSession = () => (refreshing ??= send("/auth/refresh", { method: "POST" }).finally(() => { refreshing = null; }));
 
 /** JSON request against the API. An expired access token is renewed once, transparently. */
 export async function request(path, options = {}) {

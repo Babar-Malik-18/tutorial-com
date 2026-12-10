@@ -14,10 +14,16 @@ const ASK_LIMIT = 500;
 
 /**
  * Watch experience (C01–C04): player with subtitles and language menu, a transcript
- * for choosing phrases, and the AskTutor panel. Playback is a clearly labelled demo
- * because video storage is not selected yet (TBD-04, SRS M4-FE-1).
+ * for choosing phrases, and the AskTutor panel. With the real API the video streams from
+ * the platform's storage and subtitles are the files the Tutor uploaded; in mock mode a
+ * clearly labelled demo player is used instead.
  */
-export function WatchExperience({ userId, lesson, courseId, children }) {
+export function WatchExperience(props) {
+  return api.uploads.mock ? <DemoWatch {...props} /> : <LiveWatch {...props} />;
+}
+
+/** Demo playback (mock mode only): a timer stands in for a video, with fictional sample subtitles. */
+function DemoWatch({ userId, lesson, courseId, children }) {
   const languages = api.subtitles.listLanguages();
   const stored = useStoredValue(api.preferences.languageKey(userId), "en");
   const language = stored === "off" || languages.some((l) => l.code === stored) ? stored : "en";
@@ -125,6 +131,124 @@ export function WatchExperience({ userId, lesson, courseId, children }) {
       {children}
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Transcript cues={track?.cues ?? cues} dir={track?.language.dir ?? "ltr"} lang={track ? language : "en"} activeIndex={activeIndex} onSeek={setTime} onAsk={askAbout} />
+        <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
+      </div>
+    </section>
+  );
+}
+
+/** The real player: streams the uploaded video, with the Tutor's subtitle files as native text tracks (M4-FE-1, M7-FE-1/5). */
+function LiveWatch({ userId, lesson, courseId, children }) {
+  const languages = api.subtitles.listLanguages();
+  const tracks = lesson.subtitleTracks ?? [];
+  const offered = languages.filter((l) => tracks.some((t) => t.language === l.code));
+  const stored = useStoredValue(api.preferences.languageKey(userId), "en");
+  const language = stored === "off" ? "off" : offered.some((l) => l.code === stored) ? stored : ((offered.find((l) => l.code === "en") ?? offered[0])?.code ?? "off");
+  const videoRef = useRef(null);
+  const [loaded, setLoaded] = useState({}); // language -> { url, cues } or { error }
+  const [time, setTime] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [phrase, setPhrase] = useState(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const trackKey = tracks.map((t) => `${t.language}:${t.uploadId}`).join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const urls = [];
+    Promise.all(
+      trackKey
+        ? trackKey.split(",").map(async (pair) => {
+            const [code, uploadId] = pair.split(":");
+            try {
+              const { text, cues } = await api.uploads.readSubtitle(uploadId);
+              const url = URL.createObjectURL(new Blob([text], { type: "text/vtt" }));
+              urls.push(url);
+              return [code, { url, cues }];
+            } catch {
+              return [code, { error: true }];
+            }
+          })
+        : [],
+    ).then((entries) => !cancelled && setLoaded(Object.fromEntries(entries)));
+    return () => {
+      cancelled = true;
+      urls.forEach((u) => URL.revokeObjectURL(u));
+    };
+  }, [trackKey]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    for (const t of video.textTracks) t.mode = t.language === language ? "showing" : "disabled";
+  }, [language, loaded]);
+
+  const cues = loaded[language]?.cues ?? [];
+  const activeIndex = cues.findIndex((c) => time >= c.start && time < c.end);
+  const dir = languages.find((l) => l.code === language)?.dir ?? "ltr";
+  const askAbout = (text) => {
+    setPhrase(text);
+    setPanelOpen(true);
+    videoRef.current?.pause();
+  };
+
+  return (
+    <section aria-label="Lesson video">
+      <div className="overflow-hidden rounded-card bg-ink text-white">
+        {lesson.videoId ? (
+          <video
+            ref={videoRef}
+            src={api.uploads.mediaUrl(lesson.videoId)}
+            controls
+            playsInline
+            preload="metadata"
+            aria-label={lesson.title}
+            className="aspect-video w-full bg-black"
+            onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+            onError={() => setFailed(true)}
+          >
+            {offered.map((l) => loaded[l.code]?.url && <track key={l.code} kind="subtitles" srcLang={l.code} label={l.label} src={loaded[l.code].url} />)}
+          </video>
+        ) : (
+          <div className="flex aspect-video items-center justify-center px-6 text-center text-body-md text-white/80">The Tutor has not uploaded a video for this lesson yet.</div>
+        )}
+        {failed && (
+          <p role="alert" className="bg-danger-bg px-4 py-2 text-body-md text-danger-fg">
+            This video could not be loaded. Check that you are signed in and, for a course lesson, enrolled.
+          </p>
+        )}
+        {offered.length > 0 && (
+          <div className="flex items-center gap-2 bg-black/40 px-4 py-2">
+            <label className="flex items-center gap-1.5 text-caption-md">
+              <Captions className="size-4" aria-hidden="true" />
+              <span className="sr-only">Subtitles</span>
+              <select value={language} onChange={(e) => api.preferences.setLanguage(userId, e.target.value)} className="max-w-48 rounded-control bg-white/15 px-1.5 py-1 text-white">
+                <option value="off" className="text-ink">
+                  Subtitles off
+                </option>
+                {offered.map((l) => (
+                  <option key={l.code} value={l.code} className="text-ink">
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
+      <p className="mt-2 text-caption-md text-muted">
+        {offered.length > 0 ? "Subtitles are the files the Tutor uploaded. Your choice is remembered." : "The Tutor has not uploaded subtitles for this video."}
+      </p>
+
+      {children}
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        {cues.length > 0 ? (
+          <Transcript cues={cues} dir={dir} lang={language} activeIndex={activeIndex} onSeek={(t) => videoRef.current && (videoRef.current.currentTime = t)} onAsk={askAbout} />
+        ) : (
+          <Card className="p-4">
+            <h2 className="text-headline-sm">Transcript</h2>
+            <p className="mt-1 text-body-md text-muted">{offered.length > 0 && language !== "off" ? "Loading the transcript…" : "A transcript appears here when the Tutor has uploaded subtitles and they are switched on."}</p>
+          </Card>
+        )}
         <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
       </div>
     </section>

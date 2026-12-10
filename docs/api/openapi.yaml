@@ -15,6 +15,8 @@ tags:
   - { name: Catalogue }
   - { name: Learning }
   - { name: Engagement }
+  - { name: Media }
+  - { name: Policy }
   - { name: Content }
   - { name: Review }
   - { name: Admin }
@@ -165,6 +167,31 @@ paths:
     post: { tags: [Engagement], summary: "Save a lesson to the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already saved } } }
   /engage/playlists/{playlistId}/items/{lessonId}:
     delete: { tags: [Engagement], summary: "Remove a lesson from the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }, { name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /policy/monetization:
+    get: { tags: [Policy], summary: "The monetization policy: view threshold, tutor share and minimum withdrawal (K12; provisional values)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+    put: { tags: [Policy], summary: "Change the policy (Admin only; validated)", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Policy], summary: "Restore the provisional values (Admin only)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /uploads/video:
+    put:
+      tags: [Media]
+      summary: "Upload a video (Tutor). The request body is the raw file (M3-FE-1, D11)"
+      description: "Send the file bytes as the body with Content-Type video/mp4 or video/webm, a Content-Length, the CSRF header, x-file-name (URL-encoded) and x-duration-sec (the length measured in the browser, at most 3600). The format is checked from the file's own bytes, not only its declared type; the size limit is UPLOAD_MAX_BYTES (500 MB by default). Nothing rejected is kept."
+      requestBody: { required: true, content: { "video/mp4": { schema: { type: string, format: binary } }, "video/webm": { schema: { type: string, format: binary } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { description: "Not a real MP4 or WebM, or longer than allowed" }, "403": { $ref: "#/components/responses/Forbidden" }, "411": { description: Content-Length missing }, "413": { description: Larger than the limit }, "415": { description: Unsupported type } }
+  /uploads/subtitle:
+    put:
+      tags: [Media]
+      summary: "Upload a WebVTT subtitle file for one language (Tutor; M7-FE-4)"
+      parameters: [{ name: language, in: query, required: true, schema: { type: string, enum: [en, ur, hi, bn, zh] } }]
+      requestBody: { required: true, content: { "text/vtt": { schema: { type: string, format: binary } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { description: "Unsupported language, or the file does not start with WEBVTT" }, "403": { $ref: "#/components/responses/Forbidden" }, "413": { description: Larger than 512 KB }, "415": { description: Not text/vtt } }
+  /media/{uploadId}:
+    get:
+      tags: [Media]
+      summary: "Stream an uploaded video or subtitle file, with HTTP range support (M4-FE-1)"
+      description: "Signed in only. Visible to the file's owner, Admins, the assigned Checker while the item is under review, and, once published, to any signed-in user for a standalone video, or to enrolled students (and everyone, for a free preview) for a course lesson. Files that are not available to the caller answer 404."
+      parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }, { name: Range, in: header, required: false, schema: { type: string, example: "bytes=0-1023" } }]
+      responses: { "200": { description: The whole file }, "206": { description: The requested range }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not found or not available }, "416": { description: Range not satisfiable } }
   /content:
     get: { tags: [Content], summary: "Own content (Tutor), assigned content (Checker) or all content (Admin)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post:

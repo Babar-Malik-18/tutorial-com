@@ -1,13 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "../e2e/helpers";
+import { realWebm } from "./support";
 
-const MP4 = { name: "lesson.mp4", mimeType: "video/mp4", buffer: Buffer.from("video bytes") };
 const DESCRIPTION = "A short, clear walkthrough written for the end-to-end test suite of the platform.";
 
 async function submitVideo(page, title) {
   await signIn(page, "tutor");
   await page.goto("/studio/new?type=video");
-  await page.getByLabel(/Choose a video/).setInputFiles(MP4);
+  await page.getByLabel(/Choose a video/).setInputFiles({ name: "lesson.webm", mimeType: "video/webm", buffer: await realWebm() });
+  await expect(page.getByText("lesson.webm")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel(/^Title/).fill(title);
   await page.getByLabel(/^Description/).fill(DESCRIPTION);

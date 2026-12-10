@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Content, User } from "../models/index.js";
+import { Content, Upload, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { randomUUID } from "node:crypto";
@@ -41,12 +41,13 @@ export const submissionOf = (c) => ({
   removalReason: c.removalReason ?? null,
 });
 
-/** Gives every section and lesson an id and the fields the catalogue shows. Existing ids are kept. */
-export const withStableIds = (sections = []) =>
+/** Gives every section and lesson an id and the fields the catalogue shows. Only ids the server already issued for this content (`known`)
+ * are kept; any other id is replaced, so a client can never claim an id that belongs to another course's lesson. */
+export const withStableIds = (sections = [], known = new Set()) =>
   sections.map((s) => ({
-    id: s.id || `s-${randomUUID().slice(0, 8)}`,
+    id: known.has(s.id) ? s.id : `s-${randomUUID()}`,
     title: String(s.title ?? "").trim(),
-    lessons: (s.lessons ?? []).map((l) => ({ id: l.id || `l-${randomUUID().slice(0, 8)}`, title: String(l.title ?? "").trim(), durationSec: Number(l.durationSec) || 0, isFreePreview: Boolean(l.isFreePreview) })),
+    lessons: (s.lessons ?? []).map((l) => ({ id: known.has(l.id) ? l.id : `l-${randomUUID()}`, title: String(l.title ?? "").trim(), durationSec: l.file?.durationSec ?? (Number(l.durationSec) || 0), isFreePreview: Boolean(l.isFreePreview), file: l.file ?? null, subtitles: l.subtitles?.tracks?.length ? { tracks: l.subtitles.tracks } : null })),
   }));
 
 const contentBody = z.object({
@@ -58,10 +59,36 @@ const contentBody = z.object({
   priceMinor: z.number().int().min(0).max(MAX_PRICE_MINOR).default(0),
   sections: z.array(z.any()).max(100).default([]),
   file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
-  subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish() }).nullish(),
+  subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish(), tracks: z.array(z.object({ uploadId: z.string() }).passthrough()).max(5).optional() }).nullish(),
   notes: z.object({ fileName: z.string().max(200) }).nullish(),
   submit: z.boolean().default(false),
 });
+
+const idsOf = (sections = []) => new Set(sections.flatMap((s) => [s?.id, ...(s?.lessons ?? []).map((l) => l?.id)]).filter(Boolean));
+
+/** The stored description of an upload. Built from the upload record, never from what the client sent. */
+const fileOf = (u) => ({ uploadId: String(u._id), name: u.name, mimeType: u.mimeType, sizeBytes: u.sizeBytes, durationSec: u.durationSec, storage: "local" });
+
+/** Returns the caller's own uploaded video for an id, null when no id was sent, and throws when the id is not theirs. */
+async function ownVideo(user, uploadId, field) {
+  if (uploadId === undefined || uploadId === null || uploadId === "") return null;
+  const found = isId(uploadId) ? await Upload.findOne({ _id: uploadId, ownerId: user._id, kind: "video" }) : null;
+  if (!found) throw new ApiError(400, "VALIDATION_ERROR", "That video upload could not be found. Upload it again.", { [field]: "That video upload could not be found. Upload it again." });
+  return fileOf(found);
+}
+
+/** The caller's own subtitle uploads, as tracks. The language comes from the upload record, and each language appears once. */
+async function ownTracks(user, tracks, field) {
+  if (!Array.isArray(tracks) || tracks.length === 0) return [];
+  const out = [];
+  for (const t of tracks.slice(0, 5)) {
+    const found = isId(t?.uploadId) ? await Upload.findOne({ _id: t.uploadId, ownerId: user._id, kind: "subtitle" }) : null;
+    const message = "That subtitle upload could not be used. Upload the file again.";
+    if (!found || out.some((o) => o.language === found.language)) throw new ApiError(400, "VALIDATION_ERROR", message, { [field]: message });
+    out.push({ language: found.language, uploadId: String(found._id), name: found.name });
+  }
+  return out;
+}
 
 /** A draft may be incomplete; submitting needs complete, valid metadata (M3-FE-1, M3-FE-9, M3-FE-10). */
 function submissionErrors(input) {
@@ -70,8 +97,8 @@ function submissionErrors(input) {
   if (input.description.length < 20) errors.description = "Describe the content in at least 20 characters.";
   if (!CATEGORY_IDS.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
   if (input.type === "Video") {
-    if (!input.file) errors.file = "Upload a video file.";
-    if (input.subtitles?.mode === "upload" && !input.subtitles.fileName) errors.subtitles = "Choose a WebVTT (.vtt) subtitle file, or pick another subtitle option.";
+    if (!input.file?.uploadId) errors.file = "Upload a video file.";
+    if (input.subtitles?.mode === "upload" && !input.subtitles.tracks?.length) errors.subtitles = "Upload at least one WebVTT (.vtt) subtitle file, or pick another subtitle option.";
   } else {
     if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
     const sections = input.sections;
@@ -81,6 +108,8 @@ function submissionErrors(input) {
         if (!s?.title?.trim()) { errors.sections = `Give section ${i + 1} a title.`; break; }
         if (!s.lessons?.length) { errors.sections = `Add a lesson to “${s.title.trim()}”.`; break; }
         if (s.lessons.some((l) => !l?.title?.trim())) { errors.sections = `Every lesson in “${s.title.trim()}” needs a title.`; break; }
+        const bare = s.lessons.find((l) => !l.file?.uploadId);
+        if (bare) { errors.sections = `Upload a video for the lesson “${bare.title.trim()}”.`; break; }
       }
     }
   }
@@ -148,6 +177,23 @@ export function contentRouter({ config }) {
     if (existing && (!isOwner(req.user, existing) || !["Draft", "Rejected"].includes(existing.status))) {
       throw forbidden("Only your own drafts and returned content can be edited.");
     }
+    // Files are tied to the Tutor's own uploads (M3-FE-1, M3-FE-4); what is stored comes from the upload record.
+    input.file = input.type === "Video" && input.file ? await ownVideo(req.user, input.file.uploadId, "file") : null;
+    if (input.subtitles?.mode === "auto") {
+      throw new ApiError(400, "VALIDATION_ERROR", "Automatic subtitles are not available yet: no language service is configured. Upload WebVTT files instead.", { subtitles: "Automatic subtitles are not available yet. Upload WebVTT files instead." });
+    }
+    if (input.type === "Video") {
+      const tracks = await ownTracks(req.user, input.subtitles?.tracks, "subtitles");
+      input.subtitles = { mode: tracks.length || input.subtitles?.mode === "upload" ? "upload" : "none", fileName: null, tracks };
+    }
+    if (input.type === "Course") {
+      input.sections = withStableIds(
+        await Promise.all(
+          input.sections.filter((s) => s && typeof s === "object").map(async (s) => ({ ...s, lessons: await Promise.all((Array.isArray(s?.lessons) ? s.lessons : []).map(async (l) => ({ ...l, file: await ownVideo(req.user, l?.file?.uploadId, "sections"), subtitles: { tracks: await ownTracks(req.user, l?.subtitles?.tracks, "sections") } }))) })),
+        ),
+        existing ? idsOf(existing.sections) : new Set(),
+      );
+    }
     if (input.submit) {
       const errors = submissionErrors(input);
       if (Object.keys(errors).length) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
@@ -164,9 +210,9 @@ export function contentRouter({ config }) {
       priceMinor: isCourse ? input.priceMinor : 0,
       sections: isCourse ? input.sections : [],
       file: isCourse ? null : (input.file ?? null),
-      subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null }),
+      subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null, tracks: [] }),
       notes: isCourse ? null : (input.notes ?? null),
-      durationSec: 0, // real duration comes from video processing, which is not configured
+      durationSec: isCourse ? 0 : (input.file?.durationSec ?? 0), // measured in the Tutor's browser when the file was chosen; no server-side video processing
       status: input.submit ? "Submitted" : "Draft",
       submittedAt: input.submit ? new Date() : null,
       // a revised item starts a fresh review: earlier recommendation and feedback are cleared
@@ -276,7 +322,7 @@ export function contentRouter({ config }) {
       if (input.decision === "Publish") {
         if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
-        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections) } : {}) };
+        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {
         if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
         patch = { status: "Rejected", adminNote: note, decidedAt: now };

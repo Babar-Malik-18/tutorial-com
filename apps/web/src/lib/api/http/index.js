@@ -6,12 +6,13 @@ import { POLICY_KEY, validatePolicy } from "@/lib/monetization";
 import { httpCatalog } from "./catalog";
 import { httpEngage } from "./engage";
 import { httpLearning } from "./learning";
+import { httpUploads } from "./uploads";
 import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
 
 /**
  * HTTP adapter: the mock adapter's interface, backed by apps/api (paths under /api/v1). Synchronous reads come from the
- * server-mirrored cache in ./remote.js, which hydrate() fills after sign-in. Video storage is not configured (TBD-04),
- * so uploads stay client-side: the file is validated and only its metadata is sent with the content.
+ * server-mirrored cache in ./remote.js, which hydrate() fills after sign-in. Videos and subtitles are uploaded to the API's
+ * local storage (see ./uploads.js) and stream back from it.
  */
 const EMPTY_LIST = Object.freeze([]);
 const NO_PROFILE = Object.freeze({ headline: "", bio: "", picture: null });
@@ -26,6 +27,7 @@ const wired = {
   catalog: httpCatalog,
   learning: httpLearning,
   engage: httpEngage,
+  uploads: httpUploads,
   /**
    * Money (M10). No payment provider is configured, so no payment can exist: purchases are refused, and the lists are
    * empty. The sample rows the demo mode shows are never used here. Real payments and withdrawals come with the provider.

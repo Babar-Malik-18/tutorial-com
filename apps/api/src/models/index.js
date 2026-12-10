@@ -199,6 +199,10 @@ export const Content = mongoose.models.Content ?? mongoose.model("Content", cont
 export const Notification = mongoose.models.Notification ?? mongoose.model("Notification", notificationSchema);
 export const Activity = mongoose.models.Activity ?? mongoose.model("Activity", activitySchema);
 export const Enrollment = mongoose.models.Enrollment ?? mongoose.model("Enrollment", enrollmentSchema);
+/** When a view was last counted for a user and lesson. Kept apart from History so that clearing or pruning history cannot reset the 24-hour window. */
+const viewMarkSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, lessonId: { type: String, required: true }, countedAt: { type: Date, required: true } });
+viewMarkSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+export const ViewMark = mongoose.models.ViewMark ?? mongoose.model("ViewMark", viewMarkSchema);
 export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
 export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);
 export const Comment = mongoose.models.Comment ?? mongoose.model("Comment", commentSchema);

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Comment, Content, Enrollment, History, Like, Playlist } from "../models/index.js";
+import { Comment, Content, Enrollment, History, Like, Playlist, ViewMark } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -15,6 +15,20 @@ const isId = (v) => typeof v === "string" && /^[a-f0-9]{24}$/.test(v);
 const id = z.string().trim().min(1).max(100);
 const HISTORY_LIMIT = 50;
 const VIEW_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Claims the one counted view per user and lesson per 24 h. Both steps are atomic, so two requests at once cannot both count, and
+ * clearing watch history does not reopen the window (the mark lives in its own collection). */
+async function claimView(userId, lessonId, now) {
+  const renewed = await ViewMark.findOneAndUpdate({ userId, lessonId, countedAt: { $lte: new Date(now - VIEW_WINDOW_MS) } }, { $set: { countedAt: now } });
+  if (renewed) return true;
+  try {
+    await ViewMark.create({ userId, lessonId, countedAt: now });
+    return true;
+  } catch (error) {
+    if (error?.code === 11000) return false; // already counted within the window
+    throw error;
+  }
+}
 export const COMMENT_MAX = 500;
 export const PLAYLIST_NAME_MAX = 60;
 export const DEFAULT_PLAYLIST = "Watch later";
@@ -150,11 +164,10 @@ export function learningRouter({ config }) {
       await requireWatchable(req.user, found);
       const { content, lesson } = found;
       const now = new Date();
-      const existing = await History.findOne({ userId: req.user._id, lessonId: lesson.id });
-      const counts = String(content.ownerId) !== String(req.user._id) && (!existing?.viewCountedAt || now - existing.viewCountedAt >= VIEW_WINDOW_MS);
+      const counts = String(content.ownerId) !== String(req.user._id) && (await claimView(req.user._id, lesson.id, now));
       await History.updateOne(
         { userId: req.user._id, lessonId: lesson.id },
-        { $set: { courseId: String(content._id), lessonTitle: lesson.title, courseTitle: content.title, watchedAt: now, ...(counts ? { viewCountedAt: now } : {}) } },
+        { $set: { courseId: String(content._id), lessonTitle: lesson.title, courseTitle: content.title, watchedAt: now } },
         { upsert: true },
       );
       if (counts) await Content.updateOne({ _id: content._id }, { $inc: { views: 1 } });

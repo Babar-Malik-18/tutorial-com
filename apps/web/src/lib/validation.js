@@ -192,7 +192,7 @@ export function validateAttachment(kind, file) {
 }
 
 /** Complete-submission rules. Drafts skip this; submitting enforces it. */
-export function validateSubmission(input, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"]) {
+export function validateSubmission(input, categoryIds = ["python", "javascript", "java", "cpp", "csharp", "php"], { requireVideos = false } = {}) {
   const errors = {};
   const title = input.title?.trim() ?? "";
   if (title.length < 5) errors.title = "Enter a title of at least 5 characters.";
@@ -203,12 +203,16 @@ export function validateSubmission(input, categoryIds = ["python", "javascript",
   if (!categoryIds.includes(input.categoryId)) errors.categoryId = "Choose a supported programming language.";
   if (input.type === "Video") {
     if (!input.file) errors.file = "Upload a video file.";
-    if (input.subtitles?.mode === "upload" && !input.subtitles.fileName) errors.subtitles = "Choose a WebVTT (.vtt) subtitle file, or pick another subtitle option.";
+    if (input.subtitles?.mode === "upload" && !input.subtitles.fileName && !input.subtitles.tracks?.length) errors.subtitles = "Choose a WebVTT (.vtt) subtitle file, or pick another subtitle option.";
   } else {
     if (!LEVELS.includes(input.level)) errors.level = "Choose a level.";
     if (!Number.isInteger(input.priceMinor) || input.priceMinor < 0 || input.priceMinor > MAX_PRICE_MINOR) errors.priceMinor = "Enter a valid price, or leave it empty for a free course.";
     const curriculum = validateCurriculum(input.sections);
     if (curriculum) errors.sections = curriculum;
+    else if (requireVideos) {
+      const bare = input.sections.flatMap((s) => s.lessons).find((l) => !l.file);
+      if (bare) errors.sections = `Upload a video for the lesson “${bare.title.trim()}”.`;
+    }
   }
   return errors;
 }

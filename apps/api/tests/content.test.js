@@ -6,6 +6,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Content, Notification, User } from "../src/models/index.js";
+import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
 let mongod;
@@ -13,7 +14,7 @@ let app;
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), logger: { error: () => {} } });
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR }), logger: { error: () => {} } });
 });
 afterAll(async () => {
   await mongoose.disconnect();
@@ -34,7 +35,7 @@ async function signIn(email) {
   return { id: res.body.data.user.id, get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b), del: (p, b) => call("delete", p, b) };
 }
 
-const video = { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript", file: { name: "a.mp4", sizeBytes: 10, mimeType: "video/mp4", uploadId: "u1" } };
+const video = { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript" };
 const course = { type: "Course", title: "Express 5 APIs", description: "Routing, validation and error handling.", categoryId: "javascript", level: "Beginner", priceMinor: 1999, sections: [{ title: "Intro", lessons: [{ title: "Welcome" }] }] };
 
 async function world() {
@@ -46,7 +47,7 @@ async function world() {
   await makeUser("student@example.com", ["student"]);
   return { tutor: await signIn("tutor@example.com"), tutor2: await signIn("tutor2@example.com"), admin: await signIn("admin@example.com"), checker: await signIn("checker@example.com"), checker2: await signIn("checker2@example.com"), student: await signIn("student@example.com") };
 }
-const submit = async (w, body = video) => (await w.tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+const submit = async (w, body = video) => (await w.tutor.post("/content", { ...(await fill(w.tutor, body)), submit: true }).expect(201)).body.data;
 
 describe("content management (M3-FE-1, 6, 8, 9, 10)", () => {
   it("only Tutors can create content, and drafts may be incomplete", async () => {
@@ -86,7 +87,7 @@ describe("content management (M3-FE-1, 6, 8, 9, 10)", () => {
     const draft = (await w.tutor.post("/content", video).expect(201)).body.data;
     await w.tutor2.put(`/content/${draft.id}`, video).expect(403);
     await w.tutor.put(`/content/${draft.id}`, { ...video, title: "Closures, revised" }).expect(200);
-    await w.tutor.put(`/content/${draft.id}`, { ...video, title: "Closures, revised", submit: true }).expect(200);
+    await w.tutor.put(`/content/${draft.id}`, { ...(await fill(w.tutor, video)), title: "Closures, revised", submit: true }).expect(200);
     const locked = await w.tutor.put(`/content/${draft.id}`, { ...video, title: "Sneaky edit" }).expect(403);
     expect(locked.body.error.code).toBe("FORBIDDEN");
   });
@@ -144,7 +145,7 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     const returned = (await w.tutor.get(`/content/${sub.id}`)).body.data;
     expect(returned).toMatchObject({ status: "Rejected", adminNote: "Please fix the audio and resubmit." });
     // the tutor revises and resubmits: a fresh review starts
-    const again = (await w.tutor.put(`/content/${sub.id}`, { ...video, submit: true }).expect(200)).body.data;
+    const again = (await w.tutor.put(`/content/${sub.id}`, { ...(await fill(w.tutor, video)), submit: true }).expect(200)).body.data;
     expect(again).toMatchObject({ status: "Submitted", recommendation: null, checkerComments: null, checkerId: null });
   });
 

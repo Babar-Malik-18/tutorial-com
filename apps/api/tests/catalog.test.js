@@ -6,6 +6,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Content, User } from "../src/models/index.js";
+import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
 let mongod;
@@ -13,7 +14,7 @@ let app;
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), logger: { error: () => {} } });
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR }), logger: { error: () => {} } });
 });
 afterAll(async () => {
   await mongoose.disconnect();
@@ -56,7 +57,7 @@ async function world() {
 
 /** The real workflow: submit, forward to a Checker, recommend Approve, Admin publishes. */
 async function publish(w, body, tutor = w.tutor) {
-  const sub = (await tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+  const sub = (await tutor.post("/content", { ...(await fill(tutor, body)), submit: true }).expect(201)).body.data;
   await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checkerId }).expect(200);
   await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
   await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);
@@ -68,7 +69,7 @@ describe("public catalogue (M8-FE-1/3/4/6, M5-FE-1)", () => {
     const w = await world();
     expect((await anon.get("/catalog/courses").expect(200)).body.data.items).toEqual([]);
     const draft = (await w.tutor.post("/content", course({ title: "Draft course" })).expect(201)).body.data;
-    const submitted = (await w.tutor.post("/content", { ...course({ title: "Submitted course" }), submit: true }).expect(201)).body.data;
+    const submitted = (await w.tutor.post("/content", { ...(await fill(w.tutor, course({ title: "Submitted course" }))), submit: true }).expect(201)).body.data;
     const id = await publish(w, course({ title: "Published course" }));
     const list = (await anon.get("/catalog/courses").expect(200)).body.data.items;
     expect(list.map((c) => c.title)).toEqual(["Published course"]);
@@ -84,7 +85,7 @@ describe("public catalogue (M8-FE-1/3/4/6, M5-FE-1)", () => {
     const detail = (await anon.get(`/catalog/courses/${id}`).expect(200)).body.data;
     expect(detail.lessonCount).toBe(3);
     const lessons = detail.sections.flatMap((s) => s.lessons);
-    expect(lessons.every((l) => /^l-[a-f0-9]{8}$/.test(l.id))).toBe(true);
+    expect(lessons.every((l) => /^l-[a-f0-9-]{36}$/.test(l.id))).toBe(true);
     expect(new Set(lessons.map((l) => l.id)).size).toBe(3);
     const again = (await anon.get(`/catalog/courses/${id}`).expect(200)).body.data;
     expect(again.sections).toEqual(detail.sections); // ids do not change between reads
