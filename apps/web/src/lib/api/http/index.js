@@ -89,6 +89,15 @@ const wired = {
         clearCache();
       }
     },
+    /** Ends every other device's session; this device gets a fresh one (M1-FE-5). */
+    logoutAll: async () => {
+      await request("/auth/logout-all", { method: "POST" });
+    },
+    /** Permanently deletes the account after a password check (G12). */
+    deleteAccount: async (password) => {
+      await request("/account", { method: "DELETE", body: { password } });
+      clearCache();
+    },
     findUser: () => null, // the server decides roles; hydrate() signs out a dead session
     usersKey: "tutorial-com:http:users",
     grantsKey: "tutorial-com:http:grants",

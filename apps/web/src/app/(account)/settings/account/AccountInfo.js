@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
 import { Badge, Card } from "@/components/ui/display";
 
 const ROLE_LABEL = { student: "Student", tutor: "Tutor", checker: "Content Checker", admin: "Administrator" };
@@ -31,6 +32,7 @@ export function AccountInfo() {
           </dd>
           <dd className="text-caption-md text-muted">Roles are assigned by the platform. Current mode: {ROLE_LABEL[activeMode] ?? "Student"}.</dd>
         </div>
+        {!api.auth.changePassword && (
         <div>
           <dt className="text-caption-md text-muted">Password</dt>
           <dd className="text-body-md">
@@ -39,6 +41,7 @@ export function AccountInfo() {
             </Link>
           </dd>
         </div>
+        )}
       </dl>
     </Card>
   );

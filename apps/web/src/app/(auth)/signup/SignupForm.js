@@ -76,7 +76,24 @@ export function SignupForm() {
           )}
         </div>
         <TextField label="Confirm password" type="password" autoComplete="new-password" required value={values.confirm} onChange={set("confirm")} error={errors.confirm} />
-        <Checkbox label="I agree to the Terms of Service and Privacy Policy." checked={values.terms} onChange={set("terms")} error={errors.terms} />
+        <Checkbox
+          label={
+            <>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+                Terms of use
+              </Link>{" "}
+              and the{" "}
+              <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
+                Privacy notice
+              </Link>
+              .
+            </>
+          }
+          checked={values.terms}
+          onChange={set("terms")}
+          error={errors.terms}
+        />
         <Button type="submit" size="lg" loading={busy}>
           Create account
         </Button>

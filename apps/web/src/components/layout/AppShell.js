@@ -12,6 +12,7 @@ import { NotificationBell } from "./NotificationBell";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
+import { SiteFooter } from "./SiteFooter";
 import { cn } from "@/lib/cn";
 
 function isActive(pathname, href) {
@@ -21,9 +22,13 @@ function isActive(pathname, href) {
 }
 
 function SidebarNav({ area, pathname, onNavigate }) {
+  const { ready, user } = useSession();
+  const guest = ready && !user;
+  // Visitors see only public pages; personal ones would only send them to the sign-in page.
+  const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
   return (
     <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className="flex flex-col gap-4 p-3">
-      {navigation[area].map((section, i) => (
+      {sections.map((section, i) => (
         <div key={section.title ?? i} className={cn(i > 0 && "border-t border-line pt-4")}>
           {section.title && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
           <ul className="flex flex-col gap-0.5">
@@ -65,6 +70,20 @@ function SidebarNav({ area, pathname, onNavigate }) {
           </ul>
         </div>
       ))}
+      {guest && area === "student" && (
+        <div className="rounded-card border border-line bg-neutral-bg p-3">
+          <p className="text-body-md font-semibold text-ink">Learn with an account</p>
+          <p className="mt-1 text-caption-md text-muted">Sign in to enrol, track your progress, save playlists and ask AskTutor about lessons.</p>
+          <div className="mt-3 flex flex-col gap-2">
+            <Button href="/signup" size="sm" onClick={onNavigate}>
+              Create a free account
+            </Button>
+            <Button href="/login" size="sm" variant="secondary" onClick={onNavigate}>
+              Sign in
+            </Button>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }
@@ -289,6 +308,7 @@ export function AppShell({ area, children }) {
 
         <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
           {children}
+          <SiteFooter />
         </main>
       </div>
     </div>

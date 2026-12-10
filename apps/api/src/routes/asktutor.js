@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { ChatMessage, Upload } from "../models/index.js";
+import mongoose from "mongoose";
+import { ChatMessage, Content, Upload } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -75,6 +76,43 @@ export function asktutorRouter({ config, storage, aiTutor }) {
   const perDay = limited(24 * 60 * 60_000, config.ASKTUTOR_PER_DAY, "You have reached today's AskTutor limit. Try again tomorrow.");
 
   router.get("/asktutor/status", auth, (req, res) => ok(res, { available: aiTutor.configured, languages: Object.keys(LANGUAGES) }));
+
+  /** The student's own conversations, newest first, one entry per lesson with its latest messages (M6-FE-8). */
+  router.get(
+    "/asktutor/conversations",
+    auth,
+    handler(async (req, res) => {
+      const groups = await ChatMessage.aggregate([
+        { $match: { userId: req.user._id } },
+        { $sort: { createdAt: -1, _id: -1 } },
+        { $group: { _id: { courseId: "$courseId", lessonId: "$lessonId" }, lastAt: { $first: "$createdAt" }, count: { $sum: 1 }, recent: { $push: { _id: "$_id", role: "$role", text: "$text", phrase: "$phrase", language: "$language", rating: "$rating", createdAt: "$createdAt" } } } },
+        { $sort: { lastAt: -1 } },
+        { $limit: 50 },
+        { $project: { lastAt: 1, count: 1, recent: { $slice: ["$recent", 4] } } },
+      ]);
+      const ids = [...new Set(groups.map((g) => g._id.courseId))].filter((id) => mongoose.isValidObjectId(id));
+      const contents = new Map((await Content.find({ _id: { $in: ids } }).select("type title sections").lean()).map((c) => [String(c._id), c]));
+      const items = groups.flatMap((g) => {
+        const content = contents.get(g._id.courseId);
+        if (!content) return []; // the lesson was removed
+        const lesson = content.type === "Video" ? { title: content.title } : (content.sections ?? []).flatMap((sec) => sec.lessons ?? []).find((l) => l.id === g._id.lessonId);
+        if (!lesson) return [];
+        return [
+          {
+            courseId: g._id.courseId,
+            lessonId: g._id.lessonId,
+            type: content.type,
+            courseTitle: content.title,
+            lessonTitle: lesson.title,
+            count: g.count,
+            lastAt: g.lastAt.toISOString(),
+            messages: g.recent.reverse().map(messageOf),
+          },
+        ];
+      });
+      ok(res, { items });
+    }),
+  );
 
   router.get(
     "/asktutor/history",

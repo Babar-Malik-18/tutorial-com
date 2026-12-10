@@ -262,12 +262,20 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Open question:** D10/CON-4 place translation in the Flask language service; until it exists, translation runs in the Express API behind the same AI adapter. M7-FE-4 (speech-to-text) is not built.
 - **Results:** API 84/84, web Vitest 124/124, real-API Playwright 18/18, mock Playwright 47/47.
 
+## Real platform completion: Phase 8 (account, sign-out and real-world polish), done
+- **Sign-out fix:** the confirm page now ends with a full page load to `/login?signedOut=1` (a client transition could hang on a slow first compile, and the old router cache kept the previous user's pages); the sign-in page confirms it. Root cause of the reported "stuck" sign-out was the Next dev server compiling on first visit; the local web container now runs a production build (`next build && next start`, rebuilt on `docker restart tcom-web`).
+- **Sessions (M1-FE-5):** users carry a `sessionVersion` that is put in the access token and checked on every request. `POST /auth/logout-all` ("Sign out of all other devices") and a password change raise it, so other devices are signed out at once rather than when their 15-minute token expires.
+- **Account deletion (G12, M2-FE-4):** `DELETE /api/v1/account` { password } deletes the account and its personal data (sessions, tokens, enrolments with counter correction, history, likes, comments, playlists, AskTutor chats, notifications, activity, drafts, uploads and their files). Staff accounts (403) and Tutors with published or in-review content (409) are refused with the reason. Settings → Account has the danger-zone form. G12 was listed for a supervisor ruling; built at the user's request for real-world use.
+- **AskTutor chats page (M6-FE-8):** `GET /asktutor/conversations` lists the student's own conversations (newest first, latest 4 messages, lesson and course titles); the page no longer shows the demo "mock assistant" banner in real mode.
+- **Polish:** profile picture control styled (upload/change/remove), stale "mock storage" text shown only in demo mode; visitors see only public navigation plus a sign-in card; site footer with Terms of use and Privacy pages (factual: what is stored, cookies, Gemini, choices), linked from the sign-up consent checkbox.
+- **Results:** API 89/89, web Vitest 124/124, real-API Playwright 18/18, mock Playwright 47/47.
+
 ## Unfinished or blocked
 - **Not built in the backend:** M7-FE-4 automatic subtitle generation from audio (Flask service not started; Tutors upload WebVTT files, and can AI-translate them), M10 payments and withdrawals (need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers:** AI is configured locally (Gemini, user's key in apps/api/.env). Email (Brevo SMTP not activated), payments and payouts are not configured. Video storage is the API's local disk (not durable on free hosting).
 - **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
-- **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
+- **Not built:** Report/Complaints (C09, K11; pending scope ruling); changing the account email (needs re-verification flow).
 
 ## Immediate next task
 Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Optionally: per-lesson subtitle upload and translation in the course wizard (the API already supports lesson tracks).

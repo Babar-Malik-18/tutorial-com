@@ -27,7 +27,7 @@ const ACCESS_TTL = "15m";
 const key = (secret) => new TextEncoder().encode(secret);
 
 export async function signAccessToken(secret, user) {
-  return new SignJWT({ roles: [...user.roles] })
+  return new SignJWT({ roles: [...user.roles], sv: user.sessionVersion ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(user._id ?? user.id))
     .setIssuedAt()

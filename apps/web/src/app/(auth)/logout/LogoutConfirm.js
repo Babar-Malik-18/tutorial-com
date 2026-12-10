@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { LogOut } from "lucide-react";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
@@ -9,7 +8,6 @@ import { Button } from "@/components/ui/Button";
 import { Alert, Card, Skeleton } from "@/components/ui/display";
 
 export function LogoutConfirm() {
-  const router = useRouter();
   const { ready, user, signOut } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -33,7 +31,9 @@ export function LogoutConfirm() {
     try {
       await api.auth.logout(user.id);
       signOut(); // the session is cleared only after the server confirms (M1-FE-5)
-      router.replace("/login");
+      // A full page load, not a client-side transition: it cannot hang on a slow route, and it drops every page the
+      // previous user's browser had cached in memory.
+      window.location.replace("/login?signedOut=1");
     } catch (e) {
       setError(e.message || "We couldn't end your session. You are still signed in; please try again.");
       setBusy(false);

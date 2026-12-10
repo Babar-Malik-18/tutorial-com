@@ -185,6 +185,22 @@ export function authRouter({ config, mailer }) {
     }),
   );
 
+  /** Signs out every other device at once (a lost phone, a shared computer). This device gets a fresh session. */
+  router.post(
+    "/logout-all",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const user = req.user;
+      user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+      await user.save();
+      await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() });
+      await startSession(res, user);
+      await recordActivity(user._id, "Signed out of all other devices");
+      ok(res);
+    }),
+  );
+
   router.get("/me", authenticate(config), (req, res) => ok(res, { user: publicUser(req.user) }));
 
   router.post(
@@ -251,6 +267,7 @@ export function authRouter({ config, mailer }) {
       user.passwordHash = await hashPassword(body.newPassword);
       user.failedLogins = 0;
       user.lockedUntil = null;
+      user.sessionVersion = (user.sessionVersion ?? 0) + 1; // other devices' sign-ins end at once, not when their token expires
       await user.save();
       await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() });
       await startSession(res, user);

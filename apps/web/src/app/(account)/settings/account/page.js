@@ -1,6 +1,8 @@
 import { AccountInfo } from "./AccountInfo";
 import { ChangePasswordForm } from "./ChangePasswordForm";
 import { PasswordSection } from "./PasswordSection";
+import { SessionsSection } from "./SessionsSection";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 
 export const metadata = { title: "Account" };
 
@@ -10,6 +12,8 @@ export default function AccountPage() {
     <div className="flex flex-col gap-6">
       <AccountInfo />
       <PasswordSection form={<ChangePasswordForm />} />
+      <SessionsSection />
+      <DeleteAccountSection />
     </div>
   );
 }

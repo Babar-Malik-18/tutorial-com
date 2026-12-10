@@ -63,6 +63,16 @@ export function LoginForm() {
           Your account is ready. Sign in to continue.
         </Alert>
       )}
+      {params.get("deleted") === "1" && (
+        <Alert tone="success" className="mt-4">
+          Your account and its data were deleted.
+        </Alert>
+      )}
+      {params.get("signedOut") === "1" && (
+        <Alert tone="success" className="mt-4">
+          You&apos;ve signed out. See you next time.
+        </Alert>
+      )}
       {next && (
         <Alert tone="info" className="mt-4">
           Please sign in to continue.

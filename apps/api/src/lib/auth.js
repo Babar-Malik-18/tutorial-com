@@ -23,6 +23,7 @@ export function authenticate(config) {
       if (!payload) return next(unauthorized("Your session has expired. Sign in again."));
       const user = await User.findById(payload.sub);
       if (!user) return next(unauthorized());
+      if ((payload.sv ?? 0) !== (user.sessionVersion ?? 0)) return next(unauthorized("You were signed out. Sign in again."));
       req.user = user;
       next();
     } catch (error) {

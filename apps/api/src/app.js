@@ -17,6 +17,7 @@ import { mediaRouter } from "./routes/media.js";
 import { asktutorRouter } from "./routes/asktutor.js";
 import { analyticsRouter } from "./routes/analytics.js";
 import { subtitlesRouter } from "./routes/subtitles.js";
+import { accountRouter } from "./routes/account.js";
 import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
@@ -51,7 +52,7 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1", catalogRouter());
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor }), contentRouter({ config }), applicationsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

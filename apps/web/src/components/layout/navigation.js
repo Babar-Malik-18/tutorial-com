@@ -34,11 +34,12 @@ export const navigation = {
       items: [
         { label: "Home", href: "/", icon: Home },
         { label: "Explore", href: "/explore", icon: Compass },
-        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, private: true },
       ],
     },
     {
       title: "You",
+      private: true, // hidden from visitors who are not signed in
       items: [
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
         { label: "Your Profile", href: "/profile", icon: User },
@@ -49,6 +50,7 @@ export const navigation = {
     },
     {
       title: "AI Features",
+      private: true,
       items: [{ label: "AskTutor AI Chat", href: "/asktutor", icon: MessageSquareText }],
     },
   ],

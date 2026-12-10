@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Camera } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
@@ -59,6 +60,19 @@ export function EditProfileForm() {
     }
   };
 
+  const removePicture = async () => {
+    setMessage(null);
+    setPictureBusy(true);
+    try {
+      await api.profiles.removePicture(user.id);
+      setMessage({ tone: "success", text: "Profile picture removed." });
+    } catch (e) {
+      setMessage({ tone: "danger", text: e.message });
+    } finally {
+      setPictureBusy(false);
+    }
+  };
+
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
   return (
@@ -72,26 +86,36 @@ export function EditProfileForm() {
       <div className="mt-5 flex flex-wrap items-center gap-4">
         <Avatar name={values.name || user.name} size="xl" src={profile.picture} />
         <div className="min-w-0 max-w-full">
-          <label htmlFor="picture" className="block text-body-md font-medium text-ink">
-            Profile picture
-          </label>
-          <input
-            id="picture"
-            type="file"
-            accept={PICTURE_TYPES.join(",")}
-            disabled={pictureBusy}
-            onChange={(e) => {
-              choosePicture(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-            className="mt-1 block w-full max-w-full text-body-md file:mr-3 file:rounded-control file:border-0 file:bg-primary file:px-3 file:py-1.5 file:font-medium file:text-white"
-          />
-          <p className="mt-1 text-caption-md text-muted">JPEG, PNG or WebP, up to {PICTURE_MAX_BYTES / 1048576} MB. Mock storage: kept in this browser only.</p>
-          {profile.picture && (
-            <Button variant="ghost" size="sm" className="mt-1" onClick={() => api.profiles.removePicture(user.id)}>
-              Remove picture
-            </Button>
-          )}
+          <p className="text-body-md font-medium text-ink">Profile picture</p>
+          <p className="text-caption-md text-muted">Shown on your profile and next to your comments. JPEG, PNG or WebP, up to {PICTURE_MAX_BYTES / 1048576} MB.</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {/* The real file input is visually hidden; its label is styled as the button, so it stays keyboard and screen-reader friendly. */}
+            <input
+              id="picture"
+              type="file"
+              accept={PICTURE_TYPES.join(",")}
+              disabled={pictureBusy}
+              className="peer sr-only"
+              onChange={(e) => {
+                choosePicture(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <label
+              htmlFor="picture"
+              aria-disabled={pictureBusy}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 text-body-md font-medium text-ink hover:bg-neutral-bg peer-focus-visible:ring-2 peer-focus-visible:ring-primary aria-disabled:cursor-wait aria-disabled:opacity-60"
+            >
+              <Camera className="size-4" aria-hidden="true" />
+              {pictureBusy ? "Uploading…" : profile.picture ? "Change photo" : "Upload photo"}
+            </label>
+            {profile.picture && (
+              <Button variant="ghost" size="sm" disabled={pictureBusy} onClick={removePicture}>
+                Remove
+              </Button>
+            )}
+          </div>
+          {api.uploads.mock && <p className="mt-1 text-caption-md text-muted">Demo mode: the picture is kept in this browser only.</p>}
         </div>
       </div>
       <form noValidate onSubmit={save} className="mt-6 flex flex-col gap-4">

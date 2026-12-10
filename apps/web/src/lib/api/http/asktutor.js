@@ -24,6 +24,8 @@ export const httpAskTutor = {
     });
     return status;
   },
+  /** The student's own conversations, newest first, one per lesson (M6-FE-8). */
+  conversations: async () => (await request("/asktutor/conversations")).items,
   async load(userId, lessonId) {
     const { items } = await request(`/asktutor/history?lessonId=${encodeURIComponent(lessonId)}`);
     putCache(chatKey(userId, lessonId), items);

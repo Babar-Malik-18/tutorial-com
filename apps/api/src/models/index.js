@@ -15,6 +15,7 @@ const userSchema = new Schema(
     emailVerified: { type: Boolean, default: false },
     failedLogins: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
+    sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     // Profile (M2-FE-1/2/5) and settings (M2-FE-3/4/6, M9-FE-6)
     headline: { type: String, default: "", maxlength: 100 },
     bio: { type: String, default: "", maxlength: 500 },
