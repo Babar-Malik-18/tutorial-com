@@ -255,11 +255,11 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Student, Checker and Admin dashboards (M9-FE-1, M9-FE-4):** already read real data in real-API mode (enrolments and progress, review queue, submissions).
 - **Results:** API 80/80, web Vitest 124/124, real-API Playwright 18/18.
 
-- **Not built in the backend:** M7 automatic subtitle generation and translation (Flask service not started; Tutors upload WebVTT files instead), M10 payments and withdrawals (need Stripe test keys and supervisor decisions).
+- **Not built in the backend:** M7-FE-4 automatic subtitle generation from audio (Flask service not started; Tutors upload WebVTT files, and can AI-translate them), M10 payments and withdrawals (need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers not configured (kept disabled):** email, AI, payments and payouts, video storage.
 - **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
 - **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
 
 ## Immediate next task
-Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Live Gemini check once GEMINI_API_KEY is in apps/api/.env.
+Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Optionally: per-lesson subtitle upload and translation in the course wizard (the API already supports lesson tracks).

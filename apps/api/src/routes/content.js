@@ -85,7 +85,7 @@ async function ownTracks(user, tracks, field) {
     const found = isId(t?.uploadId) ? await Upload.findOne({ _id: t.uploadId, ownerId: user._id, kind: "subtitle" }) : null;
     const message = "That subtitle upload could not be used. Upload the file again.";
     if (!found || out.some((o) => o.language === found.language)) throw new ApiError(400, "VALIDATION_ERROR", message, { [field]: message });
-    out.push({ language: found.language, uploadId: String(found._id), name: found.name });
+    out.push({ language: found.language, uploadId: String(found._id), name: found.name, machineTranslated: Boolean(found.translatedFrom) });
   }
   return out;
 }

@@ -186,6 +186,7 @@ const uploadSchema = new Schema(
     sizeBytes: { type: Number, required: true, min: 0 },
     durationSec: { type: Number, default: 0, min: 0 }, // reported by the Tutor's browser; the API does not decode video
     language: { type: String, default: null },
+    translatedFrom: { type: String, default: null }, // set when the track is an AI translation of another track (M7-FE-3)
     storageKey: { type: String, required: true, unique: true },
   },
   { timestamps: true },

@@ -1,6 +1,6 @@
 import { ApiError } from "../errors";
 import { parseVtt } from "@/lib/vtt";
-import { BASE_URL, csrfToken, refreshSession } from "./remote";
+import { BASE_URL, csrfToken, refreshSession, request } from "./remote";
 
 /**
  * Video and subtitle files (M3-FE-1, M4-FE-1, M7-FE-4). Files are sent to the API, which stores them and checks them
@@ -70,6 +70,8 @@ export const httpUploads = {
     return putFile("/uploads/video", file, { "x-file-name": encodeURIComponent(file.name), "x-duration-sec": String(durationSec) }, onProgress);
   },
   uploadSubtitle: (file, language, { onProgress } = {}) => putFile(`/uploads/subtitle?language=${encodeURIComponent(language)}`, file, { "x-file-name": encodeURIComponent(file.name) }, onProgress, { contentType: "text/vtt" }), // some systems report no type for .vtt files
+  /** Machine-translates one of the Tutor's own subtitle tracks into another language; the result is a new track (M7-FE-3). */
+  translateSubtitle: (uploadId, language) => request(`/uploads/subtitle/${encodeURIComponent(uploadId)}/translate`, { method: "POST", body: { language } }),
   /** The address a <video> element streams from. The browser sends the sign-in cookie; the API decides who may watch. */
   mediaUrl: (uploadId) => `${BASE_URL}/media/${uploadId}`,
   /** A subtitle file's cues. Throws when it cannot be read. */

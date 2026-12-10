@@ -18,7 +18,7 @@ const PHRASE_MAX = 200;
 const CONTEXT_WINDOW_SEC = 30;
 const CONTEXT_MAX_CHARS = 4000;
 const MEMORY = 6; // earlier messages sent back to the model, so follow-up questions make sense
-const LANGUAGES = { en: "English", ur: "Urdu", hi: "Hindi", bn: "Bengali", zh: "Simplified Chinese" };
+export const LANGUAGES = { en: "English", ur: "Urdu", hi: "Hindi", bn: "Bengali", zh: "Simplified Chinese" };
 
 const id = z.string().trim().min(1).max(100);
 const askBody = z.object({

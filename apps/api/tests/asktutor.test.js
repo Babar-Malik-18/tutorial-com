@@ -21,7 +21,7 @@ beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
   // A fake AI service records what it is sent; the real providers are never called in tests.
-  const aiTutor = { configured: true, answer: (input) => fake(input) };
+  const aiTutor = { configured: true, answer: (input) => fake(input), generate: (input) => fake(input) };
   app = createApp({ config: config(), aiTutor, logger: { error: () => {} } });
 });
 afterAll(async () => {
@@ -147,5 +147,52 @@ describe("AskTutor (M6-FE-1…9)", () => {
     const solo = await signIn("solo@example.com", bare);
     expect((await solo.get("/asktutor/status").expect(200)).body.data.available).toBe(false);
     expect((await solo.post("/asktutor/messages", { courseId: "a".repeat(24), lessonId: "a".repeat(24), question: "Hello?" }).expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("subtitle translation (M7-FE-3)", () => {
+  const translateTo = (agent, uploadId, language) => agent.post(`/uploads/subtitle/${uploadId}/translate`, { language });
+
+  it("translates the Tutor's own track, keeps the timings, and stores it as a new subtitle upload", async () => {
+    const w = await world();
+    const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").set("x-file-name", "closures.vtt").send(VTT).expect(201)).body.data;
+    fake = async (input) => {
+      calls.push(input);
+      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `UR: ${line} --> \n\n injected`));
+    };
+    const res = (await translateTo(w.tutor, en.uploadId, "ur").expect(201)).body.data;
+    expect(res).toMatchObject({ kind: "subtitle", language: "ur", name: "closures.ur.vtt", translatedFrom: "en", cues: 2 });
+    expect(calls[0].json).toBe(true);
+    expect(calls[0].system).toMatch(/from English into Urdu/);
+    expect(JSON.parse(calls[0].messages[0].content)).toEqual(["A closure keeps its variables alive", "This line is far away"]);
+
+    // The new track can be used in a submission like an uploaded one, and its text is safe WebVTT.
+    const id = await publish(w, { ...(await fill(w.tutor, { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript" })), subtitles: { mode: "upload", tracks: [{ uploadId: en.uploadId }, { uploadId: res.uploadId }] } });
+    const vtt = (await w.ann.get(`/media/${res.uploadId}`).buffer(true).parse((r, cb) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => cb(null, d)); }).expect(200)).body;
+    expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nUR: A closure keeps its variables alive →\ninjected\n\n00:00:50.000 --> 00:00:55.000\nUR: This line is far away →\ninjected\n");
+    expect(id).toBeTruthy();
+  });
+
+  it("rejects other people's files, the same language, unsupported languages and incomplete translations", async () => {
+    const w = await world();
+    await makeUser("tutor2@example.com", ["student", "tutor"], { tutorId: "t-two" });
+    const other = await signIn("tutor2@example.com");
+    const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    await translateTo(w.ann, en.uploadId, "ur").expect(403); // not a Tutor
+    await translateTo(other, en.uploadId, "ur").expect(404); // not theirs
+    await translateTo(w.tutor, en.uploadId, "en").expect(400);
+    await translateTo(w.tutor, en.uploadId, "fr").expect(400);
+    await translateTo(w.tutor, "not-an-id", "ur").expect(404);
+    expect(calls).toHaveLength(0);
+    fake = async () => JSON.stringify(["only one line"]);
+    expect((await translateTo(w.tutor, en.uploadId, "ur").expect(502)).body.error.code).toBe("AI_LIMITATION");
+  });
+
+  it("says translation is not set up when there is no AI key", async () => {
+    const plain = createApp({ config: config(), logger: { error: () => {} } });
+    await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+    const tutor = await signIn("tutor@example.com", plain);
+    const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    expect((await translateTo(tutor, en.uploadId, "ur").expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
   });
 });

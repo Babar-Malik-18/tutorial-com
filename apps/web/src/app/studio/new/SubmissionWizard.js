@@ -10,7 +10,7 @@ import { formatPrice } from "@/lib/format";
 import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateAttachment, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
-import { Alert, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
+import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
 import { Stepper } from "@/components/ui/Stepper";
 
 const STEPS = {
@@ -451,7 +451,7 @@ function LiveSubtitles({ form, errors, set }) {
     const invalid = validateAttachment("subtitles", file);
     if (invalid) return setProblem(invalid);
     setProblem(null);
-    setBusy(language);
+    setBusy({ code: language, label: "Uploading…" });
     try {
       const saved = await api.uploads.uploadSubtitle(file, language);
       update([...tracks.filter((t) => t.language !== language), { language, uploadId: saved.uploadId, name: saved.name }]);
@@ -461,10 +461,26 @@ function LiveSubtitles({ form, errors, set }) {
       setBusy(null);
     }
   };
+  // Machine translation from an uploaded track (M7-FE-3): English when there is one, otherwise the first track.
+  const source = tracks.find((t) => t.language === "en") ?? tracks[0];
+  const sourceLabel = source ? (languages.find((l) => l.code === source.language)?.label ?? source.language) : null;
+  const canTranslate = Boolean(source && api.uploads.translateSubtitle);
+  const translate = async (language) => {
+    setProblem(null);
+    setBusy({ code: language, label: "Translating… this can take up to a minute" });
+    try {
+      const saved = await api.uploads.translateSubtitle(source.uploadId, language);
+      update([...tracks.filter((t) => t.language !== language), { language, uploadId: saved.uploadId, name: saved.name, machineTranslated: true }]);
+    } catch (error) {
+      setProblem(error.message);
+    } finally {
+      setBusy(null);
+    }
+  };
   return (
     <fieldset className="flex flex-col gap-3 rounded-card border border-line p-4">
       <legend className="px-1 text-body-md font-semibold text-ink">Subtitles (optional)</legend>
-      <p className="text-caption-md text-muted">Upload a WebVTT (.vtt) file for each language you can provide. Learners can switch between the languages you add. Automatic subtitles are not available yet.</p>
+      <p className="text-caption-md text-muted">Upload a WebVTT (.vtt) file for each language you can provide. Learners can switch between the languages you add. After you upload one, you can have the others translated automatically by AI, keeping your timings; check them before you submit. Automatic subtitles from the audio are not available yet.</p>
       {languages.map((l) => {
         const track = tracks.find((t) => t.language === l.code);
         return (
@@ -473,14 +489,24 @@ function LiveSubtitles({ form, errors, set }) {
             {track ? (
               <span className="flex items-center gap-2 text-muted">
                 {track.name}
+                {track.machineTranslated && <Badge tone="info">AI translated</Badge>}
                 <Button variant="ghost" size="sm" aria-label={`Remove the ${l.label} subtitles`} onClick={() => update(tracks.filter((t) => t.language !== l.code))}>
                   Remove
                 </Button>
               </span>
-            ) : busy === l.code ? (
-              <span className="text-muted">Uploading…</span>
+            ) : busy?.code === l.code ? (
+              <span className="text-muted" role="status">
+                {busy.label}
+              </span>
             ) : (
-              <input type="file" accept=".vtt,text/vtt" disabled={Boolean(busy)} aria-label={`Subtitle file for ${l.label}`} onChange={(e) => upload(l.code, e.target.files?.[0])} className="max-w-64 text-caption-md" />
+              <span className="flex flex-wrap items-center gap-2">
+                {canTranslate && (
+                  <Button variant="secondary" size="sm" disabled={Boolean(busy)} onClick={() => translate(l.code)}>
+                    Translate from {sourceLabel}
+                  </Button>
+                )}
+                <input type="file" accept=".vtt,text/vtt" disabled={Boolean(busy)} aria-label={`Subtitle file for ${l.label}`} onChange={(e) => upload(l.code, e.target.files?.[0])} className="max-w-64 text-caption-md" />
+              </span>
             )}
           </div>
         );

@@ -21,9 +21,12 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await page.getByLabel(/^Title/).fill(title);
   await page.getByLabel(/^Description/).fill("A real uploaded lesson, checked end to end through the browser.");
   await page.getByLabel(/^Programming language/).selectOption({ index: 1 });
-  await expect(page.getByText(/Automatic subtitles are not available/)).toBeVisible();
+  await expect(page.getByText(/Automatic subtitles from the audio are not available/)).toBeVisible();
   await page.getByLabel("Subtitle file for English").setInputFiles({ name: "en.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_EN) });
   await expect(page.getByText("en.vtt")).toBeVisible();
+  // With no AI key on this server, translation says so and adds nothing (M7-FE-3).
+  await page.getByRole("button", { name: "Translate from English" }).first().click();
+  await expect(page.getByText(/Translation is not set up on this server/)).toBeVisible();
   await page.getByLabel(/Subtitle file for اردو/).setInputFiles({ name: "ur.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_UR) });
   await expect(page.getByText("ur.vtt")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();

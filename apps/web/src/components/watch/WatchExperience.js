@@ -141,7 +141,8 @@ function DemoWatch({ userId, lesson, courseId, children }) {
 function LiveWatch({ userId, lesson, courseId, children }) {
   const languages = api.subtitles.listLanguages();
   const tracks = lesson.subtitleTracks ?? [];
-  const offered = languages.filter((l) => tracks.some((t) => t.language === l.code));
+  // An AI-translated track says so, so learners know it was not written by the Tutor (M7-FE-3).
+  const offered = languages.filter((l) => tracks.some((t) => t.language === l.code)).map((l) => (tracks.find((t) => t.language === l.code)?.machineTranslated ? { ...l, label: `${l.label} (AI translated)` } : l));
   const stored = useStoredValue(api.preferences.languageKey(userId), "en");
   const language = stored === "off" ? "off" : offered.some((l) => l.code === stored) ? stored : ((offered.find((l) => l.code === "en") ?? offered[0])?.code ?? "off");
   const videoRef = useRef(null);
@@ -236,7 +237,7 @@ function LiveWatch({ userId, lesson, courseId, children }) {
         )}
       </div>
       <p className="mt-2 text-caption-md text-muted">
-        {offered.length > 0 ? "Subtitles are the files the Tutor uploaded. Your choice is remembered." : "The Tutor has not uploaded subtitles for this video."}
+        {offered.length > 0 ? "Subtitles come from the Tutor; languages marked AI translated were translated automatically and reviewed with the lesson. Your choice is remembered." : "The Tutor has not uploaded subtitles for this video."}
       </p>
 
       {children}

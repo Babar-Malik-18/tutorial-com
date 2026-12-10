@@ -56,7 +56,7 @@ const courseSummary = (c, tutors) => ({
 });
 /** What a lesson tells the public: whether it has a video (and which file to request, which is still access-checked), not the file's storage details. */
 const lessonView = (l) => ({ id: l.id, title: l.title, durationSec: l.durationSec ?? 0, isFreePreview: Boolean(l.isFreePreview), videoId: l.file?.uploadId ?? null, subtitleTracks: tracksOf(l.subtitles) });
-const tracksOf = (subtitles) => (subtitles?.tracks ?? []).map((t) => ({ language: t.language, uploadId: t.uploadId }));
+const tracksOf = (subtitles) => (subtitles?.tracks ?? []).map((t) => ({ language: t.language, uploadId: t.uploadId, machineTranslated: Boolean(t.machineTranslated) }));
 const courseDetail = (c, tutors) => ({ ...courseSummary(c, tutors), sections: (c.sections ?? []).map((s) => ({ id: s.id, title: s.title, lessons: (s.lessons ?? []).map(lessonView) })) });
 
 const videoSummary = (c, tutors) => ({

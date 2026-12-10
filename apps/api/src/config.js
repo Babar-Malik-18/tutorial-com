@@ -26,6 +26,7 @@ const schema = z.object({
   AI_MAX_TOKENS: z.coerce.number().int().positive().default(2048),
   ASKTUTOR_PER_MINUTE: z.coerce.number().int().positive().default(10),
   ASKTUTOR_PER_DAY: z.coerce.number().int().positive().default(100),
+  TRANSLATE_PER_DAY: z.coerce.number().int().positive().default(20),
   // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
   DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })

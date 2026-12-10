@@ -193,6 +193,22 @@ paths:
       description: "Signed in only. Visible to the file's owner, Admins, the assigned Checker while the item is under review, and, once published, to any signed-in user for a standalone video, or to enrolled students (and everyone, for a free preview) for a course lesson. Files that are not available to the caller answer 404."
       parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }, { name: Range, in: header, required: false, schema: { type: string, example: "bytes=0-1023" } }]
       responses: { "200": { description: The whole file }, "206": { description: The requested range }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not found or not available }, "416": { description: Range not satisfiable } }
+  /uploads/subtitle/{uploadId}/translate:
+    post:
+      tags: [Media]
+      summary: AI-translate one of the Tutor's own subtitle tracks into another supported language (M7-FE-3)
+      parameters:
+        - { name: uploadId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [language], properties: { language: { type: string, enum: [en, ur, hi, bn, zh] } } } } }
+      responses:
+        "201": { description: The new subtitle upload, with translatedFrom and the cue count }
+        "400": { description: Same or unsupported language, or no readable cues }
+        "404": { description: Not the Tutor's own subtitle upload }
+        "429": { description: Daily translation limit reached }
+        "502": { description: The AI answer was incomplete; nothing saved }
+        "503": { description: No AI key configured }
   /analytics/tutor:
     get:
       tags: [Analytics]

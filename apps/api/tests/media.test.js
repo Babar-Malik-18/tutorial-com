@@ -253,7 +253,7 @@ describe("subtitles (M7-FE-4, M7-FE-1)", () => {
     await w.checker.post(`/reviews/${submitted.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
     await w.admin.post(`/reviews/${submitted.id}/decision`, { decision: "Publish" }).expect(200);
     const lesson = (await request(app).get(`/api/v1/catalog/courses/${submitted.id}`)).body.data.sections[0].lessons[1];
-    expect(lesson.subtitleTracks).toEqual([{ language: "en", uploadId: en.uploadId }]);
+    expect(lesson.subtitleTracks).toEqual([{ language: "en", uploadId: en.uploadId, machineTranslated: false }]);
     expect(JSON.parse((await fetchMedia(w.bob, en.uploadId).expect(403)).body.toString()).error.code).toBe("FORBIDDEN");
     await w.bob.post("/learning/enroll", { courseId: submitted.id }).expect(201);
     await fetchMedia(w.bob, en.uploadId).expect(200);
