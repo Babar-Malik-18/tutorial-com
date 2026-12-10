@@ -14,6 +14,8 @@ describe("parseVtt (AskTutor context)", () => {
     const hostile = `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n${"<".repeat(500_000)}`;
     const started = Date.now();
     parseVtt(hostile);
+    const longTiming = `WEBVTT\n\n${"1".repeat(400_000)} --> 00:00:02.000\nText`;
+    expect(parseVtt(longTiming)).toEqual([]); // an over-long timing line is skipped, not matched
     expect(Date.now() - started).toBeLessThan(500);
   });
 });

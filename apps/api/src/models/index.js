@@ -187,6 +187,7 @@ const uploadSchema = new Schema(
     durationSec: { type: Number, default: 0, min: 0 }, // reported by the Tutor's browser; the API does not decode video
     language: { type: String, default: null },
     translatedFrom: { type: String, default: null }, // set when the track is an AI translation of another track (M7-FE-3)
+    sourceUploadId: { type: Schema.Types.ObjectId, default: null }, // the track it was translated from, so a repeat request reuses it
     storageKey: { type: String, required: true, unique: true },
   },
   { timestamps: true },
@@ -220,6 +221,10 @@ export const ChatMessage = mongoose.models.ChatMessage ?? mongoose.model("ChatMe
 /** When a view was last counted for a user and lesson. Kept apart from History so that clearing or pruning history cannot reset the 24-hour window. */
 const viewMarkSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, lessonId: { type: String, required: true }, countedAt: { type: Date, required: true } });
 viewMarkSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+/** One subtitle translation attempt, recorded before the AI is called, so failed attempts count against the daily budget too (M7-FE-3). */
+const translationRunSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, cues: { type: Number, required: true, min: 0 }, createdAt: { type: Date, default: Date.now } });
+translationRunSchema.index({ userId: 1, createdAt: -1 });
+export const TranslationRun = mongoose.models.TranslationRun ?? mongoose.model("TranslationRun", translationRunSchema);
 export const ViewMark = mongoose.models.ViewMark ?? mongoose.model("ViewMark", viewMarkSchema);
 export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
 export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);

@@ -253,11 +253,19 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Tutor analytics (M9-FE-2, M9-FE-5):** `GET /api/v1/analytics/tutor` (Tutor only, own published content only) counts from stored records: views (once per student and lesson per 24 h), enrolments, completions, average progress (completed / lessons x 100, averaged over enrolments; null with no enrolments), likes, comments and AskTutor questions. Watch time and revenue are not recorded, so they are not reported. The Tutor dashboard shows these per item; while loading or on failure it shows "…" or "Unavailable" with a retry, never zeros. The demo mode reports only the sample catalogue's views and enrolments and marks the rest "Not recorded".
 - **AskTutor hardening (security review):** the per-minute and new daily limit (`ASKTUTOR_PER_DAY`, default 100) run after validation and the access check, directly before the AI call, and every AI call counts, including failed ones; VTT tag stripping is linear and cue text capped; AI failure logs carry only status, error kind and provider code.
 - **Student, Checker and Admin dashboards (M9-FE-1, M9-FE-4):** already read real data in real-API mode (enrolments and progress, review queue, submissions).
-- **Results:** API 80/80, web Vitest 124/124, real-API Playwright 18/18.
+- **Results:** API 80/80, web Vitest 124/124, real-API Playwright 18/18, mock Playwright 47/47.
 
+## Real platform completion: Phase 7 (M7 subtitle translation, live Gemini), done
+- **Live AI check:** with the user's GEMINI_API_KEY in apps/api/.env, a real AskTutor question (about 3.8 s) and a real JSON subtitle translation into Urdu (about 1 s, code terms kept) succeeded through the adapter. Automated tests use a fake AI client.
+- **Subtitle translation (M7-FE-3):** `POST /api/v1/uploads/subtitle/:uploadId/translate` { language } (Tutor, own subtitle uploads only). Cue timings are kept; text goes to the AI in batches of 40 as a JSON array and is checked line for line; an incomplete answer saves nothing (502). The result is a new subtitle Upload with `translatedFrom` and `sourceUploadId`, attached like any track, so it goes through Checker and Admin review. The wizard offers "Translate from English" per missing language; translated tracks show an "AI translated" badge, and the player labels them "(AI translated)".
+- **Spend limits (security review):** a repeat request for the same track and language reuses the earlier translation; `TRANSLATE_PER_DAY` requests (default 20) and `TRANSLATE_CUES_PER_DAY` subtitle lines (default 3000) per Tutor, the line budget charged before the AI call (TranslationRun records) so failed attempts count; one translation per Tutor at a time; 5-minute deadline; the loop stops if the Tutor disconnects. VTT timing lines use an anchored, bounded pattern and are skipped above 200 characters.
+- **Open question:** D10/CON-4 place translation in the Flask language service; until it exists, translation runs in the Express API behind the same AI adapter. M7-FE-4 (speech-to-text) is not built.
+- **Results:** API 84/84, web Vitest 124/124, real-API Playwright 18/18, mock Playwright 47/47.
+
+## Unfinished or blocked
 - **Not built in the backend:** M7-FE-4 automatic subtitle generation from audio (Flask service not started; Tutors upload WebVTT files, and can AI-translate them), M10 payments and withdrawals (need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
-- **Providers not configured (kept disabled):** email, AI, payments and payouts, video storage.
+- **Providers:** AI is configured locally (Gemini, user's key in apps/api/.env). Email (Brevo SMTP not activated), payments and payouts are not configured. Video storage is the API's local disk (not durable on free hosting).
 - **Not run:** Firefox, WebKit, Lighthouse; GitHub Actions workflows not yet seen running on GitHub.
 - **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
 

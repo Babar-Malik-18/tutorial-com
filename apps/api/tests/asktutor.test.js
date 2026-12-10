@@ -188,6 +188,24 @@ describe("subtitle translation (M7-FE-3)", () => {
     expect((await translateTo(w.tutor, en.uploadId, "ur").expect(502)).body.error.code).toBe("AI_LIMITATION");
   });
 
+  it("reuses an earlier translation, and charges a daily budget in subtitle lines before calling the AI", async () => {
+    const budgetApp = createApp({ config: config({ TRANSLATE_CUES_PER_DAY: "3" }), aiTutor: { configured: true, answer: (i) => fake(i), generate: (i) => fake(i) }, logger: { error: () => {} } });
+    await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+    const tutor = await signIn("tutor@example.com", budgetApp);
+    const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    fake = async (input) => {
+      calls.push(input);
+      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `T: ${line}`));
+    };
+    const first = (await translateTo(tutor, en.uploadId, "ur").expect(201)).body.data;
+    const again = (await translateTo(tutor, en.uploadId, "ur").expect(200)).body.data;
+    expect(again).toMatchObject({ uploadId: first.uploadId, reused: true });
+    expect(calls).toHaveLength(1);
+    // 2 lines used of 3: another 2-line translation is over budget and never reaches the AI.
+    expect((await translateTo(tutor, en.uploadId, "hi").expect(429)).body.error.code).toBe("RATE_LIMITED");
+    expect(calls).toHaveLength(1);
+  });
+
   it("says translation is not set up when there is no AI key", async () => {
     const plain = createApp({ config: config(), logger: { error: () => {} } });
     await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
