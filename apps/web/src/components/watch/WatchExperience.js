@@ -249,7 +249,7 @@ function LiveWatch({ userId, lesson, courseId, children }) {
             <p className="mt-1 text-body-md text-muted">{offered.length > 0 && language !== "off" ? "Loading the transcript…" : "A transcript appears here when the Tutor has uploaded subtitles and they are switched on."}</p>
           </Card>
         )}
-        <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} />
+        <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} open={panelOpen} onToggle={() => setPanelOpen((o) => !o)} getTime={() => videoRef.current?.currentTime} />
       </div>
     </section>
   );
@@ -291,7 +291,7 @@ function Transcript({ cues, dir, lang, activeIndex, onSeek, onAsk }) {
   );
 }
 
-function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, onToggle }) {
+function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, onToggle, getTime }) {
   const history = useStoredValue(api.askTutor.chatKey(userId, lesson.id), []);
   const [question, setQuestion] = useState("");
   const languages = api.subtitles.listLanguages();
@@ -299,13 +299,25 @@ function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, 
   const resources = api.askTutor.recommend(courseId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [available, setAvailable] = useState(api.askTutor.mock ? true : null);
+
+  // With the real API: is an AI service configured, and the student's earlier conversation about this lesson.
+  useEffect(() => {
+    if (api.askTutor.mock || !open) return;
+    let live = true;
+    api.askTutor.status().then((s) => live && setAvailable(s.available));
+    api.askTutor.load(userId, lesson.id).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open, userId, lesson.id]);
 
   const send = async (event) => {
     event.preventDefault();
     setError(null);
     setBusy(true);
     try {
-      await api.askTutor.ask(userId, lesson, { question, phrase, language: replyLanguage });
+      await api.askTutor.ask(userId, lesson, { question, phrase, language: replyLanguage, courseId, time: getTime?.() });
       setQuestion("");
       onClearPhrase();
     } catch (e) {
@@ -315,9 +327,9 @@ function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, 
     }
   };
 
-  const rate = (id, rating) => {
+  const rate = async (id, rating) => {
     try {
-      api.askTutor.rate(userId, lesson.id, id, rating);
+      await api.askTutor.rate(userId, lesson.id, id, rating);
     } catch (e) {
       setError(e.message);
     }
@@ -337,9 +349,15 @@ function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, 
         <div id="asktutor-body" className="mt-3">
           {api.askTutor.mock && (
             <Alert tone="warning" className="mb-3">
-              Mock assistant: replies are samples. No AI service is connected yet (M6, later phase).
+              Mock assistant: replies are samples. No AI service is connected in this demo.
             </Alert>
           )}
+          {available === false && (
+            <Alert tone="warning" className="mb-3">
+              AskTutor is not set up on this server yet: no AI service key is configured, so questions can&apos;t be answered.
+            </Alert>
+          )}
+          {!api.askTutor.mock && available && <p className="mb-2 text-caption-md text-muted">Answers are written by an AI model using this lesson&apos;s details and subtitles. Check important points against the lesson.</p>}
           <ul className="max-h-64 space-y-3 overflow-y-auto" aria-live="polite" aria-label="Conversation">
             {history.length === 0 && <li className="text-body-md text-muted">Ask a question about this lesson, or pick a phrase from the transcript.</li>}
             {history.map((m) => (
@@ -410,7 +428,7 @@ function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, open, 
               <span className="text-caption-md text-muted">
                 {question.length}/{ASK_LIMIT}
               </span>
-              <Button type="submit" variant="ai" size="sm" loading={busy}>
+              <Button type="submit" variant="ai" size="sm" loading={busy} disabled={available === false}>
                 <SendHorizontal className="size-4" aria-hidden="true" /> Ask
               </Button>
             </div>

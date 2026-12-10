@@ -16,6 +16,7 @@ tags:
   - { name: Learning }
   - { name: Engagement }
   - { name: Media }
+  - { name: AskTutor }
   - { name: Policy }
   - { name: Content }
   - { name: Review }
@@ -192,6 +193,14 @@ paths:
       description: "Signed in only. Visible to the file's owner, Admins, the assigned Checker while the item is under review, and, once published, to any signed-in user for a standalone video, or to enrolled students (and everyone, for a free preview) for a course lesson. Files that are not available to the caller answer 404."
       parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }, { name: Range, in: header, required: false, schema: { type: string, example: "bytes=0-1023" } }]
       responses: { "200": { description: The whole file }, "206": { description: The requested range }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not found or not available }, "416": { description: Range not satisfiable } }
+  /asktutor/status:
+    get: { tags: [AskTutor], summary: "Whether an AI service is configured (M6)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /asktutor/history:
+    get: { tags: [AskTutor], summary: "The caller's own conversation about a lesson (M6-FE-6)", parameters: [{ name: lessonId, in: query, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /asktutor/messages:
+    post: { tags: [AskTutor], summary: "Ask about a lesson, optionally about a subtitle phrase, in en/ur/hi/bn/zh (M6-FE-1…4, 9). Context: lesson title, description and subtitles within ±30 s of time. Rate-limited per user.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" }, "429": { description: Too many questions }, "502": { description: "AI refusal, timeout or failure: the limitation message (ERR-02)" }, "503": { description: No AI service configured } } }
+  /asktutor/messages/{messageId}/rating:
+    put: { tags: [AskTutor], summary: "Rate an answer helpful or not helpful (M6-FE-7)", parameters: [{ name: messageId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not the caller's answer } } }
   /content:
     get: { tags: [Content], summary: "Own content (Tutor), assigned content (Checker) or all content (Admin)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post:

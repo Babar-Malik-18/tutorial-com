@@ -17,11 +17,13 @@ const schema = z.object({
   UPLOAD_DIR: z.string().min(1).default("uploads"),
   UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
   VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(3600),
-  // AskTutor (M6, D9). Without ANTHROPIC_API_KEY the feature reports that it is not set up. The key stays on the server.
+  // AskTutor (M6, D9). Gemini is used when GEMINI_API_KEY is set, else Claude when ANTHROPIC_API_KEY is set; with neither, AskTutor says it is not set up.
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
   ANTHROPIC_API_KEY: z.string().min(1).optional(),
   AI_MODEL: z.string().min(1).default("claude-opus-5-5"),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
-  AI_MAX_TOKENS: z.coerce.number().int().positive().default(800),
+  AI_MAX_TOKENS: z.coerce.number().int().positive().default(2048),
   ASKTUTOR_PER_MINUTE: z.coerce.number().int().positive().default(10),
   // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
   DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),

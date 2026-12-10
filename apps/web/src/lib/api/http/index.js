@@ -7,6 +7,7 @@ import { httpCatalog } from "./catalog";
 import { httpEngage } from "./engage";
 import { httpLearning } from "./learning";
 import { httpUploads } from "./uploads";
+import { httpAskTutor } from "./asktutor";
 import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
 
 /**
@@ -28,6 +29,7 @@ const wired = {
   learning: httpLearning,
   engage: httpEngage,
   uploads: httpUploads,
+  askTutor: httpAskTutor,
   /**
    * Money (M10). No payment provider is configured, so no payment can exist: purchases are refused, and the lists are
    * empty. The sample rows the demo mode shows are never used here. Real payments and withdrawals come with the provider.

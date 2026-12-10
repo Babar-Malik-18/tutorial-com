@@ -1,40 +1,75 @@
 import { ApiError } from "./errors.js";
 
 /**
- * The AI service behind AskTutor (M6, SI-04, D9). It sits behind one method, `answer({ system, messages })`, so the provider
- * can be replaced without touching the routes, and tests use a fake. The key is read from the server's environment only and is
- * never sent to the browser. Without a key the service reports `configured: false` and AskTutor says so honestly.
+ * The AI service behind AskTutor (M6, SI-04, D9). Routes only call `answer({ system, messages })`, so the provider can be
+ * replaced without touching them, and tests use a fake. Keys are read from the server's environment and never sent to the
+ * browser. Provider: Google Gemini when GEMINI_API_KEY is set (the project's choice), otherwise Anthropic Claude when
+ * ANTHROPIC_API_KEY is set, otherwise none: AskTutor then says plainly that it is not set up. Only lesson content and the
+ * student's question are sent, never names, emails or ids (NFR-16).
  */
 export const LIMITATION_MESSAGE = "AskTutor can't answer that right now. The question may be outside what it can help with, or the AI service is busy. Please rephrase it or try again in a moment.";
 
-export function createAiTutor(config) {
-  if (!config.ANTHROPIC_API_KEY) {
-    return {
-      configured: false,
-      async answer() {
-        throw new ApiError(503, "AI_UNAVAILABLE", "AskTutor is not set up on this server: no AI service key is configured.");
-      },
-    };
-  }
+const limitation = (error) => {
+  console.error(`AskTutor AI call failed: ${error?.status ?? ""} ${error?.message ?? "error"}`.slice(0, 300));
+  return new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE);
+};
+
+/** Google Gemini through its REST API (generateContent). No SDK needed. */
+function gemini(config) {
+  return async ({ system, messages }) => {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.GEMINI_MODEL)}:generateContent`;
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config.GEMINI_API_KEY },
+        signal: AbortSignal.timeout(config.AI_TIMEOUT_MS),
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+          generationConfig: { maxOutputTokens: config.AI_MAX_TOKENS },
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(payload.error?.message ?? `HTTP ${res.status}`), { status: res.status });
+      const candidate = payload.candidates?.[0];
+      if (payload.promptFeedback?.blockReason || !candidate || ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(candidate.finishReason)) throw new Error("blocked");
+      const text = (candidate.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+      if (!text) throw new Error("empty answer");
+      return text;
+    } catch (error) {
+      throw limitation(error);
+    }
+  };
+}
+
+/** Anthropic Claude through the official SDK, as an alternative provider. */
+function anthropic(config) {
   let client;
-  return {
-    configured: true,
-    async answer({ system, messages }) {
-      try {
-        if (!client) {
-          const { default: Anthropic } = await import("@anthropic-ai/sdk");
-          client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY, timeout: config.AI_TIMEOUT_MS, maxRetries: 1 });
-        }
-        const response = await client.messages.create({ model: config.AI_MODEL, max_tokens: config.AI_MAX_TOKENS, system, messages });
-        if (response.stop_reason === "refusal") throw new Error("refused");
-        const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
-        if (!text) throw new Error("empty answer");
-        return text;
-      } catch (error) {
-        // A refusal, a timeout or any provider failure becomes the limitation message (ERR-02); details stay out of the response.
-        console.error(`AskTutor AI call failed: ${error?.status ?? ""} ${error?.name ?? "Error"}`);
-        throw new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE);
+  return async ({ system, messages }) => {
+    try {
+      if (!client) {
+        const { default: Anthropic } = await import("@anthropic-ai/sdk");
+        client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY, timeout: config.AI_TIMEOUT_MS, maxRetries: 1 });
       }
+      const response = await client.messages.create({ model: config.AI_MODEL, max_tokens: config.AI_MAX_TOKENS, system, messages });
+      if (response.stop_reason === "refusal") throw new Error("refused");
+      const text = response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+      if (!text) throw new Error("empty answer");
+      return text;
+    } catch (error) {
+      throw limitation(error);
+    }
+  };
+}
+
+export function createAiTutor(config) {
+  if (config.GEMINI_API_KEY) return { configured: true, provider: "gemini", answer: gemini(config) };
+  if (config.ANTHROPIC_API_KEY) return { configured: true, provider: "anthropic", answer: anthropic(config) };
+  return {
+    configured: false,
+    provider: null,
+    async answer() {
+      throw new ApiError(503, "AI_UNAVAILABLE", "AskTutor is not set up on this server: no AI service key is configured.");
     },
   };
 }

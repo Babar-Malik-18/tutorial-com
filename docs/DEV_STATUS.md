@@ -243,6 +243,12 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Results:** API lint clean, 71/71 (new: uploads, limits, magic bytes, range, access, ownership, subtitles, id issuing, view window); web lint clean, Vitest 122/122; real-API Playwright 18/18 (new: wizard upload with subtitles, a published video plays with the uploaded frames and subtitles switch; a course lesson plays after enrolment and a stranger gets 401); mock Playwright 47/47. Not run: Firefox, WebKit, Lighthouse, a real 500 MB upload.
 - **Not done:** subtitle upload per course lesson in the wizard (the API supports it), study-notes storage, video thumbnails and processing, a hosted storage provider.
 
+## Real platform completion: Phase 5 (AskTutor, M6), done
+- **API** (`routes/asktutor.js`, `lib/ai.js`): `GET /asktutor/status`, `GET /asktutor/history`, `POST /asktutor/messages`, `PUT /asktutor/messages/:id/rating`. Context = lesson title, course, description and the uploaded subtitles within ±30 s of the playback time (M6-FE-3); the selected phrase (M6-FE-4); reply language en/ur/hi/bn/zh (M6-FE-9, D8); the last 6 turns as memory. Same access rule as watching. Per-user limit `ASKTUTOR_PER_MINUTE` (refused requests do not count). A refusal, timeout or provider error returns the ERR-02 limitation message and stores nothing. No names, emails or ids are sent to the AI (NFR-16).
+- **Provider:** Google **Gemini** (the team's choice; REST `generateContent`, model `GEMINI_MODEL`, default `gemini-2.5-flash`) when `GEMINI_API_KEY` is set in `apps/api/.env`; Claude as an alternative when `ANTHROPIC_API_KEY` is set; with neither, AskTutor says it is not set up and the Ask button is disabled. D9 recorded Claude; the supervisor packet (E-8) should be updated to Gemini.
+- **Web:** `lib/api/http/asktutor.js`; the panel loads the server conversation, sends the current video time, rates answers on the server, and labels answers as AI-written.
+- **Results:** API 77/77 (fake AI client; the real provider is never called in tests), web Vitest 122/122, real-API Playwright 18/18, mock Playwright 47/47. A live Gemini call was not run in tests.
+
 ## Unfinished or blocked
 - **Deferred backend (by instruction):** M4/M5, M6, M7, M8, M9, M10. Flask service not started.
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
@@ -251,4 +257,4 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Not built:** Report/Complaints (C09, K11; pending scope ruling), G12.
 
 ## Immediate next task
-Phase 5: AskTutor backend (needs an AI key, see D9), then M9 dashboards and Tutor analytics from real counters, then payments (needs Stripe test keys), then Admin extras and hardening.
+M9 dashboards and Tutor analytics from real counters, then payments (needs Stripe test keys), then Admin extras and hardening.

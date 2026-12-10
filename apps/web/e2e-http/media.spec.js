@@ -73,6 +73,10 @@ test("a course lesson plays after enrolment, and a stranger cannot stream it", a
   await loaded(page);
   await expect(page.locator("video")).toHaveAttribute("src", new RegExp(lessons[1].videoId));
   await expect(page.getByText("The Tutor has not uploaded subtitles for this video.")).toBeVisible();
+  // No AI key on the test server: AskTutor says so instead of inventing an answer (M6).
+  await page.locator("#asktutor").getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText(/AskTutor is not set up on this server yet/)).toBeVisible();
+  await expect(page.locator("#asktutor").getByRole("button", { name: /Ask/ }).last()).toBeDisabled();
   await signOut(page);
   expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
 });
