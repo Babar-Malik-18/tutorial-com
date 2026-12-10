@@ -132,6 +132,8 @@ describe("AskTutor (M6-FE-1…9)", () => {
   it("limits how often one user can ask", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
+    // Rejected before the AI call, so these do not use up the quota.
+    for (let i = 0; i < 3; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "" }).expect(400);
     for (let i = 0; i < 4; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: `Q${i}` }).expect(201);
     expect((await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "One too many" }).expect(429)).body.error.code).toBe("RATE_LIMITED");
     await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Bob is separate" }).expect(201);

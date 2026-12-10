@@ -5,6 +5,8 @@ const seconds = (text) => {
   return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 1000 : null;
 };
 
+const CUE_MAX = 1000;
+
 export function parseVtt(source) {
   const text = String(source ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const cues = [];
@@ -16,7 +18,8 @@ export function parseVtt(source) {
     const start = seconds(from);
     const end = seconds(to);
     if (start === null || end === null || end < start) continue;
-    const body = lines.slice(at + 1).join("\n").replace(/<[^>]+>/g, "").trim();
+    // Capped before the tag strip, and the pattern stops at the next "<", so a hostile file cannot make it slow.
+    const body = lines.slice(at + 1).join("\n").slice(0, CUE_MAX).replace(/<[^<>]*>/g, "").trim();
     if (body) cues.push({ start, end, text: body });
   }
   return cues;

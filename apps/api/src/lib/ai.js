@@ -10,7 +10,9 @@ import { ApiError } from "./errors.js";
 export const LIMITATION_MESSAGE = "AskTutor can't answer that right now. The question may be outside what it can help with, or the AI service is busy. Please rephrase it or try again in a moment.";
 
 const limitation = (error) => {
-  console.error(`AskTutor AI call failed: ${error?.status ?? ""} ${error?.message ?? "error"}`.slice(0, 300));
+  // Only safe fields are logged: provider messages can echo request details, so they never reach the log.
+  const code = String(error?.code ?? "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40);
+  console.error(`AskTutor AI call failed: status=${Number(error?.status) || "-"} kind=${error?.name ?? "Error"}${code ? ` code=${code}` : ""}`);
   return new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE);
 };
 
@@ -30,7 +32,7 @@ function gemini(config) {
         }),
       });
       const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(payload.error?.message ?? `HTTP ${res.status}`), { status: res.status });
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, code: payload.error?.status });
       const candidate = payload.candidates?.[0];
       if (payload.promptFeedback?.blockReason || !candidate || ["SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(candidate.finishReason)) throw new Error("blocked");
       const text = (candidate.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();

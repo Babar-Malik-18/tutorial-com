@@ -67,8 +67,12 @@ function systemPrompt({ content, lesson, transcript, language }) {
 export function asktutorRouter({ config, storage, aiTutor }) {
   const router = Router();
   const auth = authenticate(config);
-  // Each answer costs the project money and quota, so each user may get only a few answers a minute (NFR-12). Refused requests do not count.
-  const perUser = rateLimit({ windowMs: 60_000, limit: config.ASKTUTOR_PER_MINUTE, skipFailedRequests: true, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "RATE_LIMITED", message: "You are asking very quickly. Wait a minute, then try again." } }) });
+  // Each answer costs the project money and quota, so each user gets a few a minute and a daily cap (NFR-12). The limits run
+  // after validation and the access check, right before the AI call, and every call counts, including ones the AI service fails.
+  const limited = (windowMs, limit, message) =>
+    rateLimit({ windowMs, limit, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "RATE_LIMITED", message } }) });
+  const perMinute = limited(60_000, config.ASKTUTOR_PER_MINUTE, "You are asking very quickly. Wait a minute, then try again.");
+  const perDay = limited(24 * 60 * 60_000, config.ASKTUTOR_PER_DAY, "You have reached today's AskTutor limit. Try again tomorrow.");
 
   router.get("/asktutor/status", auth, (req, res) => ok(res, { available: aiTutor.configured, languages: Object.keys(LANGUAGES) }));
 
@@ -86,12 +90,18 @@ export function asktutorRouter({ config, storage, aiTutor }) {
     "/asktutor/messages",
     auth,
     requireCsrf,
-    perUser,
-    handler(async (req, res) => {
+    handler(async (req, _res, next) => {
       const input = parse(askBody, req.body);
       if (!aiTutor.configured) throw new ApiError(503, "AI_UNAVAILABLE", "AskTutor is not set up on this server: no AI service key is configured.");
       const found = await resolveLesson(input.lessonId, input.courseId);
       await requireWatchable(req.user, found);
+      req.askTutor = { input, found };
+      next();
+    }),
+    perMinute,
+    perDay,
+    handler(async (req, res) => {
+      const { input, found } = req.askTutor;
       const { content, lesson } = found;
       const tracks = (content.type === "Video" ? content.subtitles?.tracks : lesson.subtitles?.tracks) ?? [];
       const transcript = await transcriptNear(storage, tracks, input.time).catch(() => "");
