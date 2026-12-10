@@ -1,0 +1,190 @@
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { hashPassword } from "../src/lib/security.js";
+import { Content, User } from "../src/models/index.js";
+
+const PASSWORD = "Strong#Pass123";
+let mongod;
+let app;
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), logger: { error: () => {} } });
+});
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongod.stop();
+});
+beforeEach(() => mongoose.connection.db.dropDatabase());
+
+const cookieValue = (res, name) => (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith(`${name}=`))?.split("=")[1];
+const makeUser = async (email, roles, extra = {}) => User.create({ name: extra.name ?? email.split("@")[0], email, passwordHash: await hashPassword(PASSWORD), emailVerified: true, roles, ...extra });
+async function signIn(email) {
+  const agent = request.agent(app);
+  const res = await agent.post("/api/v1/auth/login").send({ email, password: PASSWORD }).expect(200);
+  const csrf = cookieValue(res, "csrf");
+  const call = (method, path, body) => {
+    const r = agent[method](`/api/v1${path}`).set("x-csrf-token", csrf);
+    return body === undefined ? r : r.send(body);
+  };
+  return { get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b), del: (p, b) => call("delete", p, b) };
+}
+
+const course = (over = {}) => ({
+  type: "Course",
+  title: "Python for Beginners",
+  description: "Learn the basics of Python programming from scratch.",
+  categoryId: "python",
+  level: "Beginner",
+  priceMinor: 0,
+  sections: [{ title: "Start", lessons: [{ title: "Hello", isFreePreview: true }, { title: "Variables" }] }, { title: "Next", lessons: [{ title: "Loops" }] }],
+  ...over,
+});
+
+async function world() {
+  await makeUser("tutor@example.com", ["student", "tutor"], { name: "Alan Smith", tutorId: "t-alan" });
+  await makeUser("admin@example.com", ["student", "admin"]);
+  const checker = await makeUser("checker@example.com", ["student", "checker"]);
+  await makeUser("ann@example.com", ["student"], { name: "Ann" });
+  await makeUser("bob@example.com", ["student"], { name: "Bob" });
+  return { tutor: await signIn("tutor@example.com"), admin: await signIn("admin@example.com"), checker: await signIn("checker@example.com"), ann: await signIn("ann@example.com"), bob: await signIn("bob@example.com"), checkerId: String(checker._id) };
+}
+
+async function publish(w, body) {
+  const sub = (await w.tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+  await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checkerId }).expect(200);
+  await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
+  await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);
+  return sub.id;
+}
+const lessonIdsOf = async (w, courseId) => (await w.ann.get(`/catalog/courses/${courseId}`)).body.data.sections.flatMap((s) => s.lessons.map((l) => l.id));
+
+describe("enrolment and progress (M5-FE-1…3)", () => {
+  it("requires sign-in", async () => {
+    await request(app).get("/api/v1/learning").expect(401);
+  });
+
+  it("enrols in a free course once, counts it, and notifies the student and the Tutor", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    expect((await w.ann.get("/learning").expect(200)).body.data).toEqual({ enrollments: {}, payments: [] });
+    const first = await w.ann.post("/learning/enroll", { courseId: id }).expect(201);
+    expect(first.body.data).toMatchObject({ courseId: id, completedLessonIds: [], lastLessonId: null });
+    await w.ann.post("/learning/enroll", { courseId: id }).expect(200); // idempotent
+    expect((await Content.findById(id)).enrolledCount).toBe(1);
+    expect((await w.ann.get("/learning")).body.data.enrollments[id]).toBeTruthy();
+    expect((await w.ann.get("/notifications")).body.data.items.some((n) => n.title.includes("enrolled in Python for Beginners"))).toBe(true);
+    expect((await w.tutor.get("/notifications")).body.data.items.some((n) => n.title.includes("New student enrolled"))).toBe(true);
+    await w.bob.post("/learning/enroll", { courseId: id }).expect(201);
+    expect((await Content.findById(id)).enrolledCount).toBe(2);
+    expect((await w.ann.get(`/catalog/courses/${id}`)).body.data.enrolledCount).toBe(2);
+  });
+
+  it("refuses paid, unpublished and unknown courses", async () => {
+    const w = await world();
+    const paid = await publish(w, course({ title: "Paid course", priceMinor: 1999 }));
+    expect((await w.ann.post("/learning/enroll", { courseId: paid }).expect(402)).body.error.code).toBe("PAYMENT_REQUIRED");
+    const draft = (await w.tutor.post("/content", course({ title: "Draft only" })).expect(201)).body.data.id;
+    await w.ann.post("/learning/enroll", { courseId: draft }).expect(404);
+    await w.ann.post("/learning/enroll", { courseId: "0123456789abcdef01234567" }).expect(404);
+    await w.ann.post("/learning/enroll", { courseId: "not-an-id" }).expect(404);
+    await w.ann.post("/learning/enroll", {}).expect(400);
+  });
+
+  it("tracks completed lessons and the last lesson, and keeps each student's progress separate", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const [l1, l2, l3] = await lessonIdsOf(w, id);
+    await w.ann.put(`/learning/${id}/lessons/${l1}`, { completed: true }).expect(409); // not enrolled
+    await w.ann.post("/learning/enroll", { courseId: id }).expect(201);
+    await w.bob.post("/learning/enroll", { courseId: id }).expect(201);
+    await w.ann.put(`/learning/${id}/lessons/${l1}`, { completed: true }).expect(200);
+    const done = (await w.ann.put(`/learning/${id}/lessons/${l3}`, { completed: true }).expect(200)).body.data;
+    expect(done.completedLessonIds.sort()).toEqual([l1, l3].sort());
+    await w.ann.put(`/learning/${id}/lessons/${l3}`, { completed: true }).expect(200); // no duplicates
+    expect((await w.ann.get("/learning")).body.data.enrollments[id].completedLessonIds).toHaveLength(2);
+    const undone = (await w.ann.put(`/learning/${id}/lessons/${l1}`, { completed: false }).expect(200)).body.data;
+    expect(undone.completedLessonIds).toEqual([l3]);
+    expect((await w.bob.get("/learning")).body.data.enrollments[id].completedLessonIds).toEqual([]);
+    expect((await w.ann.put(`/learning/${id}/last-lesson`, { lessonId: l2 }).expect(200)).body.data.lastLessonId).toBe(l2);
+    await w.ann.put(`/learning/${id}/lessons/not-a-lesson`, { completed: true }).expect(404);
+    await w.ann.put(`/learning/${id}/lessons/${l1}`, { completed: "yes" }).expect(400);
+  });
+});
+
+describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
+  it("records history once per lesson, counts one view per user per day, and ignores the Tutor's own views", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const [l1, l2] = await lessonIdsOf(w, id);
+    // A free-preview lesson is open to anyone signed in; other lessons need enrolment.
+    await w.ann.post("/engage/history", { courseId: id, lessonId: l2 }).expect(403);
+    expect((await w.ann.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200)).body.data.counted).toBe(true);
+    expect((await w.ann.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200)).body.data.counted).toBe(false);
+    await w.bob.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
+    await w.tutor.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
+    expect((await Content.findById(id)).views).toBe(2);
+    await w.ann.post("/learning/enroll", { courseId: id }).expect(201);
+    await w.ann.post("/engage/history", { courseId: id, lessonId: l2 }).expect(200);
+    const state = (await w.ann.get("/engage/state")).body.data;
+    expect(state.history.map((h) => h.lessonId)).toEqual([l2, l1]); // most recent first, one row per lesson
+    expect(state.history[0]).toMatchObject({ courseId: id, courseTitle: "Python for Beginners" });
+    expect((await w.bob.get("/engage/state")).body.data.history).toHaveLength(1);
+    await w.ann.del("/engage/history", {}).expect(200);
+    expect((await w.ann.get("/engage/state")).body.data.history).toEqual([]);
+  });
+
+  it("counts a standalone video's views and takes the title from the video, not the client", async () => {
+    const w = await world();
+    const id = await publish(w, { type: "Video", title: "Closures explained", description: "A clear explanation of closures.", categoryId: "javascript", level: "Intermediate", file: { name: "closures.mp4", sizeBytes: 1000, durationSec: 120 } });
+    await w.ann.post("/engage/history", { courseId: id, lessonId: id, lessonTitle: "Spoofed" }).expect(200);
+    expect((await Content.findById(id)).views).toBe(1);
+    expect((await w.ann.get("/engage/state")).body.data.history[0]).toMatchObject({ lessonTitle: "Closures explained", courseTitle: "Closures explained" });
+    await w.ann.post("/engage/history", { courseId: id, lessonId: "wrong" }).expect(404);
+  });
+
+  it("likes are per user and counted across users; comments validate, list and delete by owner or admin", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const [l1] = await lessonIdsOf(w, id);
+    expect((await w.ann.put(`/engage/likes/${l1}`, { liked: true }).expect(200)).body.data).toEqual({ liked: true, likeCount: 1 });
+    await w.ann.put(`/engage/likes/${l1}`, { liked: true }).expect(200);
+    expect((await w.bob.put(`/engage/likes/${l1}`, { liked: true }).expect(200)).body.data.likeCount).toBe(2);
+    expect((await w.ann.get("/engage/state")).body.data.likes).toEqual([l1]);
+    expect((await w.ann.put(`/engage/likes/${l1}`, { liked: false }).expect(200)).body.data).toEqual({ liked: false, likeCount: 1 });
+    const detail = (await w.bob.get(`/engage/lessons/${l1}`).expect(200)).body.data;
+    expect(detail).toMatchObject({ likeCount: 1, liked: true, comments: [] });
+
+    await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "   " }).expect(400);
+    await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "x".repeat(501) }).expect(400);
+    const c = (await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "  Great lesson!  " }).expect(201)).body.data;
+    expect(c).toMatchObject({ name: "Ann", text: "Great lesson!" });
+    expect((await w.bob.get(`/engage/lessons/${l1}`)).body.data.comments).toHaveLength(1);
+    await w.bob.del(`/engage/comments/${c.id}`, {}).expect(403);
+    await w.admin.del(`/engage/comments/${c.id}`, {}).expect(200);
+    await w.ann.del(`/engage/comments/${c.id}`, {}).expect(404);
+    await request(app).get(`/api/v1/engage/lessons/${l1}`).expect(401);
+  });
+
+  it("playlists: Watch later exists, names are unique, items are added once, ownership is enforced", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const [l1] = await lessonIdsOf(w, id);
+    const lists = (await w.ann.get("/engage/state")).body.data.playlists;
+    expect(lists.map((p) => p.name)).toEqual(["Watch later"]);
+    const mine = (await w.ann.post("/engage/playlists", { name: "Python basics" }).expect(201)).body.data;
+    await w.ann.post("/engage/playlists", { name: "python BASICS" }).expect(400);
+    await w.ann.post("/engage/playlists", { name: "  " }).expect(400);
+    const added = (await w.ann.post(`/engage/playlists/${mine.id}/items`, { courseId: id, lessonId: l1 }).expect(201)).body.data;
+    expect(added.items[0]).toMatchObject({ lessonId: l1, lessonTitle: "Hello", courseTitle: "Python for Beginners" });
+    await w.ann.post(`/engage/playlists/${mine.id}/items`, { courseId: id, lessonId: l1 }).expect(409);
+    await w.bob.post(`/engage/playlists/${mine.id}/items`, { courseId: id, lessonId: l1 }).expect(400); // not Bob's playlist
+    await w.bob.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(404);
+    expect((await w.ann.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(200)).body.data.items).toEqual([]);
+    expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).toEqual(["Watch later", "Python basics"]);
+  });
+});

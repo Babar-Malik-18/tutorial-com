@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
 import { POLICY_KEY, PROVISIONAL_POLICY } from "@/lib/monetization";
 import { readKey, subscribe as subscribeStorage } from "@/lib/storage/localStore";
@@ -64,3 +64,84 @@ export const useAllWithdrawals = (actor) => useApiList(() => api.withdrawals.lis
 export const useTutorPayments = (tutorId) => useApiList(() => api.payments.listForTutor(tutorId));
 export const useAllPayments = (actor) => useApiList(() => api.payments.listAll(actor));
 export const useAllUsers = (actor) => useApiList(() => api.users.list(actor));
+
+/**
+ * The public catalogue (M8). Call it in any client component that reads api.catalog, so it re-renders when the
+ * catalogue loads or changes. Returns { ready, error }; in mock mode the fixture catalogue is always ready.
+ */
+export const useCatalog = () => useSyncExternalStore(api.catalog.subscribe, api.catalog.getSnapshot, api.catalog.getServerSnapshot);
+
+/** One course with its curriculum. status: "loading" | "ready" | "missing" | "error". */
+export function useCourse(courseId) {
+  const catalog = useCatalog();
+  useEffect(() => {
+    api.catalog.ensureCourse(courseId);
+  }, [courseId]);
+  const state = api.catalog.courseState(courseId);
+  // With the real API, the list holds course summaries without a curriculum. Screens that need lessons (the enrolment panel,
+  // the player, checkout) must wait for the detail, never run on the summary.
+  const course = api.catalog.isAsync && state !== "ready" ? null : api.catalog.getCourse(courseId);
+  // a course that is not in the loaded catalogue cannot be "ready"
+  return { course, status: state === "ready" && !course ? "loading" : state, error: catalog.error };
+}
+
+/**
+ * The signed-in user's enrolled courses, each with its full curriculum (needed for progress and "resume"). With the real API
+ * the details are fetched for every enrolled course; a course that is not published any more is left out.
+ * Returns [{ enrollment, course }], most recently enrolled first.
+ */
+export function useEnrolledCourses(userId) {
+  useCatalog();
+  const { enrollments } = useMyLearning(userId);
+  const ids = Object.keys(enrollments).toSorted().join(",");
+  useEffect(() => {
+    if (api.catalog.isAsync) ids.split(",").filter(Boolean).forEach((id) => api.catalog.ensureCourse(id));
+  }, [ids]);
+  return Object.values(enrollments)
+    .toSorted((a, b) => b.enrolledAt.localeCompare(a.enrolledAt))
+    .map((enrollment) => ({ enrollment, course: api.catalog.isAsync && api.catalog.courseState(enrollment.courseId) !== "ready" ? null : api.catalog.getCourse(enrollment.courseId) }))
+    .filter((row) => row.course);
+}
+
+const PAGE_SIZE = 24;
+/**
+ * Search results for the Explore page (M8-FE-1, M8-FE-4, M8-FE-6). With the real API the search runs on the server;
+ * the fixture catalogue answers synchronously. Returns { courses, videos, total, loading, error, more }.
+ */
+export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
+  const asyncMode = api.catalog.isAsync;
+  const key = JSON.stringify(filters);
+  const [pages, setPages] = useState({ key, count: 1 });
+  const count = pages.key === key ? pages.count : 1;
+  const [result, setResult] = useState({ key: null, courses: NONE, videos: NONE, total: 0, error: null });
+
+  useEffect(() => {
+    if (!asyncMode) return undefined;
+    let current = true;
+    const query = { ...filters, limit: Math.min(100, PAGE_SIZE * count) };
+    Promise.all([api.catalog.searchCourses(query), api.catalog.searchVideos({ ...query, limit: 12 })])
+      .then(([courses, videos]) => current && setResult({ key: `${key}|${count}`, courses: courses.items, videos: videos.items, total: courses.total, error: null }))
+      .catch((error) => current && setResult({ key: `${key}|${count}`, courses: NONE, videos: NONE, total: 0, error: error.message ?? "The search could not be completed." }));
+    return () => {
+      current = false;
+    };
+  }, [asyncMode, key, count]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sync = useMemo(() => {
+    if (asyncMode) return null;
+    const courses = api.catalog.listCourses(filters);
+    return { courses, videos: fixtureVideos, total: courses.length };
+  }, [asyncMode, key, fixtureVideos]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!asyncMode) return { ...sync, loading: false, error: null, more: null };
+  const settled = result.key === `${key}|${count}`;
+  const shown = result.courses.length;
+  return {
+    courses: result.courses,
+    videos: result.videos,
+    total: result.total,
+    loading: !settled,
+    error: settled ? result.error : null,
+    more: settled && shown < result.total && count * PAGE_SIZE < 100 ? () => setPages({ key, count: count + 1 }) : null,
+  };
+}

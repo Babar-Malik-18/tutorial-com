@@ -2,6 +2,7 @@ import { categories, courses, tutors } from "@/mocks/data/catalog";
 import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
+import { resetPolicy, savePolicy } from "@/lib/monetization";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
@@ -40,7 +41,19 @@ function matchesQuery(course, q) {
     .every((term) => haystack.includes(term));
 }
 
+const MOCK_CATALOG = Object.freeze({ ready: true, error: null });
+
 export const catalog = {
+  // The fixture catalogue is static: the subscription API exists so screens read both adapters the same way.
+  subscribe: () => () => {},
+  getSnapshot: () => MOCK_CATALOG,
+  getServerSnapshot: () => MOCK_CATALOG,
+  isAsync: false,
+  load: async () => {},
+  ensureCourse: async () => {},
+  courseState: (id) => (courses.some((c) => c.id === id) ? "ready" : "missing"),
+  getVideo: () => null,
+  count: () => courses.length,
   listCategories: () => categories,
   getCategory: (id) => categories.find((c) => c.id === id) ?? null,
   getTutor: (id) => tutors.find((t) => t.id === id) ?? userTutor(id),
@@ -618,6 +631,16 @@ const finance = createFinanceApi({
 export const { withdrawals, users } = finance;
 export const engage = createEngageApi({ allUsers });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
-export const payments = { ...checkoutApi, ...finance.payments };
+export const payments = { available: true, ...checkoutApi, ...finance.payments };
 
-export const mockApi = { catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+/** The monetization policy (K12). In the demo it is kept in this browser; the real API keeps it on the server (see http/index.js). */
+export const policy = {
+  async save(values) {
+    return savePolicy(values);
+  },
+  async reset() {
+    resetPolicy();
+  },
+};
+
+export const mockApi = { policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

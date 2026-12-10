@@ -45,7 +45,7 @@ export function ContentReview({ submissionId }) {
     );
   }
 
-  const tutor = api.catalog.getTutor(submission.tutorId);
+  const tutor = api.catalog.getTutor(submission.tutorId) ?? (submission.tutorName ? { name: submission.tutorName } : null);
   const category = api.catalog.getCategory(submission.categoryId);
   const canReview = submission.status === "WithChecker";
 

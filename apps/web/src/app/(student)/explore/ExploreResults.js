@@ -1,15 +1,16 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PlayCircle, SearchX } from "lucide-react";
 import { api } from "@/lib/api";
-import { useSubmissions } from "@/lib/hooks";
+import { useCatalogSearch, useSubmissions } from "@/lib/hooks";
 import { pluralize } from "@/lib/format";
 import { Chip } from "@/components/ui/interactive";
 import { SelectField } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
-import { EmptyState } from "@/components/ui/display";
+import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
 
 const SORT_OPTIONS = [
@@ -39,12 +40,15 @@ export function ExploreResults() {
     level: params.get("level") ?? "",
     sort: params.get("sort") ?? "relevance",
   };
-  const results = api.catalog.listCourses(filters);
   const needle = filters.q.trim().toLowerCase();
-  // Published standalone videos from the review workflow (M3-FE-1, M4-FE-1), filtered by the same keyword and language.
-  const videos = useSubmissions().filter(
-    (s) => s.type === "Video" && s.status === "Published" && (!filters.category || s.categoryId === filters.category) && (!needle || `${s.title} ${s.description}`.toLowerCase().includes(needle)),
+  // Demo catalogue only: published standalone videos from the browser-local review workflow. With the real API both
+  // courses and videos come from the server-side search (M8-FE-1).
+  const submissions = useSubmissions();
+  const fixtureVideos = useMemo(
+    () => submissions.filter((s) => s.type === "Video" && s.status === "Published" && (!filters.category || s.categoryId === filters.category) && (!needle || `${s.title} ${s.description}`.toLowerCase().includes(needle))),
+    [submissions, filters.category, needle],
   );
+  const { courses: results, videos, total, loading, error, more } = useCatalogSearch(filters, { fixtureVideos });
   const categories = api.catalog.listCategories();
 
   const update = (changes) => {
@@ -95,7 +99,7 @@ export function ExploreResults() {
       </div>
 
       <p className="mt-6 mb-4 text-body-md text-muted" aria-live="polite">
-        {pluralize(results.length, "course")} found
+        {loading ? "Searching…" : `${pluralize(total, "course")} found`}
         {filters.q && (
           <>
             {" "}
@@ -104,17 +108,30 @@ export function ExploreResults() {
         )}
       </p>
 
-      {results.length > 0 ? (
-        <CourseGrid>
-          {results.map((course) => (
-            <CourseCard key={course.id} course={course} />
-          ))}
-        </CourseGrid>
+      {error ? (
+        <Alert tone="danger" title="The search could not be completed">{error} Check that the server is running, then try again.</Alert>
+      ) : loading && results.length === 0 ? (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="aspect-video rounded-thumb" />)}
+        </div>
+      ) : results.length > 0 ? (
+        <>
+          <CourseGrid>
+            {results.map((course) => (
+              <CourseCard key={course.id} course={course} />
+            ))}
+          </CourseGrid>
+          {more && (
+            <div className="mt-8 text-center">
+              <Button variant="secondary" onClick={more}>Show more courses</Button>
+            </div>
+          )}
+        </>
       ) : (
         <EmptyState
           icon={SearchX}
-          title="No courses match your search"
-          description="Try different keywords, choose another programming language, or clear the filters."
+          title={hasFilters ? "No courses match your search" : "No courses are published yet"}
+          description={hasFilters ? "Try different keywords, choose another programming language, or clear the filters." : "Courses appear here once a Tutor submits them and an Administrator publishes them after review."}
           action={
             hasFilters && (
               <Button variant="secondary" onClick={() => router.replace("/explore")}>

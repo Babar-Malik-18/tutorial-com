@@ -2,21 +2,28 @@
 
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useAllPayments } from "@/lib/hooks";
+import { useAllPayments, useCatalog } from "@/lib/hooks";
 import { formatDate, formatPrice } from "@/lib/format";
 import { Alert, Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
 /** Admin payments list, read-only (K08, M10-FE-2). Refunds and other actions are not defined, so none are offered. */
 export function PaymentsList() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
   const payments = useAllPayments(user);
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Payments" description="Recorded course payment transactions and their status." />
-      <Alert tone="warning" title="Demo feature, read-only" className="mb-6">
-        Sandbox card payments from this browser plus labelled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
-      </Alert>
+      {api.payments.available === false ? (
+        <Alert tone="info" title="Payments are not connected yet" className="mb-6">
+          No payment provider is configured, so no payment has been made and none is listed. Nothing here is sample data. Refunds, cancellations and the provider are undecided (SRS TBD-03).
+        </Alert>
+      ) : (
+        <Alert tone="warning" title="Demo feature, read-only" className="mb-6">
+          Sandbox card payments from this browser plus labelled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
+        </Alert>
+      )}
       <DataTable
         caption="Payment transactions"
         rows={payments}

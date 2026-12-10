@@ -2,29 +2,14 @@ import Link from "next/link";
 import { Compass, MessageSquareText } from "lucide-react";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
-import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
-import { ContinueLearning } from "@/components/course/ContinueLearning";
+import { HomeCatalog } from "@/components/course/HomeCatalog";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export const metadata = { title: "Home" };
 
-function Section({ title, action, children }) {
-  return (
-    <section className="mt-10">
-      <div className="mb-4 flex items-end justify-between gap-4">
-        <h2 className="text-headline-md">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 /** Student home (B01): categories, hero, continue learning, trending and recommended courses (M8). */
 export default function HomePage() {
   const categories = api.catalog.listCategories();
-  const trending = api.catalog.listTrending(4);
-  const recommended = api.catalog.listRecommended(4);
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -58,23 +43,7 @@ export default function HomePage() {
 
       <InDevelopment feature="catalogue" className="mt-4" />
 
-      <ContinueLearning />
-
-      <Section title="Trending now" action={<Link href="/explore?sort=relevance" className="text-body-md font-semibold text-primary hover:underline">View all</Link>}>
-        <CourseGrid>
-          {trending.map((course) => (
-            <CourseCard key={course.id} course={course} />
-          ))}
-        </CourseGrid>
-      </Section>
-
-      <Section title="Recommended for you" action={<Link href="/explore?sort=newest" className="text-body-md font-semibold text-primary hover:underline">View all</Link>}>
-        <CourseGrid>
-          {recommended.map((course) => (
-            <CourseCard key={course.id} course={course} />
-          ))}
-        </CourseGrid>
-      </Section>
+      <HomeCatalog />
     </div>
   );
 }

@@ -13,6 +13,10 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  // Video and subtitle storage (SI-06, D11 working assumptions: MP4 or WebM, at most 500 MB and 60 minutes). Files are kept on this server's disk.
+  UPLOAD_DIR: z.string().min(1).default("uploads"),
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+  VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(3600),
   // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
   DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })

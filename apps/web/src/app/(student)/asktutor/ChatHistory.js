@@ -5,6 +5,7 @@ import { MessageSquareText } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useCatalog } from "@/lib/hooks";
 import { getCourseLessons } from "@/lib/progress";
 import { Alert, Card, EmptyState, PageHeader } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +14,7 @@ const NONE = [];
 
 /** Every AskTutor conversation the student has had, grouped by lesson (M6-FE-8). Own chats only. */
 export function ChatHistory() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
   useSyncExternalStore(api.subscribe, () => api.askTutor.getHistory(user.id, "_"), () => NONE);
   const chats = api.catalog

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Heart, ListPlus, Share2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
@@ -20,6 +20,10 @@ export function Engagement({ user, course, lesson }) {
   const comments = useStoredValue(api.engage.comments.key(lesson.id), NONE);
   useStoredValue(api.engage.playlists.key(user.id), NONE);
   const lists = api.engage.playlists.list(user.id);
+  // Real API: comments and the like count live on the server and are loaded when a lesson opens. The mock keeps them locally.
+  useEffect(() => {
+    api.engage.loadLesson?.(user, lesson.id);
+  }, [user?.id, lesson.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [notice, setNotice] = useState(null);
   const [saving, setSaving] = useState(false);

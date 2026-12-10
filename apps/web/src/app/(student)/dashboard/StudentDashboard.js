@@ -4,7 +4,7 @@ import Link from "next/link";
 import { BookOpen, CheckCircle2, ListChecks, TrendingUp } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyLearning, useStoredValue } from "@/lib/hooks";
+import { useEnrolledCourses, useStoredValue, useCatalog } from "@/lib/hooks";
 import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
@@ -13,16 +13,11 @@ import { lessonHref } from "@/lib/progress";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function StudentDashboard() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
-  const { enrollments } = useMyLearning(user.id);
   const recent = useStoredValue(api.engage.history.key(user.id), []).slice(0, 5);
 
-  const rows = Object.values(enrollments)
-    .map((e) => {
-      const course = api.catalog.getCourse(e.courseId);
-      return course ? { course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) } : null;
-    })
-    .filter(Boolean);
+  const rows = useEnrolledCourses(user.id).map(({ enrollment: e, course }) => ({ course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) }));
 
   const lessonsDone = rows.reduce((sum, r) => sum + r.progress.completed, 0);
   const lessonsTotal = rows.reduce((sum, r) => sum + r.progress.total, 0);

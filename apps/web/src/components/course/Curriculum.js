@@ -11,8 +11,12 @@ import { cn } from "@/lib/cn";
  * anyone. Other lessons need enrolment (M4-FE-1, M5-FE-1).
  */
 export function Curriculum({ course, enrolled = false, completedLessonIds = [] }) {
-  const [openIds, setOpenIds] = useState(() => new Set([course.sections[0]?.id]));
-  const allOpen = openIds.size === course.sections.length;
+  // null = the user has not toggled anything yet: the first section is open by default. Derived (not captured at mount),
+  // because on a direct link the course detail can arrive after this component first renders.
+  const [chosen, setChosen] = useState(null);
+  const openIds = chosen ?? new Set(course.sections.slice(0, 1).map((s) => s.id));
+  const setOpenIds = (update) => setChosen((prev) => (typeof update === "function" ? update(prev ?? openIds) : update));
+  const allOpen = course.sections.length > 0 && course.sections.every((s) => openIds.has(s.id));
   const done = new Set(completedLessonIds);
 
   const toggle = (id) =>

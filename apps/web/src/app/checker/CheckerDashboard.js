@@ -36,7 +36,7 @@ export function CheckerDashboard() {
         columns={[
           { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
           { key: "type", header: "Type" },
-          { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name },
+          { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
           { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
           { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },

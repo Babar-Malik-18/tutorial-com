@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { BookOpen, Eye, Upload, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { usePolicy, useSubmissions } from "@/lib/hooks";
+import { usePolicy, useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
@@ -14,6 +14,7 @@ import { InDevelopment } from "@/components/ui/InDevelopment";
 
 
 export function TutorDashboard() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user, activeMode, switchMode } = useSession();
   const MONETIZATION_THRESHOLD_VIEWS = usePolicy().thresholdViews; // provisional until the supervisor approves (D18); the Admin can edit it (K12)
 

@@ -2,6 +2,10 @@ import { readKey, subscribe as subscribeStorage } from "@/lib/storage/localStore
 import { ApiError } from "../errors";
 import { DEFAULT_SETTINGS } from "../mock/account";
 import { mockApi } from "../mock";
+import { POLICY_KEY, validatePolicy } from "@/lib/monetization";
+import { httpCatalog } from "./catalog";
+import { httpEngage } from "./engage";
+import { httpLearning } from "./learning";
 import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
 
 /**
@@ -14,11 +18,53 @@ const NO_PROFILE = Object.freeze({ headline: "", bio: "", picture: null });
 
 /**
  * Modules wired to apps/api. Everything else falls back to the mock adapter until its API module exists, so the
- * app stays usable while the backend is built module by module (still mock: catalogue M8, learning M5, payments and
- * withdrawals M10, engagement M4, subtitles M7, AskTutor M6).
+ * app stays usable while the backend is built module by module (wired: catalogue M8, learning M5, engagement M4; still mock: payments and
+ * withdrawals M10, subtitles M7, AskTutor M6).
  */
 const wired = {
   subscribe: subscribeStorage,
+  catalog: httpCatalog,
+  learning: httpLearning,
+  engage: httpEngage,
+  /**
+   * Money (M10). No payment provider is configured, so no payment can exist: purchases are refused, and the lists are
+   * empty. The sample rows the demo mode shows are never used here. Real payments and withdrawals come with the provider.
+   */
+  payments: {
+    available: false,
+    listAll: () => EMPTY_LIST,
+    listForTutor: () => EMPTY_LIST,
+    checkout: async () => {
+      throw new ApiError("PAYMENTS_UNAVAILABLE", "Card payments are not enabled yet: no payment provider is configured. Nothing was charged.");
+    },
+  },
+  withdrawals: {
+    key: cacheKey("withdrawals"),
+    listMine: () => EMPTY_LIST,
+    listAll: () => EMPTY_LIST,
+    request: async () => {
+      throw new ApiError("PAYOUTS_UNAVAILABLE", "Withdrawals are not available yet: no payments are recorded and no payout process is configured.");
+    },
+    decide: async () => {
+      throw new ApiError("NOT_FOUND", "The withdrawal request could not be found.");
+    },
+  },
+  /** The monetization policy lives on the server; the screens read the mirrored copy (K12). Values are provisional (TBD-01). */
+  policy: {
+    async save(values) {
+      const errors = validatePolicy(values);
+      if (Object.keys(errors).length) return errors;
+      putCache(POLICY_KEY, await request("/policy/monetization", { method: "PUT", body: { thresholdViews: values.thresholdViews, tutorShareBp: values.tutorSharePercent * 100, minWithdrawalMinor: values.minWithdrawalMinor } }));
+      return {};
+    },
+    async reset() {
+      putCache(POLICY_KEY, await request("/policy/monetization", { method: "DELETE", body: {} }));
+    },
+  },
+  /** The Admin's user list is the real accounts (M1-FE-4, K05), filled at sign-in. */
+  users: {
+    list: (actor) => (actor?.roles?.includes("admin") ? readKey(cacheKey("adminusers"), EMPTY_LIST) : EMPTY_LIST),
+  },
   hydrate,
   auth: {
     signsInOnVerify: false,
@@ -56,6 +102,8 @@ const wired = {
     },
     verifyEmail: async (email, code) => (await request("/auth/verify-email", { method: "POST", body: { email, code } })).user,
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
+    /** Needs the current password (M2-FE-4). The server signs out other devices and keeps this session. */
+    changePassword: (currentPassword, newPassword) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
     requestPasswordReset: (email) => request("/auth/forgot-password", { method: "POST", body: { email } }),
     checkResetToken: (token) => request("/auth/reset-password/check", { method: "POST", body: { token } }).then(() => true, () => false),
     resetPassword: (token, password) => request("/auth/reset-password", { method: "POST", body: { token, password } }),
@@ -72,6 +120,7 @@ const wired = {
     async decide(id, { decision, note }) {
       await request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note } });
       await refresh.applications();
+      await refresh.adminUsers(); // an approval adds the Tutor role
     },
   },
   review: {
@@ -95,6 +144,7 @@ const wired = {
     remove: async (_actor, id, { reason } = {}) => {
       await request(`/content/${id}`, { method: "DELETE", body: { reason: reason ?? "" } });
       await refresh.content();
+      await httpCatalog.load();
     },
     submitRecommendation: async (submissionId, _checkerId, { recommendation, comments }) => {
       await request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } });
@@ -103,6 +153,7 @@ const wired = {
     decide: async (submissionId, { decision, note, checkerId }) => {
       await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } });
       await refresh.content();
+      await httpCatalog.load();
     },
   },
   profiles: {

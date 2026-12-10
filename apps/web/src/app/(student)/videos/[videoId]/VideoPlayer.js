@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { ArrowLeft, FileVideo } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useSubmissions } from "@/lib/hooks";
+import { useCatalog, useSubmissions } from "@/lib/hooks";
 import { Button } from "@/components/ui/Button";
 import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Engagement } from "@/components/watch/Engagement";
@@ -16,15 +16,17 @@ const DEFAULT_DURATION_SEC = 600; // real duration needs video processing, which
 /** A published standalone video. It plays as a one-lesson item whose course id is its own id. */
 export function VideoPlayer({ videoId }) {
   const { ready, user } = useSession();
-  const found = useSubmissions().find((s) => s.id === videoId && s.type === "Video" && s.status === "Published");
-  const tutor = found ? api.catalog.getTutor(found.tutorId) : null;
+  const catalog = useCatalog();
+  // The review workflow knows the Tutor's own and assigned content; every published video is also in the public catalogue.
+  const found = useSubmissions().find((s) => s.id === videoId && s.type === "Video" && s.status === "Published") ?? api.catalog.getVideo(videoId);
+  const tutor = found ? (found.tutor ?? api.catalog.getTutor(found.tutorId)) : null;
   const lesson = found ? { id: found.id, title: found.title, durationSec: found.durationSec || DEFAULT_DURATION_SEC } : null;
 
   useEffect(() => {
     if (user && lesson) api.engage.history.record(user.id, { courseId: lesson.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: lesson.title });
   }, [user, lesson?.id, lesson?.title]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!ready) return <Skeleton className="aspect-video w-full max-w-5xl rounded-card" />;
+  if (!ready || (!found && !catalog.ready && !catalog.error)) return <Skeleton className="aspect-video w-full max-w-5xl rounded-card" />;
   if (!found) {
     return <EmptyState icon={FileVideo} title="Video not found" description="This video is not published, or it was removed." action={<Button href="/explore">Explore</Button>} />;
   }

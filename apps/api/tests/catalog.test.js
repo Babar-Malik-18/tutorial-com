@@ -1,0 +1,192 @@
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { hashPassword } from "../src/lib/security.js";
+import { Content, User } from "../src/models/index.js";
+
+const PASSWORD = "Strong#Pass123";
+let mongod;
+let app;
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), logger: { error: () => {} } });
+});
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongod.stop();
+});
+beforeEach(() => mongoose.connection.db.dropDatabase());
+
+const cookieValue = (res, name) => (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith(`${name}=`))?.split("=")[1];
+const makeUser = async (email, roles, extra = {}) => User.create({ name: extra.name ?? email.split("@")[0], email, passwordHash: await hashPassword(PASSWORD), emailVerified: true, roles, ...extra });
+async function signIn(email) {
+  const agent = request.agent(app);
+  const res = await agent.post("/api/v1/auth/login").send({ email, password: PASSWORD }).expect(200);
+  const csrf = cookieValue(res, "csrf");
+  const call = (method, path, body) => {
+    const r = agent[method](`/api/v1${path}`).set("x-csrf-token", csrf);
+    return body === undefined ? r : r.send(body);
+  };
+  return { get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b), del: (p, b) => call("delete", p, b) };
+}
+const anon = { get: (p) => request(app).get(`/api/v1${p}`) };
+
+const course = (over = {}) => ({
+  type: "Course",
+  title: "Python for Beginners",
+  description: "Learn the basics of Python programming from scratch.",
+  categoryId: "python",
+  level: "Beginner",
+  priceMinor: 0,
+  sections: [{ title: "Start", lessons: [{ title: "Hello" }, { title: "Variables" }] }, { title: "Next", lessons: [{ title: "Loops" }] }],
+  ...over,
+});
+
+async function world() {
+  await makeUser("tutor@example.com", ["student", "tutor"], { name: "Alan Smith", tutorId: "t-alan", headline: "Python educator", bio: "Teaches Python." });
+  await makeUser("tutor2@example.com", ["student", "tutor"], { name: "Sara Khan", tutorId: "t-sara", headline: "Front-end engineer", bio: "Teaches JS." });
+  await makeUser("admin@example.com", ["student", "admin"]);
+  const checker = await makeUser("checker@example.com", ["student", "checker"]);
+  return { tutor: await signIn("tutor@example.com"), tutor2: await signIn("tutor2@example.com"), admin: await signIn("admin@example.com"), checker: await signIn("checker@example.com"), checkerId: String(checker._id) };
+}
+
+/** The real workflow: submit, forward to a Checker, recommend Approve, Admin publishes. */
+async function publish(w, body, tutor = w.tutor) {
+  const sub = (await tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+  await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checkerId }).expect(200);
+  await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
+  await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);
+  return sub.id;
+}
+
+describe("public catalogue (M8-FE-1/3/4/6, M5-FE-1)", () => {
+  it("lists only published courses and needs no sign-in", async () => {
+    const w = await world();
+    expect((await anon.get("/catalog/courses").expect(200)).body.data.items).toEqual([]);
+    const draft = (await w.tutor.post("/content", course({ title: "Draft course" })).expect(201)).body.data;
+    const submitted = (await w.tutor.post("/content", { ...course({ title: "Submitted course" }), submit: true }).expect(201)).body.data;
+    const id = await publish(w, course({ title: "Published course" }));
+    const list = (await anon.get("/catalog/courses").expect(200)).body.data.items;
+    expect(list.map((c) => c.title)).toEqual(["Published course"]);
+    await anon.get(`/catalog/courses/${draft.id}`).expect(404);
+    await anon.get(`/catalog/courses/${submitted.id}`).expect(404);
+    await anon.get(`/catalog/courses/${id}`).expect(200);
+    await anon.get("/catalog/courses/not-an-id").expect(404);
+  });
+
+  it("assigns stable lesson ids at publication and returns the curriculum only on the detail endpoint", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const detail = (await anon.get(`/catalog/courses/${id}`).expect(200)).body.data;
+    expect(detail.lessonCount).toBe(3);
+    const lessons = detail.sections.flatMap((s) => s.lessons);
+    expect(lessons.every((l) => /^l-[a-f0-9]{8}$/.test(l.id))).toBe(true);
+    expect(new Set(lessons.map((l) => l.id)).size).toBe(3);
+    const again = (await anon.get(`/catalog/courses/${id}`).expect(200)).body.data;
+    expect(again.sections).toEqual(detail.sections); // ids do not change between reads
+    const summary = (await anon.get("/catalog/courses").expect(200)).body.data.items[0];
+    expect(summary.sections).toBeUndefined();
+    expect(summary).toMatchObject({ lessonCount: 3, priceMinor: 0, currency: "USD", views: 0, enrolledCount: 0, status: "Published" });
+  });
+
+  it("never exposes owner ids, reviewer comments, admin notes or e-mail addresses (NFR-11, NFR-16)", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    await Content.updateOne({ _id: id }, { adminNote: "internal note", checkerComments: "secret comment" });
+    const text = JSON.stringify([(await anon.get("/catalog/courses").expect(200)).body, (await anon.get(`/catalog/courses/${id}`).expect(200)).body, (await anon.get("/catalog/tutors/t-alan").expect(200)).body]);
+    for (const leak of ["ownerId", "checkerId", "checkerComments", "secret comment", "internal note", "adminNote", "example.com", "passwordHash", "recommendation"]) expect(text).not.toContain(leak);
+    expect(JSON.parse(text)[1].data.tutor).toEqual({ id: "t-alan", name: "Alan Smith", headline: "Python educator", bio: "Teaches Python." });
+  });
+
+  it("hides removed and returned content", async () => {
+    const w = await world();
+    const a = await publish(w, course({ title: "Will be removed" }));
+    await publish(w, course({ title: "Stays" }));
+    await w.admin.del(`/content/${a}`, { reason: "Removed for a policy breach." }).expect(200);
+    expect((await anon.get("/catalog/courses").expect(200)).body.data.items.map((c) => c.title)).toEqual(["Stays"]);
+    await anon.get(`/catalog/courses/${a}`).expect(404);
+  });
+
+  it("searches title, description and tutor name, all terms required, case-insensitively", async () => {
+    const w = await world();
+    await publish(w, course({ title: "Python for Beginners" }));
+    await publish(w, course({ title: "Async JavaScript", description: "Promises, async and await in depth.", categoryId: "javascript", level: "Intermediate", priceMinor: 1999 }), w.tutor2);
+    const titles = async (qs) => (await anon.get(`/catalog/courses?${qs}`).expect(200)).body.data.items.map((c) => c.title);
+    expect(await titles("q=PYTHON")).toEqual(["Python for Beginners"]);
+    expect(await titles("q=promises")).toEqual(["Async JavaScript"]); // description
+    expect(await titles("q=sara")).toEqual(["Async JavaScript"]); // tutor name
+    expect(await titles("q=async+await")).toEqual(["Async JavaScript"]);
+    expect(await titles("q=python+await")).toEqual([]); // every term must match
+    expect(await titles("q=nothing-matches")).toEqual([]);
+    expect(await titles("q=c%2B%2B")).toEqual([]); // regex characters are plain text
+    expect(await titles("q=(")).toEqual([]);
+  });
+
+  it("filters by language, level and price, and rejects unsupported values", async () => {
+    const w = await world();
+    await publish(w, course({ title: "Free Python" }));
+    await publish(w, course({ title: "Paid JS", categoryId: "javascript", level: "Advanced", priceMinor: 2500 }), w.tutor2);
+    const titles = async (qs) => (await anon.get(`/catalog/courses?${qs}`).expect(200)).body.data.items.map((c) => c.title);
+    expect(await titles("category=python")).toEqual(["Free Python"]);
+    expect(await titles("level=Advanced")).toEqual(["Paid JS"]);
+    expect(await titles("price=free")).toEqual(["Free Python"]);
+    expect(await titles("price=paid")).toEqual(["Paid JS"]);
+    expect(await titles("category=javascript&price=free")).toEqual([]);
+    expect(await titles("category=&level=&price=&sort=")).toHaveLength(2); // empty filters mean "any"
+    for (const bad of ["category=cooking", "level=Expert", "price=cheap", "sort=rating"]) await anon.get(`/catalog/courses?${bad}`).expect(400);
+    await anon.get(`/catalog/courses?q=${"x".repeat(101)}`).expect(400);
+  });
+
+  it("sorts by newest, most viewed and relevance", async () => {
+    const w = await world();
+    const a = await publish(w, course({ title: "Alpha", description: "Covers a python topic." }));
+    const b = await publish(w, course({ title: "Python Beta", description: "Another topic, covered in depth." }));
+    await Content.updateOne({ _id: a }, { publishedAt: new Date("2026-01-01"), views: 500 });
+    await Content.updateOne({ _id: b }, { publishedAt: new Date("2026-06-01"), views: 5 });
+    const titles = async (qs) => (await anon.get(`/catalog/courses?${qs}`).expect(200)).body.data.items.map((c) => c.title);
+    expect(await titles("sort=newest")).toEqual(["Python Beta", "Alpha"]);
+    expect(await titles("sort=most-viewed")).toEqual(["Alpha", "Python Beta"]);
+    expect(await titles("q=python")).toEqual(["Python Beta", "Alpha"]); // a title match outranks a description match
+    expect(await titles("")).toEqual(["Alpha", "Python Beta"]); // no query: trending (views and enrolments)
+    const trending = (await anon.get("/catalog/courses").expect(200)).body.data.items;
+    expect(trending[0].trendingScore).toBe(500);
+  });
+
+  it("paginates with the standard meta block", async () => {
+    const w = await world();
+    for (const n of [1, 2, 3]) await publish(w, course({ title: `Course number ${n}` }));
+    const res = await anon.get("/catalog/courses?limit=2&page=2&sort=newest").expect(200);
+    expect(res.body.data.items).toHaveLength(1);
+    expect(res.body.meta).toEqual({ page: 2, limit: 2, total: 3, pages: 2 });
+    expect((await anon.get("/catalog/courses?limit=9999").expect(200)).body.meta.limit).toBe(100);
+  });
+
+  it("respects a private profile: the tutor shows by name only", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    await User.updateOne({ tutorId: "t-alan" }, { "privacy.profileVisible": false });
+    const tutor = (await anon.get(`/catalog/courses/${id}`).expect(200)).body.data.tutor;
+    expect(tutor).toEqual({ id: "t-alan", name: "Alan Smith", headline: "", bio: "" });
+  });
+
+  it("serves categories, published standalone videos and public tutor profiles", async () => {
+    const w = await world();
+    const cats = (await anon.get("/catalog/categories").expect(200)).body.data.items;
+    expect(cats.map((c) => c.id)).toEqual(["python", "javascript", "java", "cpp", "csharp", "php"]);
+    expect(cats.find((c) => c.id === "cpp").name).toBe("C++");
+    await publish(w, { type: "Video", title: "Closures explained", description: "How closures capture variables.", categoryId: "javascript", file: { name: "a.mp4", sizeBytes: 10, mimeType: "video/mp4" } });
+    await publish(w, course());
+    const videos = (await anon.get("/catalog/videos").expect(200)).body.data.items;
+    expect(videos).toHaveLength(1);
+    expect(videos[0]).toMatchObject({ title: "Closures explained", categoryId: "javascript", views: 0 });
+    expect((await anon.get("/catalog/videos?q=closures").expect(200)).body.data.items).toHaveLength(1);
+    expect((await anon.get("/catalog/videos?q=python").expect(200)).body.data.items).toHaveLength(0);
+    expect((await anon.get("/catalog/courses").expect(200)).body.data.items).toHaveLength(1); // videos are not courses
+    expect((await anon.get("/catalog/tutors/t-alan").expect(200)).body.data).toMatchObject({ id: "t-alan", name: "Alan Smith", publishedCount: 2 });
+    await anon.get("/catalog/tutors/t-unknown").expect(404);
+  });
+});

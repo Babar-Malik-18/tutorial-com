@@ -8,7 +8,10 @@ import { createDevMailer } from "./lib/mailer.js";
 import { adminRouter } from "./routes/admin.js";
 import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
+import { catalogRouter } from "./routes/catalog.js";
 import { contentRouter } from "./routes/content.js";
+import { learningRouter } from "./routes/learning.js";
+import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
@@ -36,9 +39,13 @@ export function createApp({ config, mailer = createDevMailer(), logger = console
       ok(res, { messages: mailer.outbox.filter((m) => m.to === to).map(({ to: _to, ...m }) => ({ to, ...m })) });
     });
   }
+  // Public catalogue (no sign-in): its own, more generous limit, because every page view reads it.
+  const publicLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 100_000 : 1500, standardHeaders: true, legacyHeaders: false });
+  app.use("/api/v1/catalog", publicLimiter);
+  app.use("/api/v1", catalogRouter());
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), contentRouter({ config }), applicationsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), contentRouter({ config }), applicationsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

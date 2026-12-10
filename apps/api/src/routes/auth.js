@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AuthToken, Session, User } from "../models/index.js";
 import { ApiError, badRequest } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
+import { recordActivity } from "../lib/notify.js";
 import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyPassword } from "../lib/security.js";
 import { passwordIssues } from "../lib/password.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, publicUser, requireCsrf } from "../lib/auth.js";
@@ -28,6 +29,7 @@ const verifyBody = z.object({ email, code: z.string().regex(/^\d{6}$/, "Enter th
 const emailBody = z.object({ email });
 const tokenBody = z.object({ token: z.string().min(10) });
 const resetBody = z.object({ token: z.string().min(10), password });
+const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password });
 
 function tokenProblem(token, now = new Date()) {
   if (!token || token.usedAt) return new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
@@ -226,6 +228,33 @@ export function authRouter({ config, mailer }) {
       found.usedAt = new Date();
       await found.save();
       await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() }); // sign out everywhere
+      ok(res);
+    }),
+  );
+
+  /** Change the password while signed in (M2-FE-4). Needs the current password; every other session is signed out and this one gets fresh tokens. */
+  router.post(
+    "/change-password",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const body = parse(changePasswordBody, req.body);
+      const user = req.user;
+      if (user.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Try again in 15 minutes.");
+      if (!(await verifyPassword(body.currentPassword, user.passwordHash))) {
+        // Counted like a failed sign-in: a stolen session must not be able to guess the current password.
+        const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLogins: 1 } }, { returnDocument: "after" });
+        if (updated && updated.failedLogins >= MAX_FAILED_LOGINS) await User.updateOne({ _id: user._id, failedLogins: { $gte: MAX_FAILED_LOGINS } }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
+        throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { currentPassword: "That is not your current password." });
+      }
+      if (await verifyPassword(body.newPassword, user.passwordHash)) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: "Choose a password you have not used before here." });
+      user.passwordHash = await hashPassword(body.newPassword);
+      user.failedLogins = 0;
+      user.lockedUntil = null;
+      await user.save();
+      await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date() });
+      await startSession(res, user);
+      await recordActivity(user._id, "Changed password");
       ok(res);
     }),
   );

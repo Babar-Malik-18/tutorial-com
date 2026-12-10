@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { usePolicy } from "@/lib/hooks";
-import { PROVISIONAL_NOTE, PROVISIONAL_POLICY, resetPolicy, savePolicy } from "@/lib/monetization";
+import { PROVISIONAL_NOTE, PROVISIONAL_POLICY } from "@/lib/monetization";
 import { parsePriceToMinor } from "@/lib/validation";
 import { SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { Button } from "@/components/ui/Button";
@@ -24,23 +24,31 @@ export function SystemSettings() {
     setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
-  const onSave = (event) => {
+  const onSave = async (event) => {
     event.preventDefault();
     const minWithdrawalMinor = parsePriceToMinor(values.minWithdrawal);
-    const found = savePolicy({
-      thresholdViews: /^\d+$/.test(values.thresholdViews.trim()) ? Number(values.thresholdViews) : NaN,
-      tutorSharePercent: /^\d+$/.test(values.tutorSharePercent.trim()) ? Number(values.tutorSharePercent) : NaN,
-      minWithdrawalMinor: minWithdrawalMinor ?? NaN,
-    });
-    setErrors({ ...found, minWithdrawal: found.minWithdrawalMinor });
-    setNotice(Object.keys(found).length ? { tone: "danger", text: "Fix the highlighted fields. The previous policy is unchanged." } : { tone: "success", text: "Monetization policy saved. Earnings, eligibility and the withdrawal minimum now use these values." });
+    try {
+      const found = await api.policy.save({
+        thresholdViews: /^\d+$/.test(values.thresholdViews.trim()) ? Number(values.thresholdViews) : NaN,
+        tutorSharePercent: /^\d+$/.test(values.tutorSharePercent.trim()) ? Number(values.tutorSharePercent) : NaN,
+        minWithdrawalMinor: minWithdrawalMinor ?? NaN,
+      });
+      setErrors({ ...found, minWithdrawal: found.minWithdrawalMinor });
+      setNotice(Object.keys(found).length ? { tone: "danger", text: "Fix the highlighted fields. The previous policy is unchanged." } : { tone: "success", text: "Monetization policy saved. Earnings, eligibility and the withdrawal minimum now use these values." });
+    } catch (error) {
+      setNotice({ tone: "danger", text: `${error.message} The previous policy is unchanged.` });
+    }
   };
 
-  const onReset = () => {
-    resetPolicy();
-    setValues({ thresholdViews: String(PROVISIONAL_POLICY.thresholdViews), tutorSharePercent: String(PROVISIONAL_POLICY.tutorShareBp / 100), minWithdrawal: toDollars(PROVISIONAL_POLICY.minWithdrawalMinor) });
-    setErrors({});
-    setNotice({ tone: "success", text: "Restored the provisional values." });
+  const onReset = async () => {
+    try {
+      await api.policy.reset();
+      setValues({ thresholdViews: String(PROVISIONAL_POLICY.thresholdViews), tutorSharePercent: String(PROVISIONAL_POLICY.tutorShareBp / 100), minWithdrawal: toDollars(PROVISIONAL_POLICY.minWithdrawalMinor) });
+      setErrors({});
+      setNotice({ tone: "success", text: "Restored the provisional values." });
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+    }
   };
 
   return (

@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: |
     Endpoints that exist today (auth, profile and settings, notifications, activity, content and review, Tutor
-    applications, admin user list). Modules M4 to M10 are not built and are deliberately absent.
+    applications, admin user list, public catalogue and search). Modules M4 to M7 and M9 to M10 are not built and are deliberately absent.
     All paths are under `/api/v1`. Every response uses the envelope `{ success, data, error: { code, message, details }, meta }`.
     State-changing requests made with cookies must send the `x-csrf-token` header (value of the `csrf` cookie).
 servers:
@@ -12,6 +12,9 @@ servers:
 tags:
   - { name: Auth }
   - { name: Profile }
+  - { name: Catalogue }
+  - { name: Learning }
+  - { name: Engagement }
   - { name: Content }
   - { name: Review }
   - { name: Admin }
@@ -91,6 +94,8 @@ paths:
     post: { tags: [Auth], summary: Rotate the refresh token; reuse of an old one revokes every session, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /auth/logout:
     post: { tags: [Auth], summary: End the session (M1-FE-5), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/change-password:
+    post: { tags: [Auth], summary: "Change the password while signed in (M2-FE-4); other sessions are signed out", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "429": { description: Too many failed attempts } } }
   /auth/me:
     get: { tags: [Auth], summary: The signed-in user and roles, responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /auth/forgot-password:
@@ -119,6 +124,47 @@ paths:
     post: { tags: [Profile], summary: Mark all read, responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /notifications/{id}/read:
     post: { tags: [Profile], summary: Mark one read, parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /catalog/categories:
+    get: { tags: [Catalogue], summary: Programming-language categories (public), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /catalog/courses:
+    get:
+      tags: [Catalogue]
+      summary: Search published courses (public; M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6)
+      parameters: [{ name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Every word must appear in the title, description or tutor name" }, { name: category, in: query, schema: { type: string, enum: [python, javascript, java, cpp, csharp, php] } }, { name: level, in: query, schema: { type: string, enum: [Beginner, Intermediate, Advanced] } }, { name: price, in: query, schema: { type: string, enum: [free, paid] } }, { name: sort, in: query, schema: { type: string, enum: [relevance, most-viewed, newest], default: relevance } }, { $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } }
+  /catalog/courses/{id}:
+    get: { tags: [Catalogue], summary: "A published course with its curriculum (public; M5-FE-1)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found or not published } } }
+  /catalog/videos:
+    get: { tags: [Catalogue], summary: Search published standalone videos (public; M8-FE-1), parameters: [{ name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Every word must appear in the title, description or tutor name" }, { name: category, in: query, schema: { type: string, enum: [python, javascript, java, cpp, csharp, php] } }, { name: sort, in: query, schema: { type: string, enum: [relevance, most-viewed, newest], default: relevance } }, { $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /catalog/tutors/{tutorId}:
+    get: { tags: [Catalogue], summary: "A Tutor's public profile; a private profile shows the name only (public)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found } } }
+  /learning:
+    get: { tags: [Learning], summary: "The signed-in user's enrolments and progress (M5-FE-2)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /learning/enroll:
+    post: { tags: [Learning], summary: "Enrol in a free published course (M5-FE-1); paid courses answer 402 until a payment is confirmed", responses: { "200": { description: Already enrolled }, "201": { $ref: "#/components/responses/Ok" }, "402": { description: Payment required }, "404": { description: Not found or not published } } }
+  /learning/{courseId}/lessons/{lessonId}:
+    put: { tags: [Learning], summary: "Mark a lesson completed or not (M5-FE-2)", parameters: [{ name: courseId, in: path, required: true, schema: { type: string } }, { name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not enrolled } } }
+  /learning/{courseId}/last-lesson:
+    put: { tags: [Learning], summary: "Remember the last lesson opened (M5-FE-3)", parameters: [{ name: courseId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not enrolled } } }
+  /engage/state:
+    get: { tags: [Engagement], summary: "The user's likes, watch history and playlists (M4-FE-2/3/4)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/history:
+    post: { tags: [Engagement], summary: "Record a viewing; counts one view per user and lesson per 24 h, never the Tutor's own", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Engagement], summary: Clear the watch history, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/lessons/{lessonId}:
+    get: { tags: [Engagement], summary: "Like count, own like state and comments of a lesson", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/likes/{lessonId}:
+    put: { tags: [Engagement], summary: "Like or unlike a lesson (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/lessons/{lessonId}/comments:
+    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/comments/{commentId}:
+    delete: { tags: [Engagement], summary: "Delete a comment (its author or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/playlists:
+    post: { tags: [Engagement], summary: "Create a playlist (M4-FE-3)", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/playlists/{playlistId}/items:
+    post: { tags: [Engagement], summary: "Save a lesson to the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already saved } } }
+  /engage/playlists/{playlistId}/items/{lessonId}:
+    delete: { tags: [Engagement], summary: "Remove a lesson from the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }, { name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /content:
     get: { tags: [Content], summary: "Own content (Tutor), assigned content (Checker) or all content (Admin)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post:

@@ -114,7 +114,7 @@ export function createEngageApi({ allUsers }) {
       `Notes: ${lessonTitle}\nCourse: ${courseTitle}\n\nSample notes (demo content). The Tutor's own notes will appear here once notes upload is connected.\n`,
   };
 
-  return { history, likes, comments, playlists, notes };
+  return { history, likes, comments, playlists, notes, loadLesson: async () => {} };
 }
 
 const DEFAULT_LISTS = Object.freeze([Object.freeze({ id: "pl-watch-later", name: DEFAULT_PLAYLIST, items: EMPTY })]);

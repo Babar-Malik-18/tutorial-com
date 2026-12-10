@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Content, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
+import { randomUUID } from "node:crypto";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
@@ -16,6 +17,7 @@ export const submissionOf = (c) => ({
   id: String(c._id),
   type: c.type,
   tutorId: c.tutorId,
+  tutorName: c.tutorName ?? "",
   title: c.title,
   description: c.description,
   categoryId: c.categoryId,
@@ -38,6 +40,14 @@ export const submissionOf = (c) => ({
   removedAt: iso(c.removedAt),
   removalReason: c.removalReason ?? null,
 });
+
+/** Gives every section and lesson an id and the fields the catalogue shows. Existing ids are kept. */
+export const withStableIds = (sections = []) =>
+  sections.map((s) => ({
+    id: s.id || `s-${randomUUID().slice(0, 8)}`,
+    title: String(s.title ?? "").trim(),
+    lessons: (s.lessons ?? []).map((l) => ({ id: l.id || `l-${randomUUID().slice(0, 8)}`, title: String(l.title ?? "").trim(), durationSec: Number(l.durationSec) || 0, isFreePreview: Boolean(l.isFreePreview) })),
+  }));
 
 const contentBody = z.object({
   type: z.enum(["Video", "Course"]),
@@ -143,6 +153,7 @@ export function contentRouter({ config }) {
       if (Object.keys(errors).length) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
     }
     const c = existing ?? new Content({ type: input.type, ownerId: req.user._id, tutorId: req.user.tutorId ?? `t-${req.user._id}` });
+    c.tutorName = req.user.name;
     if (existing && existing.type !== input.type) throw new ApiError(400, "VALIDATION_ERROR", "The content type cannot change.");
     const isCourse = input.type === "Course";
     c.set({
@@ -264,7 +275,8 @@ export function contentRouter({ config }) {
       let patch;
       if (input.decision === "Publish") {
         if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
-        patch = { status: "Published", adminNote: note || null, decidedAt: now };
+        // Lessons get stable ids when a course is published, so links and later progress never depend on position.
+        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections) } : {}) };
       } else if (input.decision === "Return") {
         if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
         patch = { status: "Rejected", adminNote: note, decidedAt: now };

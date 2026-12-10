@@ -59,6 +59,7 @@ const contentSchema = new Schema(
     type: { type: String, enum: ["Video", "Course"], required: true },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     tutorId: { type: String, required: true },
+    tutorName: { type: String, default: "" }, // the Tutor's name when last saved: reviewers see it before the content is public
     title: { type: String, required: true, trim: true, maxlength: 100 },
     description: { type: String, default: "", maxlength: 2000 },
     categoryId: { type: String, default: null },
@@ -69,6 +70,10 @@ const contentSchema = new Schema(
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
+    // Real counters. They start at zero and are raised by watching and enrolling (M4, M5); nothing is seeded or estimated.
+    views: { type: Number, default: 0, min: 0 },
+    enrolledCount: { type: Number, default: 0, min: 0 },
+    publishedAt: { type: Date, default: null },
     status: { type: String, enum: CONTENT_STATUSES, default: "Draft", index: true },
     submittedAt: { type: Date, default: null },
     checkerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true },
@@ -84,6 +89,8 @@ const contentSchema = new Schema(
   },
   { timestamps: true },
 );
+// Public catalogue reads (M8): published content by type, category and recency.
+contentSchema.index({ status: 1, type: 1, categoryId: 1, publishedAt: -1 });
 
 const notificationSchema = new Schema(
   {
@@ -114,6 +121,76 @@ const tutorApplicationSchema = new Schema(
   { timestamps: true },
 );
 
+
+/** A student's enrolment in a course and their progress (M5-FE-1…3). One per user and course. */
+const enrollmentSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    courseId: { type: Schema.Types.ObjectId, ref: "Content", required: true },
+    enrolledAt: { type: Date, default: Date.now },
+    completedLessonIds: { type: [String], default: [] },
+    lastLessonId: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+enrollmentSchema.index({ userId: 1, courseId: 1 }, { unique: true });
+
+/** Watch history (M4-FE-4): one row per user and lesson, most recent first. viewCountedAt limits a user to one counted view per lesson per 24 h. */
+const historySchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    lessonId: { type: String, required: true },
+    courseId: { type: String, required: true },
+    lessonTitle: { type: String, required: true },
+    courseTitle: { type: String, required: true },
+    watchedAt: { type: Date, default: Date.now },
+    viewCountedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+historySchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+historySchema.index({ userId: 1, watchedAt: -1 });
+
+const likeSchema = new Schema(
+  { userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, lessonId: { type: String, required: true }, courseId: { type: String, required: true }, lessonTitle: { type: String, default: "" }, courseTitle: { type: String, default: "" } },
+  { timestamps: true },
+);
+likeSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+likeSchema.index({ lessonId: 1 });
+
+const commentSchema = new Schema(
+  { lessonId: { type: String, required: true, index: true }, userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, name: { type: String, required: true }, text: { type: String, required: true, maxlength: 500 } },
+  { timestamps: true },
+);
+
+/** Playlists (M4-FE-3). "Watch later" is created on first use. */
+const playlistSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    items: { type: [{ _id: false, courseId: String, lessonId: String, lessonTitle: String, courseTitle: String, addedAt: { type: Date, default: Date.now } }], default: [] },
+  },
+  { timestamps: true },
+);
+
+/** Platform settings the Admin edits (K12). One document per key. */
+const settingSchema = new Schema({ key: { type: String, required: true, unique: true }, value: { type: Schema.Types.Mixed, required: true }, updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null } }, { timestamps: true });
+
+/** A stored video or subtitle file (M3-FE-1, M7-FE-4). The bytes live in the storage provider under storageKey; this row is its metadata and owner. */
+const uploadSchema = new Schema(
+  {
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    kind: { type: String, enum: ["video", "subtitle"], required: true },
+    name: { type: String, required: true, maxlength: 200 },
+    mimeType: { type: String, required: true },
+    sizeBytes: { type: Number, required: true, min: 0 },
+    durationSec: { type: Number, default: 0, min: 0 }, // reported by the Tutor's browser; the API does not decode video
+    language: { type: String, default: null },
+    storageKey: { type: String, required: true, unique: true },
+  },
+  { timestamps: true },
+);
+
 export const User = mongoose.models.User ?? mongoose.model("User", userSchema);
 export const AuthToken = mongoose.models.AuthToken ?? mongoose.model("AuthToken", authTokenSchema);
 export const Session = mongoose.models.Session ?? mongoose.model("Session", sessionSchema);
@@ -121,3 +198,10 @@ export const TutorApplication = mongoose.models.TutorApplication ?? mongoose.mod
 export const Content = mongoose.models.Content ?? mongoose.model("Content", contentSchema);
 export const Notification = mongoose.models.Notification ?? mongoose.model("Notification", notificationSchema);
 export const Activity = mongoose.models.Activity ?? mongoose.model("Activity", activitySchema);
+export const Enrollment = mongoose.models.Enrollment ?? mongoose.model("Enrollment", enrollmentSchema);
+export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
+export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);
+export const Comment = mongoose.models.Comment ?? mongoose.model("Comment", commentSchema);
+export const Playlist = mongoose.models.Playlist ?? mongoose.model("Playlist", playlistSchema);
+export const Setting = mongoose.models.Setting ?? mongoose.model("Setting", settingSchema);
+export const Upload = mongoose.models.Upload ?? mongoose.model("Upload", uploadSchema);

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Upload } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useSubmissions } from "@/lib/hooks";
+import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
@@ -13,6 +13,7 @@ import { DataTable } from "@/components/ui/Table";
 
 /** Tutor content manager: own published courses and every submission, with edit and remove (M3-FE-6/8/10). Own records only. */
 export function ContentManager() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
   const published = api.catalog.listByTutor(user.tutorId);
   const items = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Removed");

@@ -1,4 +1,5 @@
 import { readKey, writeKey } from "@/lib/storage/localStore";
+import { POLICY_KEY } from "@/lib/monetization";
 import { ApiError } from "../errors";
 
 /**
@@ -41,7 +42,7 @@ export async function request(path, options = {}) {
   if (!res.ok || payload.success === false) {
     throw new ApiError(payload.error?.code ?? `HTTP_${res.status}`, payload.error?.message ?? "Request failed.", payload.error?.details);
   }
-  return payload.data;
+  return options.withMeta ? { data: payload.data, meta: payload.meta ?? null } : payload.data;
 }
 
 /** Writes only when the value changed, so unchanged refreshes cause no re-render. */
@@ -64,7 +65,7 @@ export function clearCache() {
 export async function hydrate(user) {
   if (!user) return;
   try {
-    const [me, profile, settings, notifications, activity, content, applications] = await Promise.all([
+    const [me, profile, settings, notifications, activity, content, applications, learning, engage, policy] = await Promise.all([
       request("/auth/me"),
       request("/profile"),
       request("/settings"),
@@ -72,6 +73,9 @@ export async function hydrate(user) {
       request("/activity"),
       request("/content"),
       request("/tutor-applications"),
+      request("/learning"),
+      request("/engage/state"),
+      request("/policy/monetization"),
     ]);
     // Roles and name come from the server, so a role change (for example an approved Tutor) takes effect without signing in again.
     const session = readKey(SESSION_KEY, null);
@@ -85,7 +89,15 @@ export async function hydrate(user) {
     put(cacheKey("activity", user.id), activity.items);
     put(cacheKey("content"), content.items);
     put(cacheKey("applications"), applications.items);
-    if (me.user.roles.includes("admin")) put(cacheKey("checkers"), (await request("/reviews/checkers")).items);
+    put(POLICY_KEY, policy); // the Admin's policy, read from the server (same key the screens already read)
+    put(cacheKey("learning", user.id), learning);
+    put(cacheKey("history", user.id), engage.history);
+    put(cacheKey("likes", user.id), engage.likes);
+    put(cacheKey("playlists", user.id), engage.playlists);
+    if (me.user.roles.includes("admin")) {
+      put(cacheKey("checkers"), (await request("/reviews/checkers")).items);
+      put(cacheKey("adminusers"), (await request("/admin/users?limit=500")).users);
+    }
   } catch (error) {
     if (error.code === "UNAUTHENTICATED") {
       clearCache();
@@ -99,6 +111,8 @@ export const refresh = {
   notifications: async (userId) => put(cacheKey("notifications", userId), (await request("/notifications")).items),
   activity: async (userId) => put(cacheKey("activity", userId), (await request("/activity")).items),
   applications: async () => put(cacheKey("applications"), (await request("/tutor-applications")).items),
+  adminUsers: async () => put(cacheKey("adminusers"), (await request("/admin/users?limit=500")).users),
   content: async () => put(cacheKey("content"), (await request("/content")).items),
+  learning: async (userId) => put(cacheKey("learning", userId), await request("/learning")),
 };
 export { put as putCache };

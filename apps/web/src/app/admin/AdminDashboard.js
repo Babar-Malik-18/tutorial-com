@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BookOpen, ClipboardList, Gavel, Inbox, Rocket, Undo2, UserRoundCog } from "lucide-react";
 import { api } from "@/lib/api";
-import { useSubmissions } from "@/lib/hooks";
+import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { REVIEW_COMMENT_MAX, validateDecision } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
@@ -31,6 +31,7 @@ const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
 export function AdminDashboard() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
   const [tab, setTab] = useState("Submitted");
@@ -86,7 +87,7 @@ export function AdminDashboard() {
   const columns = [
     { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
     { key: "type", header: "Type" },
-    { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name },
+    { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
     { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
     { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
   ];
@@ -121,7 +122,7 @@ export function AdminDashboard() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Admin dashboard" description="Manage the content review workflow across the platform." />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={BookOpen} label="Published courses" value={api.catalog.listCourseIds().length} />
+        <KpiCard icon={BookOpen} label="Published courses" value={api.catalog.count()} />
         <KpiCard icon={Inbox} label="Awaiting forwarding" value={count("Submitted")} />
         <KpiCard icon={ClipboardList} label="With checkers" value={count("WithChecker")} />
         <KpiCard icon={Gavel} label="Decisions needed" value={count("AwaitingAdmin")} />

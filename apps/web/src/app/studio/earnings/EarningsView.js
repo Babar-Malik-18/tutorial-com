@@ -4,7 +4,7 @@
 import { Banknote, Eye, TrendingUp, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyWithdrawals, usePolicy, useTutorPayments } from "@/lib/hooks";
+import { useMyWithdrawals, usePolicy, useTutorPayments, useCatalog } from "@/lib/hooks";
 import { computeEarnings, isEligible } from "@/lib/monetization";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
@@ -16,6 +16,7 @@ const money = (minor) => formatPrice(minor) === "Free" ? "$0.00" : formatPrice(m
 
 /** Tutor monetization overview, earnings and payment history (I01, I02; M10-FE-5/6/7). Own records only. */
 export function EarningsView() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
   const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);

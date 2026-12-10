@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { BookOpen } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
-import { api } from "@/lib/api";
-import { useMyLearning } from "@/lib/hooks";
+import { useEnrolledCourses } from "@/lib/hooks";
 import { computeProgress, getProgressState, getResumeLesson } from "@/lib/progress";
 import { Tabs } from "@/components/ui/interactive";
 import { EmptyState, PageHeader } from "@/components/ui/display";
@@ -14,18 +13,12 @@ import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function MyCourses() {
   const { user } = useSession();
-  const { enrollments } = useMyLearning(user.id);
   const [tab, setTab] = useState("all");
 
-  const items = Object.values(enrollments)
-    .toSorted((a, b) => b.enrolledAt.localeCompare(a.enrolledAt))
-    .map((e) => {
-      const course = api.catalog.getCourse(e.courseId);
-      if (!course) return null;
-      const progress = computeProgress(course, e.completedLessonIds);
-      return { course, progress, state: getProgressState(progress), resume: getResumeLesson(course, e.completedLessonIds) };
-    })
-    .filter(Boolean);
+  const items = useEnrolledCourses(user.id).map(({ enrollment: e, course }) => {
+    const progress = computeProgress(course, e.completedLessonIds);
+    return { course, progress, state: getProgressState(progress), resume: getResumeLesson(course, e.completedLessonIds) };
+  });
 
   const counts = {
     all: items.length,

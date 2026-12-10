@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyWithdrawals, usePolicy, useTutorPayments } from "@/lib/hooks";
+import { useMyWithdrawals, usePolicy, useTutorPayments, useCatalog } from "@/lib/hooks";
 import { computeEarnings, isEligible } from "@/lib/monetization";
 import { formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +15,7 @@ import { WithdrawalBadge } from "@/components/finance/WithdrawalBadge";
 
 /** Tutor withdrawal request form and status list (I03, I04; M10-FE-8). No money moves. */
 export function WithdrawalsView() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
   const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);

@@ -5,7 +5,7 @@ import { API_MODE } from "@/lib/api";
  * so where it appears (contextual notice), instead of a banner on every page. Update WIRED as each module goes live.
  * In mock mode (development and tests) nothing is real.
  */
-const WIRED_IN_HTTP_MODE = new Set(["auth"]); // keys below that read and write the real API
+const WIRED_IN_HTTP_MODE = new Set(["auth", "catalogue", "learning", "analytics"]); // keys below that read and write the real API
 
 export const FEATURES = {
   catalogue: "These courses are sample data. Content that Tutors publish will appear here once the course catalogue service is connected.",

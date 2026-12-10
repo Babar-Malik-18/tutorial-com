@@ -186,3 +186,42 @@ describe("role-based access (M1-FE-4, NFR-13)", () => {
     await admin.agent.get("/api/v1/admin/users").expect(403); // takes effect immediately
   });
 });
+
+describe("change password while signed in (M2-FE-4)", () => {
+  const NEW_PASSWORD = "Another#Pass456";
+  it("needs sign-in and CSRF, checks the current password, and applies the password rules", async () => {
+    await registerAndVerify();
+    await request(app).post("/api/v1/auth/change-password").send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(401);
+    const { agent, csrf } = await signedIn();
+    await agent.post("/api/v1/auth/change-password").send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(403); // no CSRF token
+    const wrong = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123", newPassword: NEW_PASSWORD }).expect(400);
+    expect(wrong.body.error.details.currentPassword).toBeTruthy();
+    const weak = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: "short" }).expect(400);
+    expect(weak.body.error.details.newPassword).toBeTruthy();
+    const same = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: PASSWORD }).expect(400);
+    expect(same.body.error.details.newPassword).toBeTruthy();
+    // Nothing changed: the old password still works.
+    await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+  });
+
+  it("changes the password, signs out other sessions, keeps this one, and records the activity", async () => {
+    await registerAndVerify();
+    const other = await signedIn();
+    const { agent, csrf } = await signedIn();
+    await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(200);
+    await agent.get("/api/v1/auth/me").expect(200); // this browser stays signed in
+    await other.agent.post("/api/v1/auth/refresh").expect(401); // the other session cannot renew
+    await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(401);
+    await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: NEW_PASSWORD }).expect(200);
+    const log = (await agent.get("/api/v1/activity").expect(200)).body.data.items;
+    expect(log.some((a) => a.text === "Changed password")).toBe(true);
+    expect(await User.findOne({ email: "new@example.com" }).then((u) => u.passwordHash)).not.toContain(NEW_PASSWORD);
+  });
+
+  it("counts wrong current passwords toward the lockout", async () => {
+    await registerAndVerify();
+    const { agent, csrf } = await signedIn();
+    for (let i = 0; i < 5; i += 1) await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123", newPassword: NEW_PASSWORD }).expect(400);
+    await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(429);
+  });
+});
