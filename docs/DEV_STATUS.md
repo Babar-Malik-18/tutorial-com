@@ -326,6 +326,7 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - The rotation of the staff passwords was undone: the Tutor, Checker and Admin accounts use `Demo#Pass123` again.
   - The lock on the demo Student account was reverted (8e919de reverted).
 - **Known risk, accepted by the owner:** the shared password is in the public seed.js and git history, so anyone who guesses a staff email can sign in.
+- **Staff emails renamed (`npm run rename-account`):** the Tutor, both Checkers and the Admin no longer use the obvious demo addresses. The new emails are not recorded in the repository; the owner has them. seed.js keeps the old addresses, for local and test databases only.
 
 ### Render deployment live (2026-12-12)
 - **Services:** the Blueprint was applied from develop. There are three free Singapore services:
