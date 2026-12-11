@@ -68,7 +68,7 @@ The private repository is `Babar-Malik-18/tutorial-com`.
 - **Don't create extra branches.**
 - Never commit secrets or `.env` files. Only `.env.example` is committed.
 - No paid services, deployments or hosting.
-- Never make the repo public or change collaborators.
+- The repository is public (the owner's decision, 2026-12-12). Never change its visibility, Pages settings or collaborators without approval.
 - Never share the user's email with outside services.
 
 ## Working style (limited usage budget)
