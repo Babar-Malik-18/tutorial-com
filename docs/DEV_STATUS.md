@@ -325,6 +325,8 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Done:** their passwords were replaced with random ones and every session was ended. The new passwords are only in the git-ignored local file STAFF_ACCOUNTS.local.txt; `*.local.txt` was added to .gitignore.
 - **Public:** only the demo Student account (`Demo#Pass123`). The README asks for staff access by email (babarmalik247.1@gmail.com, the owner's choice).
 - **Unchanged:** seed.js still uses the demo password, for local and test databases only; it refuses production and never overwrites existing accounts.
+- **Demo Student locked:** `DEMO_ACCOUNTS` (set on Render and in docker compose) lists shared accounts whose password is public. They cannot change their password, email or profile, delete the account or sign every device out (403 DEMO_ACCOUNT), and forgot-password sends no email for them. API tests: 103/103.
+- **README:** new section "How the public demo is protected".
 
 ### Render deployment live (2026-12-12)
 - **Services:** the Blueprint was applied from develop. There are three free Singapore services:

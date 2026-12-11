@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { User } from "../models/index.js";
-import { forbidden, unauthorized } from "./errors.js";
+import { ApiError, forbidden, unauthorized } from "./errors.js";
 import { verifyAccessToken } from "./security.js";
 
 export const ACCESS_COOKIE = "access";
@@ -30,6 +30,18 @@ export function clearSessionCookies(res, config) {
 
 /** Origins allowed to call the API with credentials: the web app's origin plus CORS_ORIGINS. */
 export const allowedOrigins = (config) => [...new Set([config.WEB_ORIGIN, ...(config.CORS_ORIGINS ?? [])].map((o) => new URL(o).origin))];
+
+/** True for a shared demo account listed in DEMO_ACCOUNTS. */
+export const isDemoAccount = (config, email) => Boolean(email) && (config.DEMO_ACCOUNTS ?? []).includes(String(email).toLowerCase());
+
+/**
+ * Keeps a shared demo account usable for everyone: after authenticate, refuses changes that would let one visitor
+ * take it over or spoil it for the others (password, email, profile, deletion, signing every device out).
+ */
+export const refuseDemoAccount = (config) => (req, _res, next) =>
+  isDemoAccount(config, req.user?.email)
+    ? next(new ApiError(403, "DEMO_ACCOUNT", "This is the shared demo account, so this can't be changed here. Create your own free account to try it."))
+    : next();
 
 /**
  * Refuses browser requests sent from pages on other sites. Browsers always send Origin on a cross-site POST, so a

@@ -265,3 +265,36 @@ describe("change password while signed in (M2-FE-4)", () => {
     await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(429);
   });
 });
+
+describe("shared demo account (published password)", () => {
+  it("can be used but not taken over, spoiled or sent reset emails; other accounts are unaffected", async () => {
+    await registerAndVerify("demo@example.com", "Demo Student");
+    await registerAndVerify();
+    const demoApp = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), DEMO_ACCOUNTS: "Demo@Example.com" }), mailer, logger: { error: () => {} } });
+    const agent = request.agent(demoApp);
+    const login = await agent.post("/api/v1/auth/login").send({ email: "demo@example.com", password: PASSWORD }).expect(200);
+    const csrf = cookieValue(login, "csrf");
+    await agent.get("/api/v1/auth/me").expect(200);
+    const refused = [
+      agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: "Other#Pass456" }),
+      agent.post("/api/v1/auth/change-email").set("x-csrf-token", csrf).send({ newEmail: "mine@example.com", password: PASSWORD }),
+      agent.post("/api/v1/auth/logout-all").set("x-csrf-token", csrf),
+      agent.put("/api/v1/profile").set("x-csrf-token", csrf).send({ name: "Vandal", headline: "", bio: "" }),
+      agent.delete("/api/v1/profile/picture").set("x-csrf-token", csrf),
+      agent.delete("/api/v1/account").set("x-csrf-token", csrf).send({ password: PASSWORD }),
+    ];
+    for (const res of await Promise.all(refused)) {
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe("DEMO_ACCOUNT");
+    }
+    mailer.outbox.length = 0;
+    await request(demoApp).post("/api/v1/auth/forgot-password").send({ email: "demo@example.com" }).expect(200);
+    expect(mailer.outbox).toHaveLength(0);
+    // Still signed in and unchanged.
+    expect((await agent.get("/api/v1/auth/me").expect(200)).body.data.user).toMatchObject({ email: "demo@example.com", name: "Demo Student" });
+    // A normal account on the same server keeps every option.
+    const other = request.agent(demoApp);
+    const otherLogin = await other.post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    await other.put("/api/v1/profile").set("x-csrf-token", cookieValue(otherLogin, "csrf")).send({ name: "Renamed", headline: "", bio: "" }).expect(200);
+  });
+});

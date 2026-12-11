@@ -20,7 +20,7 @@ import {
   ViewMark,
 } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
-import { authenticate, clearSessionCookies, requireCsrf } from "../lib/auth.js";
+import { authenticate, clearSessionCookies, refuseDemoAccount, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { confirmPassword } from "../lib/lockout.js";
 
@@ -43,6 +43,7 @@ export function accountRouter({ config, storage }) {
     "/account",
     authenticate(config),
     requireCsrf,
+    refuseDemoAccount(config),
     perUser,
     handler(async (req, res) => {
       const { password } = parse(body, req.body);

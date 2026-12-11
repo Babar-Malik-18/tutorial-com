@@ -23,6 +23,7 @@ services:
       WEB_ORIGIN: http://localhost:3000
       LANGUAGE_SERVICE_URL: http://language:5001
       UPLOAD_DIR: /app/uploads
+      DEMO_ACCOUNTS: student@demo.tutorial.com
     volumes:
       - ./backend/api/uploads:/app/uploads
     ports:
