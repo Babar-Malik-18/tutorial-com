@@ -40,7 +40,7 @@ Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 ## Run it
 
-**Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/ (once GitHub Pages is enabled: a private repository needs GitHub Pro, free with the Student Developer Pack; then set the repository variable `PAGES_ENABLED=true`).
+**Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/ (rebuilt on every push to `develop`).
 
 **Hosting on Render:** follow [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md) (Blueprint in `render.yaml`).
 
