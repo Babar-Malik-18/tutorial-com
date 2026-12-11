@@ -58,8 +58,6 @@ Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 |---|---|---|
 | Student | `student@demo.tutorial.com` | `Demo#Pass123` |
 
-**Tutor, Content Checker or Admin access** (for supervisors and evaluators): email [babarmalik247.1@gmail.com](mailto:babarmalik247.1@gmail.com).
-
 ---
 
 ## Scope (from SRS V4 Final)
