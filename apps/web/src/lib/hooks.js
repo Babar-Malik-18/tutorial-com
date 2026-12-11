@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
 import { POLICY_KEY, PROVISIONAL_POLICY } from "@/lib/monetization";
-import { readKey, subscribe as subscribeStorage } from "@/lib/storage/localStore";
+import { readKey, subscribe as subscribeStorage, writeKey } from "@/lib/storage/localStore";
 
 /**
  * Client-only React hooks over the service adapter. Kept out of lib/api so
@@ -28,6 +28,17 @@ export function useStoredValue(key, fallback) {
     () => readKey(key, fallback),
     () => fallback,
   );
+}
+
+export const PLAYER_PREFS_KEY = "tutorial-com:player-prefs";
+const DEFAULT_PLAYER_PREFS = Object.freeze({ captionSize: "m", secondLanguage: "off", theater: false, volume: 1, muted: false, rate: 1 });
+
+/** Video player settings kept on this device: caption size, second subtitle language, theatre mode, volume and speed. */
+export function usePlayerPrefs() {
+  const stored = useStoredValue(PLAYER_PREFS_KEY, DEFAULT_PLAYER_PREFS);
+  const prefs = useMemo(() => ({ ...DEFAULT_PLAYER_PREFS, ...stored }), [stored]);
+  const update = (patch) => writeKey(PLAYER_PREFS_KEY, { ...prefs, ...patch });
+  return [prefs, update];
 }
 
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });

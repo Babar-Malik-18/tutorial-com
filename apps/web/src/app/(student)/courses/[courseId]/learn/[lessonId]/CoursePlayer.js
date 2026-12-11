@@ -12,7 +12,7 @@ import { formatDuration, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Engagement } from "@/components/watch/Engagement";
-import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
+import { Alert, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
 export function CoursePlayer({ course, lessonId, tutorName }) {
@@ -65,51 +65,110 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
     }
   };
 
-  return (
-    <div className="mx-auto grid max-w-7xl gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="min-w-0">
-        <Link href={`/courses/${course.id}`} className="mb-3 inline-flex items-center gap-1.5 text-body-md font-medium text-muted hover:text-ink">
-          <ArrowLeft className="size-4" aria-hidden="true" /> {course.title}
-        </Link>
-
-        <WatchExperience key={lesson.id} userId={user.id} lesson={lesson} courseId={course.id}>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <p className="text-caption-md font-semibold tracking-wide text-primary uppercase">
-              Lesson {index + 1} of {lessons.length}
+  const syllabus = (
+    <div className="min-h-0 flex-1 overflow-y-auto" aria-label="Course syllabus" role="region">
+      <div className="border-b border-line p-4">
+        <p className="font-semibold text-ink">Course progress</p>
+        {enrollment ? (
+          <>
+            <ProgressBar value={progress.percent} className="mt-2" label="Course progress" />
+            <p className="mt-1.5 text-caption-md text-muted">
+              {progress.percent}% · {progress.completed} of {pluralize(progress.total, "lesson")} completed
             </p>
-            <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
-            <p className="text-body-md text-muted">{tutorName}</p>
-          </div>
-          {enrollment && (
-            <Button variant={isDone ? "secondary" : "primary"} loading={saving} onClick={toggleComplete}>
-              {isDone ? <CheckCircle2 className="size-4 text-success-fg" aria-hidden="true" /> : <Circle className="size-4" aria-hidden="true" />}
-              {isDone ? "Completed: mark as not done" : next ? "Mark as completed and continue" : "Mark as completed"}
-            </Button>
-          )}
-        </div>
+          </>
+        ) : (
+          <p className="mt-1 text-caption-md text-muted">Enrol to track your progress.</p>
+        )}
+      </div>
+      <ol>
+        {course.sections.map((section, si) => (
+          <li key={section.id}>
+            <p className="bg-page px-4 py-2 text-caption-md font-semibold text-muted">
+              Section {si + 1}: {section.title}
+            </p>
+            <ul>
+              {section.lessons.map((l) => {
+                const current = l.id === lesson.id;
+                const done = completedIds.includes(l.id);
+                const locked = !enrollment && !l.isFreePreview;
+                const Icon = done ? CheckCircle2 : locked ? Lock : PlayCircle;
+                const content = (
+                  <>
+                    <Icon className={cn("size-4 shrink-0", done ? "text-success-fg" : locked ? "text-subtle" : "text-primary")} aria-hidden="true" />
+                    <span className="flex-1">{l.title}</span>
+                    <span className={cn("text-caption-md tabular-nums", current ? "text-body" : "text-muted")}>{formatDuration(l.durationSec)}</span>
+                  </>
+                );
+                const classes = cn("flex items-center gap-3 px-4 py-2.5 text-body-md", current ? "bg-primary-soft font-semibold text-primary" : locked ? "text-muted" : "text-body");
+                return (
+                  <li key={l.id}>
+                    {locked ? (
+                      <span className={cn(classes, "cursor-not-allowed")}>{content}</span>
+                    ) : (
+                      <Link href={`/courses/${course.id}/learn/${l.id}`} aria-current={current ? "page" : undefined} className={cn(classes, !current && "hover:bg-neutral-bg")}>
+                        {content}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 
-        {error && (
-          <Alert tone="danger" className="mt-3">
-            {error}
-          </Alert>
-        )}
-        {!enrollment && (
-          <Alert tone="info" className="mt-4" title="You are watching a free preview">
-            Enrol in the course to track your progress and unlock all {pluralize(lessons.length, "lesson")}.
-          </Alert>
-        )}
-        {enrollment && progress.isComplete && (
-          <Alert tone="success" className="mt-4" title="Course completed">
-            <span className="inline-flex items-center gap-1.5">
-              <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course.
-            </span>
-          </Alert>
-        )}
-        </WatchExperience>
-        {canWatch && <Engagement user={user} course={course} lesson={lesson} />}
+  return (
+    <div className="mx-auto max-w-[1600px]">
+      <Link href={`/courses/${course.id}`} className="mb-3 inline-flex items-center gap-1.5 text-body-md font-medium text-muted hover:text-ink">
+        <ArrowLeft className="size-4" aria-hidden="true" /> {course.title}
+      </Link>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+      <WatchExperience
+        key={lesson.id}
+        userId={user.id}
+        lesson={lesson}
+        courseId={course.id}
+        sideTabs={[{ id: "lessons", label: "Lessons", content: syllabus }]}
+        info={
+          <>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="text-caption-md font-semibold tracking-wide text-primary uppercase">
+                  Lesson {index + 1} of {lessons.length}
+                </p>
+                <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
+                <p className="text-body-md text-muted">{tutorName}</p>
+              </div>
+              {enrollment && (
+                <Button variant={isDone ? "secondary" : "primary"} loading={saving} onClick={toggleComplete}>
+                  {isDone ? <CheckCircle2 className="size-4 text-success-fg" aria-hidden="true" /> : <Circle className="size-4" aria-hidden="true" />}
+                  {isDone ? "Completed: mark as not done" : next ? "Mark as completed and continue" : "Mark as completed"}
+                </Button>
+              )}
+            </div>
+            {error && (
+              <Alert tone="danger" className="mt-3">
+                {error}
+              </Alert>
+            )}
+            {!enrollment && (
+              <Alert tone="info" className="mt-4" title="You are watching a free preview">
+                Enrol in the course to track your progress and unlock all {pluralize(lessons.length, "lesson")}.
+              </Alert>
+            )}
+            {enrollment && progress.isComplete && (
+              <Alert tone="success" className="mt-4" title="Course completed">
+                <span className="inline-flex items-center gap-1.5">
+                  <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course.
+                </span>
+              </Alert>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
           {prev ? (
             <Button variant="secondary" href={`/courses/${course.id}/learn/${prev.id}`}>
               <ChevronLeft className="size-4" aria-hidden="true" /> Previous
@@ -125,59 +184,8 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             <span />
           )}
         </div>
-      </div>
-
-      <Card as="aside" aria-label="Course syllabus" className="self-start overflow-hidden xl:sticky xl:top-24">
-        <div className="border-b border-line p-4">
-          <p className="font-semibold text-ink">Course progress</p>
-          {enrollment ? (
-            <>
-              <ProgressBar value={progress.percent} className="mt-2" label="Course progress" />
-              <p className="mt-1.5 text-caption-md text-muted">
-                {progress.percent}% · {progress.completed} of {pluralize(progress.total, "lesson")} completed
-              </p>
-            </>
-          ) : (
-            <p className="mt-1 text-caption-md text-muted">Enrol to track your progress.</p>
-          )}
-        </div>
-        <ol className="max-h-[60vh] overflow-y-auto">
-          {course.sections.map((section, si) => (
-            <li key={section.id}>
-              <p className="bg-page px-4 py-2 text-caption-md font-semibold text-muted">
-                Section {si + 1}: {section.title}
-              </p>
-              <ul>
-                {section.lessons.map((l) => {
-                  const current = l.id === lesson.id;
-                  const done = completedIds.includes(l.id);
-                  const locked = !enrollment && !l.isFreePreview;
-                  const Icon = done ? CheckCircle2 : locked ? Lock : PlayCircle;
-                  const content = (
-                    <>
-                      <Icon className={cn("size-4 shrink-0", done ? "text-success-fg" : locked ? "text-subtle" : "text-primary")} aria-hidden="true" />
-                      <span className="flex-1">{l.title}</span>
-                      <span className={cn("text-caption-md tabular-nums", current ? "text-body" : "text-muted")}>{formatDuration(l.durationSec)}</span>
-                    </>
-                  );
-                  const classes = cn("flex items-center gap-3 px-4 py-2.5 text-body-md", current ? "bg-primary-soft font-semibold text-primary" : locked ? "text-muted" : "text-body");
-                  return (
-                    <li key={l.id}>
-                      {locked ? (
-                        <span className={cn(classes, "cursor-not-allowed")}>{content}</span>
-                      ) : (
-                        <Link href={`/courses/${course.id}/learn/${l.id}`} aria-current={current ? "page" : undefined} className={cn(classes, !current && "hover:bg-neutral-bg")}>
-                          {content}
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </li>
-          ))}
-        </ol>
-      </Card>
+        {canWatch && <Engagement user={user} course={course} lesson={lesson} />}
+      </WatchExperience>
     </div>
   );
 }

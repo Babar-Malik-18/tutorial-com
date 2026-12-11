@@ -63,7 +63,7 @@ function Content() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-3xl">
       <PageHeader title="Become a Tutor" description="Tell us about your teaching background. An administrator reviews every application." />
       {mine?.status === "Rejected" && (
         <Alert tone="danger" title="Your previous application was not approved" className="mb-4">

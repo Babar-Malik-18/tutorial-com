@@ -23,7 +23,7 @@ export function LikedVideos() {
     .filter(Boolean)
     .map((e) => ({ ...e, id: e.lessonId }));
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader title="Liked videos" description="Lessons you have liked. Open one and select Like again to remove it." />
       {rows.length === 0 ? (
         <EmptyState icon={ThumbsUp} title="No liked videos yet" description="Like a lesson while watching and it will be listed here." action={<Button href="/explore">Explore courses</Button>} />

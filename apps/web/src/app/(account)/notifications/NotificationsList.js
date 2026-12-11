@@ -23,7 +23,7 @@ export function NotificationsList() {
   const shown = filter === "unread" ? unread : items;
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
       <PageHeader
         title="Notifications"
         actions={

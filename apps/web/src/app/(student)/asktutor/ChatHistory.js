@@ -33,7 +33,7 @@ function LiveChats() {
     };
   }, [attempt]);
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader title="AskTutor chats" description="Your questions and AskTutor's answers, by lesson. Only you can see them." />
       {state.status === "loading" && <Skeleton className="h-40 w-full rounded-card" />}
       {state.status === "error" && (
@@ -91,7 +91,7 @@ function DemoChats() {
     .filter((c) => c.messages.length > 0);
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader title="AskTutor chats" description="Your questions and AskTutor's answers, by lesson." />
       <Alert tone="warning" className="mb-4">
         Mock assistant: answers are samples. No AI service is connected yet.

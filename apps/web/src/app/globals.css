@@ -68,8 +68,24 @@
   --shadow-overlay: 0 20px 40px -12px rgb(15 23 42 / 0.25);
 
   /* Layout */
-  --spacing-header: 4.5rem;
+  --spacing-header: 4rem;
   --spacing-sidebar: 15rem;
+}
+
+/*
+ * Laptop screens (1024–1535px wide, e.g. 1366×768 or 1920×1080 at 125% scaling) get a slightly denser layout: spacing and
+ * headings shrink about 8%, so pages fit at 100% zoom without the browser zoomed out. Body text stays at its normal size.
+ */
+@media (min-width: 1024px) and (max-width: 1535px) {
+  :root {
+    --spacing: 0.23rem;
+    --spacing-sidebar: 14rem;
+    --text-display: 1.75rem;
+    --text-display--line-height: 2.25rem;
+    --text-headline-lg: 1.375rem;
+    --text-headline-lg--line-height: 1.875rem;
+    --text-headline-md: 1.1875rem;
+  }
 }
 
 @layer base {
@@ -94,6 +110,35 @@
 @layer utilities {
   .bg-ai-gradient {
     background-image: linear-gradient(135deg, var(--color-ai-from), var(--color-ai-to));
+  }
+  /* Video player sliders (seek and volume): a thin track that thickens on hover, with a round thumb. */
+  .player-range {
+    appearance: none;
+    height: 4px;
+    border-radius: 9999px;
+    cursor: pointer;
+    background: transparent;
+    transition: height 120ms ease;
+  }
+  .player-range:hover,
+  .player-range:focus-visible {
+    height: 6px;
+  }
+  .player-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.55);
+  }
+  .player-range::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 9999px;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgb(37 99 235 / 0.55);
   }
   .bg-hero-gradient {
     background-image: linear-gradient(120deg, var(--color-navy) 0%, #1e4f8f 55%, var(--color-teal-dark) 100%);

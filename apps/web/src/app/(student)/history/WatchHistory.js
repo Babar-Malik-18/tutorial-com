@@ -18,7 +18,7 @@ export function WatchHistory() {
   const { user } = useSession();
   const entries = useStoredValue(api.engage.history.key(user.id), NONE);
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader title="Watch history" description="Lessons you have opened, most recent first." />
       {entries.length === 0 ? (
         <EmptyState icon={History} title="No watch history yet" description="Lessons you open will appear here so you can pick up where you left off." action={<Button href="/explore">Explore courses</Button>} />

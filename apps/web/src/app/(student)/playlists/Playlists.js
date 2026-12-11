@@ -36,7 +36,7 @@ export function Playlists() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-7xl">
       <PageHeader title="Playlists" description="Lessons you saved to watch again." />
       <form onSubmit={create} noValidate className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end">
         <TextField className="flex-1" label="New playlist name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} error={error} />

@@ -3,7 +3,7 @@ import Link from "next/link";
 /** Site footer: legal pages and project credit, on every page that uses the app shell. */
 export function SiteFooter() {
   return (
-    <footer className="mt-12 border-t border-line pt-6 pb-2 text-caption-md text-muted">
+    <footer className="mx-auto mt-12 w-full max-w-7xl border-t border-line pt-5 pb-1 text-caption-md text-muted">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p>© 2026 Tutorial.com · A Final Year Project, BS Software Engineering, Air University</p>
         <nav aria-label="Legal" className="flex gap-4">

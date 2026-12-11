@@ -14,7 +14,7 @@ const CRITERIA = [
 
 export function ReviewCriteria() {
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
       <PageHeader title="Review criteria" description="What to consider when you review submitted content." />
       <Alert tone="warning" title="Proposed, pending supervisor approval" className="mb-6">
         These criteria are proposed in the SRS (TBD-09). The supervisor has not yet confirmed the checklist, whether each item is mandatory, weighted or advisory, or who has final publication authority. For now, use them as guidance: the review form records your recommendation and comments only.

@@ -36,18 +36,25 @@ export function VideoPlayer({ videoId }) {
 
   const course = { id: found.id, title: found.title };
   return (
-    <div className="mx-auto max-w-5xl">
+    <div className="mx-auto max-w-[1600px]">
       <Link href="/explore" className="mb-3 inline-flex items-center gap-1.5 text-body-md font-medium text-muted hover:text-ink">
         <ArrowLeft className="size-4" aria-hidden="true" /> Explore
       </Link>
-      <WatchExperience key={found.id} userId={user.id} lesson={lesson} courseId={found.id}>
-        <div className="mt-6">
-          <h1 className="text-headline-md">{found.title}</h1>
-          <p className="text-body-md text-muted">{tutor?.name ?? "Tutorial.com Tutor"}</p>
-          {found.description && <p className="mt-3 text-body-md text-body">{found.description}</p>}
-        </div>
+      <WatchExperience
+        key={found.id}
+        userId={user.id}
+        lesson={lesson}
+        courseId={found.id}
+        info={
+          <div>
+            <h1 className="text-headline-md">{found.title}</h1>
+            <p className="text-body-md text-muted">{tutor?.name ?? "Tutorial.com Tutor"}</p>
+            {found.description && <p className="mt-3 rounded-card bg-neutral-bg p-3 text-body-md whitespace-pre-line text-body">{found.description}</p>}
+          </div>
+        }
+      >
+        <Engagement user={user} course={course} lesson={lesson} />
       </WatchExperience>
-      <Engagement user={user} course={course} lesson={lesson} />
     </div>
   );
 }

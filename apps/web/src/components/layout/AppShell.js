@@ -251,7 +251,7 @@ export function AppShell({ area, children }) {
         >
           <Menu className="size-5" aria-hidden="true" />
         </button>
-        <Logo href={homeHref} className="h-10 w-auto sm:h-14 lg:h-16" />
+        <Logo href={homeHref} className="h-9 w-auto sm:h-12 lg:h-14" />
         {areaLabels[area] && (
           <span className="hidden sm:inline-flex">
             <Badge tone="info" className="uppercase">
@@ -297,7 +297,7 @@ export function AppShell({ area, children }) {
             <div className="absolute inset-0 bg-ink/45" onClick={closeDrawer} aria-hidden="true" />
             <div id="mobile-drawer" role="dialog" aria-modal="true" aria-label="Navigation" className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-overlay">
               <div className="flex h-header items-center justify-between border-b border-line px-4">
-                <Logo href={homeHref} className="h-12 w-auto" />
+                <Logo href={homeHref} className="h-10 w-auto" />
                 <button type="button" onClick={closeDrawer} className="rounded-control p-2 hover:bg-neutral-bg" aria-label="Close navigation">
                   <X className="size-5" aria-hidden="true" />
                 </button>
@@ -316,8 +316,8 @@ export function AppShell({ area, children }) {
           </div>
         )}
 
-        <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {children}
+        <main id="main" className="flex min-h-[calc(100vh-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
+          <div className="w-full flex-1">{children}</div>
           <SiteFooter />
         </main>
       </div>

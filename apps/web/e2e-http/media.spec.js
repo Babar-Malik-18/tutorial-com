@@ -54,10 +54,12 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(video).toHaveAttribute("src", /\/api\/v1\/media\//);
   expect(await video.evaluate((v) => v.videoWidth)).toBe(160); // the frames we recorded, not a placeholder
   await expect(page.getByText(/Demo playback/)).toHaveCount(0);
-  await expect(page.getByText("This line was typed by the tutor")).toBeVisible(); // the transcript is the uploaded file
+  const transcript = page.getByRole("tabpanel", { name: "Transcript" });
+  await expect(transcript.getByText("This line was typed by the tutor")).toBeVisible(); // the transcript is the uploaded file
   await page.getByLabel("Subtitles").selectOption({ label: "اردو (Urdu)" });
-  await expect(page.getByText("سبق میں خوش آمدید")).toBeVisible();
-  await expect(page.getByText("This line was typed by the tutor")).toHaveCount(0);
+  await expect(transcript.getByText("سبق میں خوش آمدید")).toBeVisible();
+  await expect(transcript.getByText("This line was typed by the tutor")).toHaveCount(0);
+  await expect(page.getByTestId("subtitle")).toHaveText(/سبق میں خوش آمدید/); // drawn over the video too
   expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
 });
 
@@ -77,7 +79,7 @@ test("a course lesson plays after enrolment, and a stranger cannot stream it", a
   await expect(page.locator("video")).toHaveAttribute("src", new RegExp(lessons[1].videoId));
   await expect(page.getByText("The Tutor has not uploaded subtitles for this video.")).toBeVisible();
   // No AI key on the test server: AskTutor says so instead of inventing an answer (M6).
-  await page.locator("#asktutor").getByRole("button", { name: "Open" }).click();
+  await page.getByRole("tab", { name: "AskTutor" }).click();
   await expect(page.getByText(/AskTutor is not set up on this server yet/)).toBeVisible();
   await expect(page.locator("#asktutor").getByRole("button", { name: /Ask/ }).last()).toBeDisabled();
   await signOut(page);

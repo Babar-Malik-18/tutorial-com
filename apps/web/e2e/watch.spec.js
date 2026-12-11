@@ -32,7 +32,7 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await expect(page.getByLabel("Subtitles")).toHaveValue(chosen);
 
     // AskTutor mock
-    await page.getByRole("button", { name: /^(Open|Show chat)/ }).click();
+    await page.getByRole("tab", { name: "AskTutor" }).click();
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await expect(page.getByText("Type a question first.")).toBeVisible();
     await page.getByLabel("Your question").fill("What does this lesson cover?");

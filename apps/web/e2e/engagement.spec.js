@@ -34,7 +34,7 @@ test("student engagement: history, like, comment, playlist, notes, and AskTutor 
   await expect(page.getByText(/Already saved/)).toBeVisible();
 
   // AskTutor, then the chat list
-  await page.getByRole("button", { name: /^(Open|Show chat)/ }).click();
+  await page.getByRole("tab", { name: "AskTutor" }).click();
   await page.getByLabel("Your question").fill("What is a closure?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByRole("list", { name: "Conversation" }).getByText("AskTutor", { exact: true })).toBeVisible();
@@ -64,7 +64,7 @@ test("history, playlists and chats are private to the signed-in student", async 
 test("AskTutor replies in the chosen language and recommends resources; dashboard shows recent views", async ({ page }) => {
   await signIn(page, "student");
   await page.goto(LESSON);
-  await page.getByRole("button", { name: /^(Open|Show chat)/ }).click();
+  await page.getByRole("tab", { name: "AskTutor" }).click();
   await expect(page.getByRole("region", { name: "Recommended resources" })).toBeVisible();
   await page.getByLabel("Reply in").selectOption("ur");
   await page.getByLabel("Your question").fill("Explain this please");

@@ -52,7 +52,7 @@ export function SystemSettings() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <PageHeader title="System settings" description="Platform-wide configuration." />
       <Card className="p-6" as="section" aria-labelledby="policy">
         <div className="flex flex-wrap items-center gap-2">

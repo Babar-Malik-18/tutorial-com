@@ -18,7 +18,7 @@ export function ProfileView() {
   const enrolled = Object.keys(enrollments).length;
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div className="mx-auto max-w-5xl">
       <Card className="flex flex-col items-center gap-5 p-6 text-center sm:flex-row sm:text-left">
         <Avatar name={user.name} size="xl" src={profile.picture} />
         <div className="flex-1">
