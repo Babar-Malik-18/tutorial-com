@@ -3,7 +3,7 @@ import express from "express";
 import { z } from "zod";
 import { Activity, Notification, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
-import { authenticate, refuseDemoAccount, requireCsrf } from "../lib/auth.js";
+import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, PICTURE_MAX_BYTES, PREF_LANGUAGES } from "../lib/constants.js";
@@ -44,7 +44,6 @@ export function profileRouter({ config }) {
   router.put(
     "/profile",
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const body = parse(profileBody, req.body);
       Object.assign(req.user, { name: body.name, headline: body.headline, bio: body.bio });
@@ -59,7 +58,6 @@ export function profileRouter({ config }) {
     "/profile/picture",
     express.json({ limit: "2mb" }),
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const { dataUrl } = parse(pictureBody, req.body);
       const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(dataUrl);
@@ -75,7 +73,6 @@ export function profileRouter({ config }) {
   router.delete(
     "/profile/picture",
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       req.user.picture = null;
       await req.user.save();

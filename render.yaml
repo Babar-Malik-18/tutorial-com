@@ -24,9 +24,6 @@ services:
         value: none
       - key: TRUST_PROXY
         value: "1"
-      # The public demo account: usable by anyone, but its password, email and profile cannot be changed.
-      - key: DEMO_ACCOUNTS
-        value: student@demo.tutorial.com
       - key: JWT_SECRET
         generateValue: true
       - key: MONGODB_URI

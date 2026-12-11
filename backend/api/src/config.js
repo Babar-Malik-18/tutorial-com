@@ -12,9 +12,6 @@ const schema = z.object({
   // "none" when the frontend is on a different site from the API (two onrender.com services are different sites):
   // session cookies are then sent cross-site, which browsers allow only with Secure (HTTPS).
   COOKIE_SAMESITE: z.enum(["lax", "none"]).default("lax"),
-  // Shared demo accounts whose password is published (comma-separated emails). Visitors can use them, but cannot
-  // change their password, email or profile, delete them, sign everyone out of them, or send them reset emails.
-  DEMO_ACCOUNTS: z.string().default("").transform((list) => list.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)),
   // Reverse proxies in front of the API (1 on Render), so rate limits see each visitor's own address.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Email (D12). Leave SMTP_HOST unset to use the in-memory development mailer; nothing is then sent.

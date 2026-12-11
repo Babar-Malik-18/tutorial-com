@@ -9,7 +9,7 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
-import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, isDemoAccount, publicUser, refuseDemoAccount, requireAllowedOrigin, requireCsrf } from "../lib/auth.js";
+import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf } from "../lib/auth.js";
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -219,7 +219,6 @@ export function authRouter({ config, mailer }) {
     "/logout-all",
     authenticate(config),
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const user = await endAllSessions(req.user._id);
       await startSession(res, user);
@@ -235,8 +234,7 @@ export function authRouter({ config, mailer }) {
     handler(async (req, res) => {
       const { email: address } = parse(emailBody, req.body);
       const user = await User.findOne({ email: address });
-      // A shared demo account's password is public and its address has no inbox: no reset email is sent for it.
-      if (user && !isDemoAccount(config, user.email)) {
+      if (user) {
         const token = randomToken();
         await issueToken("reset", user, token, RESET_TTL);
         await deliver({ to: user.email, kind: "reset", token });
@@ -281,7 +279,6 @@ export function authRouter({ config, mailer }) {
     "/change-password",
     authenticate(config),
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const body = parse(changePasswordBody, req.body);
       const user = req.user;
@@ -324,7 +321,6 @@ export function authRouter({ config, mailer }) {
     "/change-email",
     authenticate(config),
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const body = parse(changeEmailBody, req.body);
       const user = req.user;
@@ -346,7 +342,6 @@ export function authRouter({ config, mailer }) {
     "/change-email/resend",
     authenticate(config),
     requireCsrf,
-    refuseDemoAccount(config),
     handler(async (req, res) => {
       const pending = await latestEmailToken(req.user._id);
       if (!pending || pending.expiresAt <= new Date()) throw new ApiError(400, "TOKEN_EXPIRED", "This request has expired. Enter your new email and password again.");
@@ -378,7 +373,6 @@ export function authRouter({ config, mailer }) {
     "/change-email/confirm",
     authenticate(config),
     requireCsrf,
-    refuseDemoAccount(config),
     confirmLimit,
     handler(async (req, res) => {
       const { code } = parse(codeBody, req.body);

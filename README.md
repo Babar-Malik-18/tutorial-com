@@ -60,13 +60,6 @@ Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 **Tutor, Content Checker or Admin access** (for supervisors and evaluators): email **babarmalik247.1@gmail.com**.
 
-**How the public demo is protected:**
-- **No staff logins are published.** Tutor, Checker and Admin accounts are given out personally, so visitors can't upload, remove or publish content.
-- **The demo Student account is locked:** its password, email and profile can't be changed, it can't be deleted, and no reset emails are sent for it.
-- **New accounts can't upload straight away.** Anyone can sign up (with email verification), but a new Tutor must be approved by the Admin first.
-- **Everything goes through review:** content is published only after a Content Checker recommends it and the Admin approves.
-- **Rate limits** apply to sign-in attempts, email codes, AskTutor, translation and automatic subtitles.
-
 ---
 
 ## Scope (from SRS V4 Final)
