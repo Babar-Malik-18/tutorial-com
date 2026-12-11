@@ -320,11 +320,12 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - API 102/102: cross-site cookies, the header token, the origin allow-list and the Lax default.
   - Web 125/125: header token used and then cleared on sign-out.
 
-### Staff accounts secured (2026-12-12)
-- **Why:** the repository is public, so the shared demo password for the Tutor, Checker and Admin accounts was exposed.
-- **Done:** their passwords were replaced with random ones and every session was ended. The new passwords are only in the git-ignored local file STAFF_ACCOUNTS.local.txt; `*.local.txt` was added to .gitignore.
-- **Public:** only the demo Student account (`Demo#Pass123`). The README asks for staff access by email (babarmalik247.1@gmail.com, the owner's choice).
-- **Unchanged:** seed.js still uses the demo password, for local and test databases only; it refuses production and never overwrites existing accounts.
+### Demo accounts in the README (2026-12-12, the owner's choice)
+- **README:** shows only the demo Student account. For staff access it says to email babarmalik247.1@gmail.com.
+- **Undone at the owner's request:**
+  - The rotation of the staff passwords was undone: the Tutor, Checker and Admin accounts use `Demo#Pass123` again.
+  - The lock on the demo Student account was reverted (8e919de reverted).
+- **Known risk, accepted by the owner:** the shared password is in the public seed.js and git history, so anyone who guesses a staff email can sign in.
 
 ### Render deployment live (2026-12-12)
 - **Services:** the Blueprint was applied from develop. There are three free Singapore services:
