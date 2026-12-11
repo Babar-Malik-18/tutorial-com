@@ -29,14 +29,14 @@ The private repository is `Babar-Malik-18/tutorial-com`.
   - Status vocabulary: `Draft → Submitted → WithChecker → AwaitingAdmin → Published | Rejected`.
 
 ## Stack (installed versions)
-- **Monorepo:** `apps/web` exists. Planned: `apps/api` (Express 5, Mongoose 9, MongoDB Atlas) and `services/language` (Flask).
+- **Monorepo:** `frontend/` (Next.js), `backend/api/` (Express 5, Mongoose 9, MongoDB Atlas) and `backend/language/` (Flask). `docker compose up` at the root runs all three.
 - **Web:**
   - Next.js 16.5, App Router, **JavaScript** (no TypeScript), with `cacheComponents` and `partialPrefetching`.
   - React 19, Tailwind 4 (`@theme` tokens in `src/app/globals.css`), lucide-react icons.
-- **Tests:** Vitest 5, jsdom and Testing Library (`apps/web/tests`). ESLint 10 with a flat config.
+- **Tests:** Vitest 5, jsdom and Testing Library (`frontend/tests`). ESLint 10 with a flat config.
 - **Node 24.**
 
-## Architecture conventions (`apps/web/src`)
+## Architecture conventions (`frontend/src`)
 - **Routes:**
   - `app/(auth)` holds login and signup.
   - `app/(student)` holds `/`, `/explore`, `/courses/[courseId]`, `/checkout`, `/dashboard` and `/my-courses`.
@@ -58,8 +58,8 @@ The private repository is `Babar-Malik-18/tutorial-com`.
 
 ## Verify
 - **Local Windows: Smart App Control blocks the native Next/rolldown binaries.** Never change that setting.
-- Run lint, tests and the build in Docker: `node:24-bookworm-slim` with the volume `tcom-web-work` (see `apps/web/README.md`, Troubleshooting).
-- Commands, run from `apps/web`: `npm run lint`, `npm test`, `npm run build`.
+- Run lint, tests and the build in Docker: `node:24-bookworm-slim` with the volume `tcom-web-work` (see `frontend/README.md`, Troubleshooting).
+- Commands, run from `frontend`: `npm run lint`, `npm test`, `npm run build`.
 - GitHub Actions `Web CI` runs the same three on every push to `develop`.
 
 ## Git and safety rules

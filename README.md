@@ -27,21 +27,35 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 
 ## Project status
 
-| Phase | Status |
+| Area | Status |
 |---|---|
-| **Phase 0: Readiness** (repository, governance, DevOps baseline) | ✅ In place |
-| **Phase 1: Frontend foundation** (Next.js app, design system, role shells, Student flow on mock data) | 🚧 In progress on `develop` |
-| Phase 2: Frontend implementation | — |
-| Phase 3: Frontend verification | — |
-| Phase 4: Backend foundation | — |
-| Phase 5: Feature integration | — |
-| Phase 6: Testing and QA | — |
-| Phase 7: Deployment and documentation | — |
+| Frontend (all four role areas) | ✅ Built |
+| Backend: auth, profile, content and review, catalogue, enrolment and progress, engagement, notifications, dashboards | ✅ Built on MongoDB Atlas |
+| AskTutor AI (M6), subtitle translation and automatic subtitles from audio (M7) | ✅ Built (Gemini, Flask + faster-whisper) |
+| Real email (verification, reset, email change) | ✅ Brevo SMTP |
+| Payments and Tutor withdrawals (M10) | 🚧 Sandbox screens only; Stripe test mode pending |
+| Hosting (M11) | 🚧 Docker images ready; not deployed |
 
-**There is no application code yet.** The repository holds:
-- the approved SRS/SDS
-- static design mockups
-- project governance and contribution documents
+Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
+
+## Run it
+
+**Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/
+
+**Full platform on your machine (frontend, API, language service):**
+1. Install Docker Desktop.
+2. Create `backend/api/.env` from `backend/api/.env.example` and `backend/language/.env` from `backend/language/.env.example`. At minimum, set `MONGODB_URI`, the two JWT secrets and the same `LANGUAGE_SERVICE_KEY` in both files.
+3. Run `docker compose up -d --build` at the repository root.
+4. Open **http://localhost:3000**. Use `localhost`, not `127.0.0.1`: the API only accepts the address in `WEB_ORIGIN`.
+
+**Demo accounts** (fictional, created by the seed script, also accepted by the online demo):
+
+| Role | Email | Password |
+|---|---|---|
+| Student | `student@demo.tutorial.com` | `Demo#Pass123` |
+| Tutor | `tutor@demo.tutorial.com` | `Demo#Pass123` |
+| Content Checker | `checker@demo.tutorial.com` | `Demo#Pass123` |
+| Admin | `admin@demo.tutorial.com` | `Demo#Pass123` |
 
 ---
 
@@ -104,25 +118,23 @@ These are working technical decisions. Where the SRS needs amending, supervisor 
 .
 ├── Tutorial.com_SRS_SDS_Completed V4 Final.docx   # approved SRS/SDS (editable source)
 ├── Tutorial.com_SRS_SDS_Completed V4 Final.pdf    # approved SRS/SDS (published copy)
+├── frontend/                # Next.js 16 web app (all screens, all four roles)
+├── backend/
+│   ├── api/                 # Express 5 REST API (/api/v1), MongoDB Atlas via Mongoose
+│   └── language/            # Flask language service: speech-to-text subtitles (faster-whisper)
+├── docker-compose.yml       # runs frontend + api + language together
 ├── Frontend Mockups/        # static design mockups (visual reference only)
-├── docs/GOVERNANCE.md       # requirements vs decisions vs assumptions
-├── .github/                 # templates, CODEOWNERS, Dependabot, CI
-├── .env.example             # placeholder environment variables (no real values)
+├── docs/                    # DEV_STATUS, GOVERNANCE, OpenAPI contract (docs/api/openapi.yaml)
+├── .github/                 # templates, CODEOWNERS, Dependabot, CI, Pages demo
 ├── CONTRIBUTING.md
 └── SECURITY.md
 ```
-
-**Planned additions:**
-- `apps/web`: Next.js frontend (Phase 1 foundation in place).
-- `apps/api`: Express API, starting in Phase 4.
-- `services/language`: Flask service, starting in Phase 4.
-- Reorganising the existing documents and mockups into `docs/` and `design/` is proposed. It will happen only with approval.
 
 ---
 
 ## Development
 
-1. **Prerequisites:** Git, Node.js 24 LTS and Python 3.12 (Python from Phase 4). Frontend setup and commands are in [apps/web/README.md](apps/web/README.md).
+1. **Prerequisites:** Git, Node.js 24 LTS, Python 3.12 and Docker. Setup per part: [frontend/README.md](frontend/README.md), [backend/language/README.md](backend/language/README.md); the API reads its settings from `backend/api/.env` (see `.env.example`).
 2. **Getting started:**
    ```bash
    git clone https://github.com/Babar-Malik-18/tutorial-com.git
