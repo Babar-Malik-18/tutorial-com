@@ -23,14 +23,14 @@
     "helmet": "^8.0.0",
     "jose": "^6.0.0",
     "mongoose": "^9.0.0",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^10.6.6",
     "zod": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "eslint": "^10",
     "globals": "^16.0.0",
-    "mongodb-memory-server": "^10.0.0",
+    "mongodb-memory-server": "^12.0.0",
     "supertest": "^7.0.0",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
