@@ -6,6 +6,30 @@ import { verifyAccessToken } from "./security.js";
 export const ACCESS_COOKIE = "access";
 export const REFRESH_COOKIE = "refresh";
 export const CSRF_COOKIE = "csrf";
+/** The API repeats the CSRF token in this response header: a frontend on another site cannot read the API's cookies. */
+export const CSRF_HEADER = "X-CSRF-Token";
+
+/**
+ * Attributes shared by every session cookie (NFR-11). Same-site deployments keep SameSite=Lax. Cross-site ones need
+ * SameSite=None, which browsers accept only with Secure; Partitioned (CHIPS) keeps them working in browsers that
+ * restrict third-party cookies, because they stay tied to the frontend's site.
+ */
+export function cookieBase(config) {
+  if (config.COOKIE_SAMESITE === "none") return { sameSite: "none", secure: true, partitioned: true };
+  return { sameSite: "lax", secure: config.NODE_ENV === "production" };
+}
+
+/** Removes the session cookies; the attributes must match the ones they were set with. */
+export function clearSessionCookies(res, config) {
+  const base = cookieBase(config);
+  res.clearCookie(ACCESS_COOKIE, base);
+  res.clearCookie(REFRESH_COOKIE, { ...base, path: "/api/v1/auth" });
+  res.clearCookie(CSRF_COOKIE, base);
+  res.removeHeader(CSRF_HEADER);
+}
+
+/** Origins allowed to call the API with credentials: the web app's origin plus CORS_ORIGINS. */
+export const allowedOrigins = (config) => [...new Set([config.WEB_ORIGIN, ...(config.CORS_ORIGINS ?? [])].map((o) => new URL(o).origin))];
 
 const safeEqual = (a, b) => {
   const x = Buffer.from(String(a ?? ""));

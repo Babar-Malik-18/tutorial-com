@@ -7,4 +7,5 @@ COPY app.py transcriber.py ./
 USER language
 EXPOSE 5001
 # One worker keeps one copy of the model in memory; transcriptions can take minutes, so no request timeout.
-CMD ["gunicorn", "--workers", "1", "--threads", "4", "--timeout", "0", "--bind", "0.0.0.0:5001", "app:create_app()"]
+# Hosts such as Render choose the port through $PORT; 5001 otherwise.
+CMD ["sh", "-c", "exec gunicorn --workers 1 --threads 4 --timeout 0 --bind 0.0.0.0:${PORT:-5001} 'app:create_app()'"]

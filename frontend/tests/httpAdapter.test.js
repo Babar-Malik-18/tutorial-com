@@ -28,6 +28,20 @@ describe("http adapter (M1, M2, M3 wiring)", () => {
     expect(calls[0]).toMatchObject({ method: "POST", credentials: "include", headers: { "Content-Type": "application/json", "x-csrf-token": "tok123" } });
   });
 
+  it("uses the CSRF token from the API's response header when the API is on another site (M11)", async () => {
+    document.cookie = "csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT"; // another site's cookie is not readable here
+    route({
+      "POST /auth/login": () => Promise.resolve(new Response(JSON.stringify({ success: true, data: { user: { id: "u1", name: "Ann", email: "a@b.co", roles: ["student"] } } }), { status: 200, headers: { "Content-Type": "application/json", "X-CSRF-Token": "remote456" } })),
+      "POST /auth/logout": () => ok({}),
+    });
+    await httpApi.auth.login({ email: "a@b.co", password: "Secret#123" }).catch(() => {});
+    expect(window.localStorage.getItem(cacheKey("csrf"))).toBe("remote456");
+    await httpApi.auth.logout("u1").catch(() => {});
+    const logout = calls.find((c) => c.path === "/auth/logout");
+    expect(logout.headers["x-csrf-token"]).toBe("remote456");
+    expect(window.localStorage.getItem(cacheKey("csrf"))).toBeNull(); // forgotten on sign-out
+  });
+
   it("renews an expired session once and retries the request", async () => {
     let first = true;
     route({

@@ -308,13 +308,25 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - Web: lint clean, Vitest 124/124.
   - Docker stack checked in the browser: Tutor login works, and automatic subtitles are available through the container network.
 
+## Real platform completion: Phase 12 (hosting on Render), ready, not deployed
+- **Split-site support in the API (M11, NFR-11):** new settings, off by default; local and docker compose runs are unchanged.
+  - `COOKIE_SAMESITE=none` makes the session cookies `SameSite=None; Secure; Partitioned`.
+  - `CORS_ORIGINS` allows extra origins. `WEB_ORIGIN` may now include a path; CORS uses its origin.
+  - `TRUST_PROXY` sets Express's trust proxy setting, so rate limits see real visitor addresses.
+  - The CSRF token is repeated in the `X-CSRF-Token` response header (exposed through CORS) and removed on sign-out. The frontend stores it, because it cannot read another site's cookie.
+- **Render Blueprint:** `render.yaml` defines api, language and web as free Docker services in Singapore. Secrets are entered in the dashboard (`sync: false`). `JWT_SECRET` and the shared `LANGUAGE_SERVICE_KEY` are generated. The web and language containers now listen on `$PORT`.
+- **Guide:** docs/DEPLOY_RENDER.md, including the free-plan limits: no persistent disk, sleeping services, the 512 MB tiny model, and Safari's cross-site cookie blocking.
+- **Results:**
+  - API 102/102: cross-site cookies, the header token, the origin allow-list and the Lax default.
+  - Web 125/125: header token used and then cleared on sign-out.
+
 ## Unfinished or blocked
 - **Not built in the backend:** M10 payments and withdrawals (they need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers:** AI is configured locally (Gemini, user's key in backend/api/.env). Email is configured (Brevo SMTP). Payments and payouts are not configured. Video storage is the API's local disk, which is not durable on free hosting.
 - **Not run:** Firefox, WebKit, Lighthouse.
 - **Not built:** Report/Complaints (C09, K11; pending a scope ruling).
-- **Not deployed:** the backend. Hosting it apart from the frontend needs a CSRF change, because the frontend reads the CSRF cookie through document.cookie, which only works when both are on the same site.
+- **Not deployed:** nothing is hosted yet. `render.yaml` and docs/DEPLOY_RENDER.md are ready; on the free plan, uploads are lost on restart (no persistent disk).
 
 ## Immediate next task
 Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Optionally: per-lesson subtitle upload and translation in the course wizard (the API already supports lesson tracks).

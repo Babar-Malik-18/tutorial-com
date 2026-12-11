@@ -13,13 +13,40 @@ export const cacheKey = (name, id = "") => `${PREFIX}${name}${id ? `:${id}` : ""
 export const SESSION_KEY = "tutorial-com:session";
 
 export const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
-export const csrfToken = () => (typeof document === "undefined" ? "" : (document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1] ?? ""));
+/**
+ * CSRF token for state-changing requests (double submit). When the API shares the page's site, its "csrf" cookie is
+ * readable here. When it is on another site (e.g. a separate Render service) it is not, so the token the API repeats in
+ * the X-CSRF-Token response header is kept instead. It is cleared with the rest of the cache on sign-out.
+ */
+const CSRF_KEY = cacheKey("csrf");
+export function csrfToken() {
+  if (typeof document === "undefined") return "";
+  const fromCookie = document.cookie.split("; ").find((c) => c.startsWith("csrf="))?.split("=")[1];
+  if (fromCookie) return fromCookie;
+  try {
+    return window.localStorage.getItem(CSRF_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Keeps the token from a response, if the API sent one. */
+export function rememberCsrf(token) {
+  if (!token || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CSRF_KEY, token);
+  } catch {
+    // storage unavailable: same-site deployments still work through the cookie
+  }
+}
 
 async function send(path, { method = "GET", body }) {
   const headers = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["x-csrf-token"] = csrfToken();
-  return fetch(`${BASE_URL}${path}`, { method, credentials: "include", headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(`${BASE_URL}${path}`, { method, credentials: "include", headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  rememberCsrf(res.headers.get("x-csrf-token"));
+  return res;
 }
 
 let refreshing = null;

@@ -1,0 +1,85 @@
+# Render Blueprint for Tutorial.com (all three services on the free plan).
+# In Render: New > Blueprint, choose this repository and the develop branch. Values marked "sync: false" are asked for
+# once, in the Render dashboard; never commit them. See docs/DEPLOY_RENDER.md for the step-by-step guide and limits.
+services:
+  # Express API (backend/api)
+  - type: web
+    name: tutorial-com-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    dockerfilePath: ./backend/api/Dockerfile
+    dockerContext: ./backend/api
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # The frontend is a separate onrender.com service, which browsers treat as another site.
+      - key: COOKIE_SAMESITE
+        value: none
+      - key: TRUST_PROXY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      # The frontend's address, e.g. https://tutorial-com-web.onrender.com (used for CORS and email links)
+      - key: WEB_ORIGIN
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      # The language service's address, e.g. https://tutorial-com-language.onrender.com
+      - key: LANGUAGE_SERVICE_URL
+        sync: false
+      - key: LANGUAGE_SERVICE_KEY
+        fromService:
+          type: web
+          name: tutorial-com-language
+          envVarKey: LANGUAGE_SERVICE_KEY
+
+  # Flask language service (backend/language): automatic subtitles from speech
+  - type: web
+    name: tutorial-com-language
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    dockerfilePath: ./backend/language/Dockerfile
+    dockerContext: ./backend/language
+    healthCheckPath: /health
+    envVars:
+      - key: LANGUAGE_SERVICE_KEY
+        generateValue: true
+      # The free plan has 512 MB of memory: the tiny model fits, base may not.
+      - key: WHISPER_MODEL
+        value: tiny
+      - key: MAX_UPLOAD_MB
+        value: "600"
+
+  # Next.js frontend. NEXT_PUBLIC_* values are build arguments (Render passes environment variables to the Docker build).
+  - type: web
+    name: tutorial-com-web
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: develop
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    envVars:
+      - key: NEXT_PUBLIC_API_MODE
+        value: http
+      # The API's address plus /api/v1, e.g. https://tutorial-com-api.onrender.com/api/v1
+      - key: NEXT_PUBLIC_API_BASE_URL
+        sync: false

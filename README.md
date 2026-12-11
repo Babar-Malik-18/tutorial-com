@@ -34,13 +34,15 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 | AskTutor AI (M6), subtitle translation and automatic subtitles from audio (M7) | ✅ Built (Gemini, Flask + faster-whisper) |
 | Real email (verification, reset, email change) | ✅ Brevo SMTP |
 | Payments and Tutor withdrawals (M10) | 🚧 Sandbox screens only; Stripe test mode pending |
-| Hosting (M11) | 🚧 Docker images ready; not deployed |
+| Hosting (M11) | 🚧 Ready for Render (`render.yaml`, free plan); not deployed yet |
 
 Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 ## Run it
 
 **Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/ (once GitHub Pages is enabled: a private repository needs GitHub Pro, free with the Student Developer Pack; then set the repository variable `PAGES_ENABLED=true`).
+
+**Hosting on Render:** follow [docs/DEPLOY_RENDER.md](docs/DEPLOY_RENDER.md) (Blueprint in `render.yaml`).
 
 **Full platform on your machine (frontend, API, language service):**
 1. Install Docker Desktop.

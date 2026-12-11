@@ -9,7 +9,7 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
-import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, publicUser, requireCsrf } from "../lib/auth.js";
+import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireCsrf } from "../lib/auth.js";
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -79,7 +79,7 @@ async function consumeCode(latest, expectedHash) {
 /** Auth endpoints (M1-FE-1/2/3/5/6). Email is only written to the dev mailer: no real email is sent. */
 export function authRouter({ config, mailer }) {
   const router = Router();
-  const secure = config.NODE_ENV === "production";
+  const base = cookieBase(config);
   /** A mail failure must never change the response: otherwise it would reveal which emails are registered. */
   const deliver = async (message) => {
     try {
@@ -88,14 +88,16 @@ export function authRouter({ config, mailer }) {
       console.error(`Email delivery failed (${message.kind}).`); // no address, code or token in the log
     }
   };
-  const cookie = (maxAge, extra = {}) => ({ httpOnly: true, sameSite: "lax", secure, maxAge, ...extra });
+  const cookie = (maxAge, extra = {}) => ({ httpOnly: true, ...base, maxAge, ...extra });
 
   async function startSession(res, user) {
     const refresh = randomToken();
     await Session.create({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL), sessionVersion: user.sessionVersion ?? 0 });
     res.cookie(ACCESS_COOKIE, await signAccessToken(config.JWT_SECRET, user), cookie(15 * MINUTE));
     res.cookie(REFRESH_COOKIE, refresh, cookie(REFRESH_TTL, { path: "/api/v1/auth" }));
-    res.cookie(CSRF_COOKIE, randomToken(16), { httpOnly: false, sameSite: "lax", secure, maxAge: REFRESH_TTL });
+    const csrf = randomToken(16);
+    res.cookie(CSRF_COOKIE, csrf, { httpOnly: false, ...base, maxAge: REFRESH_TTL });
+    res.set(CSRF_HEADER, csrf);
   }
   /** Ends every session of a user at once: raises sessionVersion atomically (access tokens stop working) and ends refresh sessions. */
   async function endAllSessions(userId) {
@@ -103,11 +105,7 @@ export function authRouter({ config, mailer }) {
     await Session.updateMany({ userId, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
     return user;
   }
-  const clearSession = (res) => {
-    res.clearCookie(ACCESS_COOKIE);
-    res.clearCookie(REFRESH_COOKIE, { path: "/api/v1/auth" });
-    res.clearCookie(CSRF_COOKIE);
-  };
+  const clearSession = (res) => clearSessionCookies(res, config);
 
   router.post(
     "/register",

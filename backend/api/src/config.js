@@ -5,7 +5,15 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/tutorial-com"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  // Address of the web app. Email links start with it, so it may include a path (a sub-folder deployment).
   WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  // Further browser origins allowed to call the API, comma-separated (e.g. a second copy of the frontend).
+  CORS_ORIGINS: z.string().default("").transform((list) => list.split(",").map((s) => s.trim()).filter(Boolean)).pipe(z.array(z.string().url())),
+  // "none" when the frontend is on a different site from the API (two onrender.com services are different sites):
+  // session cookies are then sent cross-site, which browsers allow only with Secure (HTTPS).
+  COOKIE_SAMESITE: z.enum(["lax", "none"]).default("lax"),
+  // Reverse proxies in front of the API (1 on Render), so rate limits see each visitor's own address.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Email (D12). Leave SMTP_HOST unset to use the in-memory development mailer; nothing is then sent.
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

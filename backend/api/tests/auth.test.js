@@ -105,6 +105,42 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     expect(wrongPass.body.error.message).toBe(noUser.body.error.message);
   });
 
+  it("supports a frontend on another site: cross-site cookies, the CSRF token in a header, allowed origins only (M11)", async () => {
+    await registerAndVerify();
+    const config = loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), WEB_ORIGIN: "https://web.example.org/tutorial-com", CORS_ORIGINS: "https://other.example.org", COOKIE_SAMESITE: "none" });
+    const remote = createApp({ config, mailer: createDevMailer(), logger: { error: () => {} } });
+    const login = await request(remote).post("/api/v1/auth/login").set("Origin", "https://web.example.org").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    expect(login.headers["access-control-allow-origin"]).toBe("https://web.example.org");
+    expect(login.headers["access-control-expose-headers"]).toMatch(/X-CSRF-Token/i);
+    for (const name of ["access=", "refresh=", "csrf="]) {
+      const set = login.headers["set-cookie"].find((c) => c.startsWith(name));
+      expect(set).toMatch(/SameSite=None/i);
+      expect(set).toMatch(/Secure/i);
+      expect(set).toMatch(/Partitioned/i);
+    }
+    const token = login.headers["x-csrf-token"];
+    expect(token).toBe(cookieValue(login, "csrf"));
+    // Later responses repeat it, so a reloaded page can recover it without reading the API's cookies.
+    // (supertest speaks plain http, so it would not return Secure cookies by itself)
+    const jar = ["access", "csrf"].map((n) => `${n}=${cookieValue(login, n)}`).join("; ");
+    const me = await request(remote).get("/api/v1/auth/me").set("Cookie", jar).expect(200);
+    expect(me.headers["x-csrf-token"]).toBe(token);
+    const other = await request(remote).get("/api/v1/health").set("Origin", "https://other.example.org");
+    expect(other.headers["access-control-allow-origin"]).toBe("https://other.example.org");
+    const stranger = await request(remote).get("/api/v1/health").set("Origin", "https://evil.example.com");
+    expect(stranger.headers["access-control-allow-origin"]).toBeUndefined();
+    const out = await request(remote).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", token).expect(200);
+    expect(out.headers["x-csrf-token"]).toBeUndefined();
+    expect(out.headers["set-cookie"].find((c) => c.startsWith("access="))).toMatch(/Partitioned/i); // cleared with matching attributes
+  });
+
+  it("keeps same-site Lax cookies by default", async () => {
+    await registerAndVerify();
+    const res = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    expect(res.headers["set-cookie"].find((c) => c.startsWith("access="))).toMatch(/SameSite=Lax/i);
+    expect(res.headers["set-cookie"].find((c) => c.startsWith("access="))).not.toMatch(/Partitioned/i);
+  });
+
   it("locks the account for 15 minutes after five failed sign-ins", async () => {
     await registerAndVerify();
     for (let i = 0; i < 5; i += 1) await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: "Wrong#Pass999" }).expect(401);

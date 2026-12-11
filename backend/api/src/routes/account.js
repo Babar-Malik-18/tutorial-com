@@ -20,7 +20,7 @@ import {
   ViewMark,
 } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
-import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, requireCsrf } from "../lib/auth.js";
+import { authenticate, clearSessionCookies, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { confirmPassword } from "../lib/lockout.js";
 
@@ -84,9 +84,7 @@ export function accountRouter({ config, storage }) {
       await Promise.all(uploads.map((u) => storage.remove(u.storageKey).catch(() => {})));
       await User.deleteOne({ _id: user._id });
 
-      res.clearCookie(ACCESS_COOKIE);
-      res.clearCookie(REFRESH_COOKIE, { path: "/api/v1/auth" });
-      res.clearCookie(CSRF_COOKIE);
+      clearSessionCookies(res, config);
       ok(res, { deleted: true });
     }),
   );

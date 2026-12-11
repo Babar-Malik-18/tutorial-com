@@ -18,6 +18,7 @@ import { learningRouter } from "./routes/learning.js";
 import { mediaRouter } from "./routes/media.js";
 import { asktutorRouter } from "./routes/asktutor.js";
 import { analyticsRouter } from "./routes/analytics.js";
+import { CSRF_COOKIE, CSRF_HEADER, allowedOrigins } from "./lib/auth.js";
 import { subtitlesRouter } from "./routes/subtitles.js";
 import { accountRouter } from "./routes/account.js";
 import { policyRouter } from "./routes/policy.js";
@@ -29,10 +30,17 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(cors({ origin: config.WEB_ORIGIN, credentials: true }));
+  if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);
+  app.use(cors({ origin: allowedOrigins(config), credentials: true, exposedHeaders: [CSRF_HEADER] }));
   app.use("/api/v1/profile/picture", express.json({ limit: "2mb" })); // pictures are the one larger body (M2-FE-5)
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  // Repeat the CSRF token so a frontend on another site can send it back (it cannot read this site's cookies).
+  app.use((req, res, next) => {
+    const token = req.cookies?.[CSRF_COOKIE];
+    if (typeof token === "string" && token) res.set(CSRF_HEADER, token);
+    next();
+  });
 
   app.get("/api/v1/health", (_req, res) => ok(res, { status: "ok" }));
 
