@@ -132,6 +132,7 @@ const wired = {
         return user;
       },
     },
+    revertEmail: async (token) => (await request("/auth/revert-email", { method: "POST", body: { token } })).email,
     requestPasswordReset: (email) => request("/auth/forgot-password", { method: "POST", body: { email } }),
     checkResetToken: (token) => request("/auth/reset-password/check", { method: "POST", body: { token } }).then(() => true, () => false),
     resetPassword: (token, password) => request("/auth/reset-password", { method: "POST", body: { token, password } }),

@@ -62,13 +62,15 @@ It expires in 15 minutes. If you did not ask to change your email, ignore this m
     };
   }
   if (message.kind === "email-changed") {
-    const reset = `${webOrigin}/forgot-password`;
+    const undo = `${webOrigin}/revert-email?token=${encodeURIComponent(message.token)}`;
     return {
       subject: "Your Tutorial.com email address was changed",
       text: `The email address for your Tutorial.com account was changed to ${message.newEmail}. All devices were signed out.
 
-If you did not do this, reset your password now (${reset}) and contact the administrator.`,
-      html: layout({ heading: "Your email address was changed", intro: `Your Tutorial.com account now uses ${message.newEmail}. All your devices were signed out for safety.`, button: { href: reset, label: "This wasn't me: reset password" }, outro: "If you made this change, there is nothing else to do." }),
+If you did not do this, use this link within 7 days to restore this address and get a password reset link:
+
+${undo}`,
+      html: layout({ heading: "Your email address was changed", intro: `Your Tutorial.com account now uses ${message.newEmail}. All your devices were signed out for safety.`, button: { href: undo, label: "This wasn't me: restore my email" }, outro: "The link works once, for 7 days. It puts this address back, signs everyone out and sends you a password reset link. If you made this change, ignore this email." }),
     };
   }
   throw new Error(`Unknown message kind: ${message.kind}`);

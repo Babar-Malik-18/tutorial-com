@@ -16,6 +16,7 @@ const userSchema = new Schema(
     failedLogins: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
+    codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
     // Profile (M2-FE-1/2/5) and settings (M2-FE-3/4/6, M9-FE-6)
     headline: { type: String, default: "", maxlength: 100 },
     bio: { type: String, default: "", maxlength: 500 },
@@ -30,13 +31,13 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset", "email"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email", "revert"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
     attempts: { type: Number, default: 0 },
-    newEmail: { type: String, default: null }, // for an email change: the address the code was sent to
+    newEmail: { type: String, default: null }, // email change: the address the code was sent to; revert: the address to restore
   },
   { timestamps: true },
 );

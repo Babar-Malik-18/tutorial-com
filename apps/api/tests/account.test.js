@@ -121,6 +121,32 @@ describe("changing the account email (M2-FE-4)", () => {
     await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
   });
 
+  it("the old address can undo the change: the email is restored, everyone is signed out and a reset link is sent", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    const thief = await signIn("ann@example.com");
+    mailer.outbox.length = 0;
+    await thief.post("/auth/change-email", { newEmail: "thief@example.com", password: PASSWORD });
+    await thief.post("/auth/change-email/confirm", { code: mailer.outbox.find((m) => m.kind === "email-change").code });
+    const notice = mailer.outbox.find((m) => m.kind === "email-changed");
+    expect(notice.to).toBe("ann@example.com");
+    expect(renderMessage(notice, "http://localhost:3000").text).toContain("/revert-email?token=");
+
+    const r = await request(app).post("/api/v1/auth/revert-email").send({ token: notice.token }).expect(200);
+    expect(r.body.data.email).toBe("ann@example.com");
+    await thief.get("/auth/me").expect(401);
+    expect(mailer.outbox.find((m) => m.kind === "reset")).toMatchObject({ to: "ann@example.com" });
+    await request(app).post("/api/v1/auth/revert-email").send({ token: notice.token }).expect(400); // single use
+  });
+
+  it("limits email-change codes per hour, even when requested together", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    const ann = await signIn("ann@example.com");
+    mailer.outbox.length = 0;
+    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => ann.post("/auth/change-email", { newEmail: `n${i}@example.com`, password: PASSWORD })));
+    expect(results.filter((x) => x.status === 200).length).toBeLessThanOrEqual(5);
+    expect(mailer.outbox.filter((m) => m.kind === "email-change").length).toBeLessThanOrEqual(5);
+  });
+
   it("a code is single-use, can be cancelled, and expires with too many wrong guesses", async () => {
     await makeUser("ann@example.com", ["student"]);
     const ann = await signIn("ann@example.com");

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { AuthToken, Session, User } from "../models/index.js";
 import { ApiError, badRequest } from "../lib/errors.js";
@@ -12,6 +13,7 @@ import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, publicUser, r
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
 const RESET_TTL = 30 * MINUTE; // reset link
+const REVERT_TTL = 7 * 24 * 60 * MINUTE; // "this wasn't me" link sent to the old address after an email change
 const REFRESH_TTL = 7 * 24 * 60 * MINUTE;
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
@@ -290,8 +292,11 @@ export function authRouter({ config, mailer }) {
    */
   const latestEmailToken = (userId) => AuthToken.findOne({ type: "email", userId, usedAt: null }).sort({ createdAt: -1 });
   async function sendEmailChangeCode(user, newEmail) {
-    const recent = await AuthToken.countDocuments({ type: "email", userId: user._id, createdAt: { $gt: new Date(Date.now() - 60 * MINUTE) } });
-    if (recent >= MAX_CODES_PER_HOUR) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
+    // Reserve the hourly quota atomically: start a new window when the old one is over, then take a slot only if one is left.
+    const now = new Date();
+    await User.updateOne({ _id: user._id, $or: [{ "codeQuota.since": null }, { "codeQuota.since": { $lte: new Date(now - 60 * MINUTE) } }] }, { codeQuota: { since: now, count: 0 } });
+    const reserved = await User.findOneAndUpdate({ _id: user._id, "codeQuota.count": { $lt: MAX_CODES_PER_HOUR } }, { $inc: { "codeQuota.count": 1 } });
+    if (!reserved) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
     const code = randomCode();
     await issueToken("email", user, `${user._id}:${newEmail}:${code}`, CODE_TTL, { newEmail });
     await mailer.send({ to: newEmail, kind: "email-change", code }); // a failure here is reported: the user is signed in and can retry
@@ -355,10 +360,14 @@ export function authRouter({ config, mailer }) {
     }),
   );
 
+  // Code guesses are also limited per user across codes, not only per code.
+  const confirmLimit = rateLimit({ windowMs: 15 * MINUTE, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in 15 minutes." } }) });
+
   router.post(
     "/change-email/confirm",
     authenticate(config),
     requireCsrf,
+    confirmLimit,
     handler(async (req, res) => {
       const { code } = parse(codeBody, req.body);
       const user = req.user;
@@ -377,8 +386,40 @@ export function authRouter({ config, mailer }) {
       const fresh = await endAllSessions(user._id);
       await startSession(res, fresh);
       await recordActivity(user._id, "Changed email address");
-      await deliver({ to: oldEmail, kind: "email-changed", newEmail: fresh.email });
+      // The old address gets a single-use link to undo the change, so a hijacked session cannot keep the account.
+      const revert = randomToken();
+      await AuthToken.create({ type: "revert", userId: user._id, hash: sha256(`revert:${revert}`), expiresAt: new Date(Date.now() + REVERT_TTL), newEmail: oldEmail });
+      await deliver({ to: oldEmail, kind: "email-changed", newEmail: fresh.email, token: revert });
       ok(res, { user: publicUser(fresh) });
+    }),
+  );
+
+  /**
+   * "This wasn't me": restores the previous email from the link sent to it, ends every session, cancels pending changes
+   * and sends a password reset link to the restored address, since whoever changed the email may know the password.
+   */
+  router.post(
+    "/revert-email",
+    handler(async (req, res) => {
+      const { token } = parse(tokenBody, req.body);
+      const found = await AuthToken.findOneAndUpdate({ type: "revert", hash: sha256(`revert:${token}`), usedAt: null, expiresAt: { $gt: new Date() } }, { usedAt: new Date() });
+      if (!found) throw new ApiError(400, "TOKEN_INVALID", "This link is invalid, expired or has already been used.");
+      const restore = found.newEmail;
+      let user;
+      try {
+        user = await User.findOneAndUpdate({ _id: found.userId }, { email: restore, emailVerified: true }, { returnDocument: "after" });
+      } catch (error) {
+        if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account now uses that address, so it can't be restored. Contact the administrator.");
+        throw error;
+      }
+      if (!user) throw new ApiError(400, "TOKEN_INVALID", "This account no longer exists.");
+      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email", "revert"] }, usedAt: null }, { usedAt: new Date() });
+      await endAllSessions(user._id);
+      const reset = randomToken();
+      await issueToken("reset", user, reset, RESET_TTL);
+      await deliver({ to: user.email, kind: "reset", token: reset });
+      await recordActivity(user._id, "Restored the previous email address");
+      ok(res, { email: user.email });
     }),
   );
 

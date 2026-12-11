@@ -69,3 +69,6 @@ desktop.ini
 
 # ── Uploaded videos and subtitles (local storage) ─────
 apps/api/uploads/
+
+# Playwright MCP screenshots and logs
+.playwright-mcp/
