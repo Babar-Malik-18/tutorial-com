@@ -45,7 +45,7 @@ env/
 *.egg-info/
 .streamlit/secrets.toml
 # Downloaded speech-to-text models (large, regenerated locally)
-services/language/models/
+backend/language/models/
 
 # ── Logs & runtime data ───────────────────────────────
 logs/
@@ -68,7 +68,7 @@ desktop.ini
 !.vscode/settings.json
 
 # ── Uploaded videos and subtitles (local storage) ─────
-apps/api/uploads/
+backend/api/uploads/
 
 # Playwright MCP screenshots and logs
 .playwright-mcp/

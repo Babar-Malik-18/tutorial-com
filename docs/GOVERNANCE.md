@@ -24,7 +24,7 @@ This document records how scope and decisions are managed for Tutorial.com. **Th
 | D12 | Email through Nodemailer; Mailpit locally | SI-07 |
 | D15 | Mongoose ODM | Table 5.1 |
 | D16 | Recharts for dashboards | M9 |
-| D19 | Monorepo with npm workspaces (`apps/web`, `apps/api`, `services/language`) | — |
+| D19 | Monorepo with npm workspaces (`frontend`, `backend/api`, `backend/language`) | — |
 | D20 | Private repository on a personal account | §5.5.3 |
 | — | Node.js 24 LTS, Express 5, Tailwind CSS 4, Vitest/Playwright/pytest | Versions were TBD in the SRS |
 

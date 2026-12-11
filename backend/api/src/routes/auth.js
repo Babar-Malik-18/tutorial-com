@@ -1,0 +1,442 @@
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { z } from "zod";
+import { AuthToken, Session, User } from "../models/index.js";
+import { ApiError, badRequest } from "../lib/errors.js";
+import { handler, ok, parse } from "../lib/http.js";
+import { recordActivity } from "../lib/notify.js";
+import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyPassword } from "../lib/security.js";
+import { confirmPassword } from "../lib/lockout.js";
+import { takeQuota } from "../lib/quota.js";
+import { passwordIssues } from "../lib/password.js";
+import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf } from "../lib/auth.js";
+
+const MINUTE = 60_000;
+const CODE_TTL = 15 * MINUTE; // verification code
+const RESET_TTL = 30 * MINUTE; // reset link
+const REVERT_TTL = 7 * 24 * 60 * MINUTE; // "this wasn't me" link sent to the old address after an email change
+const REFRESH_TTL = 7 * 24 * 60 * MINUTE;
+const MAX_CODE_ATTEMPTS = 5;
+const MAX_FAILED_LOGINS = 5;
+const MAX_CODES_PER_HOUR = 5; // verification emails per account per hour (caps resends and total guess volume)
+const LOCK_MS = 15 * MINUTE;
+
+const email = z.string().trim().toLowerCase().email("Enter a valid email address.");
+const password = z.string().superRefine((value, ctx) => {
+  const issues = passwordIssues(value);
+  if (issues.length) ctx.addIssue({ code: "custom", message: `Password needs ${issues.join(", ")}.` });
+});
+
+const registerBody = z.object({ name: z.string().trim().min(2, "Enter your full name.").max(100), email, password });
+const loginBody = z.object({ email, password: z.string().min(1) });
+const verifyBody = z.object({ email, code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code.") });
+const emailBody = z.object({ email });
+const tokenBody = z.object({ token: z.string().min(10) });
+const resetBody = z.object({ token: z.string().min(10), password });
+const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password });
+const changeEmailBody = z.object({ newEmail: email, password: z.string().min(1, "Enter your password.").max(200) });
+const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code.") });
+
+function tokenProblem(token, now = new Date()) {
+  if (!token || token.usedAt) return new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
+  if (token.expiresAt <= now) return new ApiError(400, "TOKEN_EXPIRED", "This code or link has expired. Request a new one.");
+  return null;
+}
+
+/**
+ * After an email change, the previous address stays reserved for its owner while its undo link is valid, so nobody can
+ * register it or move another account onto it to block the owner's recovery.
+ */
+async function emailReserved(address, exceptUserId = null) {
+  const filter = { type: "revert", newEmail: address, usedAt: null, expiresAt: { $gt: new Date() } };
+  if (exceptUserId) filter.userId = { $ne: exceptUserId };
+  return Boolean(await AuthToken.exists(filter));
+}
+
+async function issueToken(type, user, secret, ttl, extra = {}) {
+  await AuthToken.updateMany({ type, userId: user._id, usedAt: null }, { usedAt: new Date() }); // a new code replaces older ones
+  await AuthToken.create({ type, userId: user._id, hash: sha256(`${type}:${secret}`), expiresAt: new Date(Date.now() + ttl), ...extra });
+}
+
+/**
+ * Checks a 6-digit code against the latest token and consumes it. Attempts are counted atomically before comparing, so
+ * parallel guesses cannot exceed the limit, and only one request can consume the code.
+ */
+async function consumeCode(latest, expectedHash) {
+  const problem = tokenProblem(latest);
+  if (problem) throw problem;
+  const counted = await AuthToken.findOneAndUpdate({ _id: latest._id, usedAt: null, attempts: { $lt: MAX_CODE_ATTEMPTS } }, { $inc: { attempts: 1 } }, { returnDocument: "after" });
+  if (!counted) throw new ApiError(400, "TOKEN_INVALID", "Too many incorrect attempts. Request a new code.");
+  if (counted.hash !== expectedHash) {
+    const spent = counted.attempts >= MAX_CODE_ATTEMPTS;
+    if (spent) await AuthToken.updateOne({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
+    throw new ApiError(400, "TOKEN_INVALID", spent ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+  }
+  const consumed = await AuthToken.findOneAndUpdate({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
+  if (!consumed) throw new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
+}
+
+/** Auth endpoints (M1-FE-1/2/3/5/6). Email is only written to the dev mailer: no real email is sent. */
+export function authRouter({ config, mailer }) {
+  const router = Router();
+  const base = cookieBase(config);
+  /** A mail failure must never change the response: otherwise it would reveal which emails are registered. */
+  const deliver = async (message) => {
+    try {
+      await mailer.send(message);
+    } catch {
+      console.error(`Email delivery failed (${message.kind}).`); // no address, code or token in the log
+    }
+  };
+  const cookie = (maxAge, extra = {}) => ({ httpOnly: true, ...base, maxAge, ...extra });
+
+  async function startSession(res, user) {
+    const refresh = randomToken();
+    await Session.create({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL), sessionVersion: user.sessionVersion ?? 0 });
+    res.cookie(ACCESS_COOKIE, await signAccessToken(config.JWT_SECRET, user), cookie(15 * MINUTE));
+    res.cookie(REFRESH_COOKIE, refresh, cookie(REFRESH_TTL, { path: "/api/v1/auth" }));
+    const csrf = randomToken(16);
+    res.cookie(CSRF_COOKIE, csrf, { httpOnly: false, ...base, maxAge: REFRESH_TTL });
+    res.set(CSRF_HEADER, csrf);
+  }
+  /** Ends every session of a user at once: raises sessionVersion atomically (access tokens stop working) and ends refresh sessions. */
+  async function endAllSessions(userId) {
+    const user = await User.findOneAndUpdate({ _id: userId }, { $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+    await Session.updateMany({ userId, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
+    return user;
+  }
+  const clearSession = (res) => clearSessionCookies(res, config);
+
+  router.post(
+    "/register",
+    handler(async (req, res) => {
+      const body = parse(registerBody, req.body);
+      if ((await User.exists({ email: body.email })) || (await emailReserved(body.email))) throw new ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.");
+      const user = await User.create({ name: body.name, email: body.email, passwordHash: await hashPassword(body.password) });
+      const code = randomCode();
+      await issueToken("verify", user, `${user.email}:${code}`, CODE_TTL);
+      await deliver({ to: user.email, kind: "verify", code });
+      ok(res, { email: user.email }, 201);
+    }),
+  );
+
+  router.post(
+    "/verify-email",
+    handler(async (req, res) => {
+      const { email: address, code } = parse(verifyBody, req.body);
+      const user = await User.findOne({ email: address });
+      const latest = user && (await AuthToken.findOne({ type: "verify", userId: user._id, usedAt: null }).sort({ createdAt: -1 }));
+      await consumeCode(latest, sha256(`verify:${address}:${code}`));
+      user.emailVerified = true;
+      await user.save();
+      ok(res, { user: publicUser(user) });
+    }),
+  );
+
+  router.post(
+    "/verify-email/resend",
+    handler(async (req, res) => {
+      const { email: address } = parse(emailBody, req.body);
+      const user = await User.findOne({ email: address });
+      const recent = user ? await AuthToken.countDocuments({ type: "verify", userId: user._id, createdAt: { $gt: new Date(Date.now() - 60 * MINUTE) } }) : 0;
+      if (user && !user.emailVerified && recent < MAX_CODES_PER_HOUR) {
+        const code = randomCode();
+        await issueToken("verify", user, `${user.email}:${code}`, CODE_TTL);
+        await deliver({ to: user.email, kind: "verify", code });
+      }
+      ok(res); // identical answer whether or not the account exists
+    }),
+  );
+
+  router.post(
+    "/login",
+    handler(async (req, res) => {
+      const body = parse(loginBody, req.body);
+      const user = await User.findOne({ email: body.email });
+      const generic = new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+      if (!user) throw generic;
+      if (user.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-in attempts. Try again in 15 minutes.");
+      if (!(await verifyPassword(body.password, user.passwordHash))) {
+        // Atomic increment so concurrent guesses are all counted; the lock is a conditional update.
+        const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLogins: 1 } }, { returnDocument: "after" });
+        if (updated && updated.failedLogins >= MAX_FAILED_LOGINS) {
+          await User.updateOne({ _id: user._id, failedLogins: { $gte: MAX_FAILED_LOGINS } }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
+        }
+        throw generic;
+      }
+      if (!user.emailVerified) throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+      user.failedLogins = 0;
+      user.lockedUntil = null;
+      await user.save();
+      await startSession(res, user);
+      ok(res, { user: publicUser(user) });
+    }),
+  );
+
+  /** Rotates the refresh token. Presenting an already-used token revokes every session of that user. */
+  router.post(
+    "/refresh",
+    requireAllowedOrigin(config), // the refresh cookie would otherwise let another site rotate (and so end) the session
+    handler(async (req, res) => {
+      const presented = req.cookies?.[REFRESH_COOKIE];
+      const hash = presented ? sha256(presented) : null;
+      const now = new Date();
+      // Atomic rotation: only one request can revoke a live session; any other presenter of the same token is reuse.
+      const session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
+      if (!session) {
+        const known = hash && (await Session.findOne({ refreshHash: hash }));
+        // A rotated token shown again means it was copied: end every session of that user. A token that was ended on purpose
+        // (sign-out, sign out everywhere, password change) just gets a 401, so a signed-out device cannot sign the owner out.
+        if (known?.revokedReason === "rotated") await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
+        if (known) clearSession(res);
+        throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
+      }
+      const user = await User.findById(session.userId);
+      if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
+      if ((session.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
+        clearSession(res); // begun before a sign-out-everywhere or password change
+        throw new ApiError(401, "UNAUTHENTICATED", "Your session has ended. Sign in again.");
+      }
+      await startSession(res, user);
+      ok(res, { user: publicUser(user) });
+    }),
+  );
+
+  router.post(
+    "/logout",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const presented = req.cookies?.[REFRESH_COOKIE];
+      if (presented) await Session.updateOne({ refreshHash: sha256(presented), userId: req.user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
+      clearSession(res);
+      ok(res);
+    }),
+  );
+
+  /** Signs out every other device at once (a lost phone, a shared computer). This device gets a fresh session. */
+  router.post(
+    "/logout-all",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const user = await endAllSessions(req.user._id);
+      await startSession(res, user);
+      await recordActivity(user._id, "Signed out of all other devices");
+      ok(res);
+    }),
+  );
+
+  router.get("/me", authenticate(config), (req, res) => ok(res, { user: publicUser(req.user) }));
+
+  router.post(
+    "/forgot-password",
+    handler(async (req, res) => {
+      const { email: address } = parse(emailBody, req.body);
+      const user = await User.findOne({ email: address });
+      if (user) {
+        const token = randomToken();
+        await issueToken("reset", user, token, RESET_TTL);
+        await deliver({ to: user.email, kind: "reset", token });
+      }
+      ok(res); // never reveals whether the email is registered
+    }),
+  );
+
+  router.post(
+    "/reset-password/check",
+    handler(async (req, res) => {
+      const { token } = parse(tokenBody, req.body);
+      const found = await AuthToken.findOne({ type: "reset", hash: sha256(`reset:${token}`) });
+      const problem = tokenProblem(found);
+      if (problem) throw problem;
+      ok(res, { valid: true });
+    }),
+  );
+
+  router.post(
+    "/reset-password",
+    handler(async (req, res) => {
+      const { token, password: next } = parse(resetBody, req.body);
+      const found = await AuthToken.findOne({ type: "reset", hash: sha256(`reset:${token}`) });
+      const problem = tokenProblem(found);
+      if (problem) throw problem;
+      const user = await User.findById(found.userId);
+      if (!user) throw badRequest("TOKEN_INVALID", "This code or link is invalid or has already been used.");
+      user.passwordHash = await hashPassword(next);
+      user.failedLogins = 0;
+      user.lockedUntil = null;
+      await user.save();
+      found.usedAt = new Date();
+      await found.save();
+      await endAllSessions(user._id); // sign out everywhere, including access tokens already issued
+      ok(res);
+    }),
+  );
+
+  /** Change the password while signed in (M2-FE-4). Needs the current password; every other session is signed out and this one gets fresh tokens. */
+  router.post(
+    "/change-password",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const body = parse(changePasswordBody, req.body);
+      const user = req.user;
+      // Counted like a failed sign-in: a stolen session must not be able to guess the current password.
+      await confirmPassword(user, body.currentPassword, "currentPassword");
+      if (await verifyPassword(body.newPassword, user.passwordHash)) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: "Choose a password you have not used before here." });
+      user.passwordHash = await hashPassword(body.newPassword);
+      user.failedLogins = 0;
+      user.lockedUntil = null;
+      await user.save();
+      await startSession(res, await endAllSessions(user._id)); // other devices end at once; this one continues
+      await recordActivity(user._id, "Changed password");
+      ok(res);
+    }),
+  );
+
+  /*
+   * Changing the account email (M2-FE-4). The password confirms it is the owner; a code sent to the new address proves
+   * they control it. Only then does the email change: every other device is signed out, outstanding reset links end, and
+   * the old address is told, so a hijacked session cannot quietly take the account over.
+   */
+  const latestEmailToken = (userId) => AuthToken.findOne({ type: "email", userId, usedAt: null }).sort({ createdAt: -1 });
+  async function sendEmailChangeCode(user, newEmail) {
+    if (!(await takeQuota(user._id, "codeQuota", MAX_CODES_PER_HOUR, 60 * MINUTE))) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
+    const code = randomCode();
+    await issueToken("email", user, `${user._id}:${newEmail}:${code}`, CODE_TTL, { newEmail });
+    await mailer.send({ to: newEmail, kind: "email-change", code }); // a failure here is reported: the user is signed in and can retry
+  }
+
+  router.get(
+    "/change-email",
+    authenticate(config),
+    handler(async (req, res) => {
+      const pending = await latestEmailToken(req.user._id);
+      ok(res, { pendingEmail: pending && pending.expiresAt > new Date() ? pending.newEmail : null });
+    }),
+  );
+
+  router.post(
+    "/change-email",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const body = parse(changeEmailBody, req.body);
+      const user = req.user;
+      if (body.newEmail === user.email) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "This is already your email address." });
+      await confirmPassword(user, body.password, "password");
+      if ((await User.exists({ email: body.newEmail })) || (await emailReserved(body.newEmail, user._id))) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "Another account already uses this email address." });
+      try {
+        await sendEmailChangeCode(user, body.newEmail);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error("Email delivery failed (email-change).");
+        throw new ApiError(502, "EMAIL_FAILED", "We couldn't send the code to that address. Check it and try again.");
+      }
+      ok(res, { pendingEmail: body.newEmail });
+    }),
+  );
+
+  router.post(
+    "/change-email/resend",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const pending = await latestEmailToken(req.user._id);
+      if (!pending || pending.expiresAt <= new Date()) throw new ApiError(400, "TOKEN_EXPIRED", "This request has expired. Enter your new email and password again.");
+      try {
+        await sendEmailChangeCode(req.user, pending.newEmail);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error("Email delivery failed (email-change).");
+        throw new ApiError(502, "EMAIL_FAILED", "We couldn't send the code. Try again in a moment.");
+      }
+      ok(res, { pendingEmail: pending.newEmail });
+    }),
+  );
+
+  router.delete(
+    "/change-email",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      await AuthToken.updateMany({ type: "email", userId: req.user._id, usedAt: null }, { usedAt: new Date() });
+      ok(res);
+    }),
+  );
+
+  // Code guesses are also limited per user across codes, not only per code.
+  const confirmLimit = rateLimit({ windowMs: 15 * MINUTE, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in 15 minutes." } }) });
+
+  router.post(
+    "/change-email/confirm",
+    authenticate(config),
+    requireCsrf,
+    confirmLimit,
+    handler(async (req, res) => {
+      const { code } = parse(codeBody, req.body);
+      const user = req.user;
+      const latest = await latestEmailToken(user._id);
+      await consumeCode(latest, sha256(`email:${user._id}:${latest?.newEmail}:${code}`));
+      if (await emailReserved(latest.newEmail, user._id)) throw new ApiError(409, "EMAIL_TAKEN", "Another account started using this email address. Choose a different one.");
+      const oldEmail = user.email;
+      let changed;
+      try {
+        changed = await User.findOneAndUpdate({ _id: user._id, email: oldEmail }, { email: latest.newEmail, emailVerified: true }, { returnDocument: "after" });
+      } catch (error) {
+        if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account started using this email address. Choose a different one.");
+        throw error;
+      }
+      if (!changed) throw new ApiError(409, "CONFLICT", "Your email changed in the meantime. Reload the page and try again.");
+      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email"] }, usedAt: null }, { usedAt: new Date() }); // links sent to the old address end
+      const fresh = await endAllSessions(user._id);
+      await startSession(res, fresh);
+      await recordActivity(user._id, "Changed email address");
+      // The old address gets a single-use link to undo the change, so a hijacked session cannot keep the account.
+      const revert = randomToken();
+      await AuthToken.create({ type: "revert", userId: user._id, hash: sha256(`revert:${revert}`), expiresAt: new Date(Date.now() + REVERT_TTL), newEmail: oldEmail });
+      await deliver({ to: oldEmail, kind: "email-changed", newEmail: fresh.email, token: revert });
+      ok(res, { user: publicUser(fresh) });
+    }),
+  );
+
+  /**
+   * "This wasn't me": restores the previous email from the link sent to it, ends every session, cancels pending changes
+   * and sends a password reset link to the restored address, since whoever changed the email may know the password.
+   */
+  router.post(
+    "/revert-email",
+    handler(async (req, res) => {
+      const { token } = parse(tokenBody, req.body);
+      const found = await AuthToken.findOne({ type: "revert", hash: sha256(`revert:${token}`), usedAt: null, expiresAt: { $gt: new Date() } });
+      if (!found) throw new ApiError(400, "TOKEN_INVALID", "This link is invalid, expired or has already been used.");
+      // Restore the address and lock out whoever changed it: the password is replaced with an unknown one, so only the
+      // reset link mailed to the restored address gives access again. The link is spent only once this has worked.
+      let user;
+      try {
+        user = await User.findOneAndUpdate(
+          { _id: found.userId },
+          { email: found.newEmail, emailVerified: true, passwordHash: await hashPassword(randomToken()), failedLogins: 0, lockedUntil: null },
+          { returnDocument: "after" },
+        );
+      } catch (error) {
+        if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account now uses that address, so it can't be restored. Contact the administrator.");
+        throw error;
+      }
+      if (!user) throw new ApiError(400, "TOKEN_INVALID", "This account no longer exists.");
+      // Spend this link and any made after it. Older links stay valid, so a later change by an intruder cannot cancel the
+      // owner's original undo link. Pending email changes and reset links end.
+      await AuthToken.updateMany({ userId: user._id, type: "revert", usedAt: null, createdAt: { $gte: found.createdAt } }, { usedAt: new Date() });
+      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email"] }, usedAt: null }, { usedAt: new Date() });
+      await endAllSessions(user._id);
+      const reset = randomToken();
+      await issueToken("reset", user, reset, RESET_TTL);
+      await deliver({ to: user.email, kind: "reset", token: reset });
+      await recordActivity(user._id, "Restored the previous email address");
+      ok(res, { email: user.email });
+    }),
+  );
+
+  return router;
+}

@@ -1,5 +1,5 @@
 # Dependabot version updates.
-# Add the pip entry for /services/language when it is scaffolded (Phase 4).
+# Covers the frontend, the Express API and the Flask language service.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
@@ -15,7 +15,7 @@ updates:
       - "dependencies"
 
   - package-ecosystem: "npm"
-    directory: "/apps/web"
+    directory: "/frontend"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -28,3 +28,30 @@ updates:
     groups:
       web-minor-and-patch:
         update-types: ["minor", "patch"]
+
+  - package-ecosystem: "npm"
+    directory: "/backend/api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "develop"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"
+    groups:
+      api-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "pip"
+    directory: "/backend/language"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    target-branch: "develop"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    labels:
+      - "dependencies"

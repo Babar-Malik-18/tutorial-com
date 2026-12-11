@@ -1,0 +1,42 @@
+# Tests for the Flask language service (backend/language). The speech model is not downloaded: tests use a fake transcriber.
+name: Language CI
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths: ["backend/language/**", ".github/workflows/language-ci.yml"]
+  push:
+    branches: [main, develop]
+    paths: ["backend/language/**", ".github/workflows/language-ci.yml"]
+  workflow_dispatch:
+
+# Least privilege: the workflow only needs to read the code.
+permissions:
+  contents: read
+
+concurrency:
+  group: language-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  language:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend/language
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ubuntu-24.04 ships Python 3.12, the version the service's Docker image uses.
+      - name: Install test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --quiet "flask~=3.1" "pytest~=8.3"
+
+      - name: Run tests
+        run: .venv/bin/python -m pytest -q tests

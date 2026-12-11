@@ -1,13 +1,13 @@
-# Lint and test for the Express API (apps/api). Tests use an in-memory MongoDB; no secrets are needed.
+# Lint and test for the Express API (backend/api). Tests use an in-memory MongoDB; no secrets are needed.
 name: API CI
 
 on:
   pull_request:
     branches: [main, develop]
-    paths: ["apps/api/**", ".github/workflows/api-ci.yml"]
+    paths: ["backend/api/**", ".github/workflows/api-ci.yml"]
   push:
     branches: [main, develop]
-    paths: ["apps/api/**", ".github/workflows/api-ci.yml"]
+    paths: ["backend/api/**", ".github/workflows/api-ci.yml"]
   workflow_dispatch:
 
 # Least privilege: the workflow only needs to read the code.
@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: apps/api
+        working-directory: backend/api
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,7 +37,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/api/package-lock.json
+          cache-dependency-path: backend/api/package-lock.json
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
