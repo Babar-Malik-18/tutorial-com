@@ -72,6 +72,12 @@ export const httpUploads = {
   uploadSubtitle: (file, language, { onProgress } = {}) => putFile(`/uploads/subtitle?language=${encodeURIComponent(language)}`, file, { "x-file-name": encodeURIComponent(file.name) }, onProgress, { contentType: "text/vtt" }), // some systems report no type for .vtt files
   /** Machine-translates one of the Tutor's own subtitle tracks into another language; the result is a new track (M7-FE-3). */
   translateSubtitle: (uploadId, language) => request(`/uploads/subtitle/${encodeURIComponent(uploadId)}/translate`, { method: "POST", body: { language } }),
+  /** Subtitles made from the video's speech by the language service (M7-FE-4). Runs in the background: start, then poll the job. */
+  autoSubtitles: {
+    available: async () => (await request("/uploads/subtitle/generate/status")).available,
+    start: (videoUploadId, language = "auto") => request(`/uploads/video/${encodeURIComponent(videoUploadId)}/subtitles`, { method: "POST", body: { language } }),
+    job: (jobId) => request(`/uploads/subtitle/jobs/${encodeURIComponent(jobId)}`),
+  },
   /** The address a <video> element streams from. The browser sends the sign-in cookie; the API decides who may watch. */
   mediaUrl: (uploadId) => `${BASE_URL}/media/${uploadId}`,
   /** A subtitle file's cues. Throws when it cannot be read. */

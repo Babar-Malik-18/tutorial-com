@@ -138,6 +138,28 @@ describe("changing the account email (M2-FE-4)", () => {
     await request(app).post("/api/v1/auth/revert-email").send({ token: notice.token }).expect(400); // single use
   });
 
+  it("an intruder cannot block the owner's undo link: by squatting the old address or by changing the email again", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    const thief = await signIn("ann@example.com");
+    const change = async (to) => {
+      mailer.outbox.length = 0;
+      await thief.post("/auth/change-email", { newEmail: to, password: PASSWORD });
+      await thief.post("/auth/change-email/confirm", { code: mailer.outbox.find((m) => m.kind === "email-change").code });
+      return mailer.outbox.find((m) => m.kind === "email-changed").token;
+    };
+    const ownerLink = await change("thief@example.com");
+    // The old address is reserved: nobody can register it while the undo link is valid.
+    const signup = await request(app).post("/api/v1/auth/register").send({ name: "Squatter", email: "ann@example.com", password: "Squat#Pass123" });
+    expect(signup.status).toBe(409);
+    // A second change and its own undo link do not cancel the owner's older link.
+    const thiefLink = await change("thief2@example.com");
+    await request(app).post("/api/v1/auth/revert-email").send({ token: thiefLink }).expect(200);
+    const r = await request(app).post("/api/v1/auth/revert-email").send({ token: ownerLink }).expect(200);
+    expect(r.body.data.email).toBe("ann@example.com");
+    // The password was replaced: only the reset link mailed to the restored address gives access again.
+    await request(app).post("/api/v1/auth/login").send({ email: "ann@example.com", password: PASSWORD }).expect(401);
+  });
+
   it("limits email-change codes per hour, even when requested together", async () => {
     await makeUser("ann@example.com", ["student"]);
     const ann = await signIn("ann@example.com");

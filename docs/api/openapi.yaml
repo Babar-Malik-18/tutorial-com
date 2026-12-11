@@ -209,6 +209,43 @@ paths:
         "429": { description: Daily translation limit reached }
         "502": { description: The AI answer was incomplete; nothing saved }
         "503": { description: No AI key configured }
+  /uploads/subtitle/generate/status:
+    get: { tags: [Media], summary: "Whether automatic subtitles from the audio are available: the language service is configured and healthy (M7-FE-4)", responses: { "200": { description: "{ available }" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /uploads/video/{uploadId}/subtitles:
+    post:
+      tags: [Media]
+      summary: Start making subtitles from the speech in one of the Tutor's own videos (M7-FE-4, D10)
+      description: Runs in the background on the Flask language service (faster-whisper). Returns the job; poll it. An active or finished job for the same video is returned instead of starting another.
+      parameters:
+        - { name: uploadId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { language: { type: string, enum: [auto, en, ur, hi, bn, zh], default: auto } } } } }
+      responses:
+        "200": { description: An active or finished job for this video (reused) }
+        "202": { description: "Job queued: { jobId, status, … }" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { description: Not the Tutor's own video upload }
+        "429": { description: Daily limit reached }
+        "503": { description: Language service not configured }
+  /uploads/subtitle/jobs/{jobId}:
+    get:
+      tags: [Media]
+      summary: An automatic-subtitle job of the caller (queued, running, done with the new subtitle upload, or failed with the reason)
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "{ jobId, status, error, language, cues, upload }" }
+        "404": { description: Not found or not the caller's }
+  /auth/change-email:
+    get: { tags: [Auth], summary: "The pending new email address, if a change was started and its code is still valid (M2-FE-4)", responses: { "200": { description: "{ pendingEmail }" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+    post: { tags: [Auth], summary: "Start an email change: needs the password; a 6-digit code is sent to the new address", responses: { "200": { description: "{ pendingEmail }" }, "400": { $ref: "#/components/responses/Invalid" }, "429": { description: Too many attempts or codes }, "502": { description: The code could not be emailed } } }
+    delete: { tags: [Auth], summary: "Cancel a pending email change", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/change-email/resend:
+    post: { tags: [Auth], summary: "Send a new code to the pending address", responses: { "200": { description: "{ pendingEmail }" }, "400": { description: No pending change }, "429": { description: Too many codes } } }
+  /auth/change-email/confirm:
+    post: { tags: [Auth], summary: "Confirm the code: the email changes, other devices are signed out and the old address gets an undo link", responses: { "200": { description: "{ user }" }, "400": { description: Wrong, used or expired code }, "409": { description: The address was taken meanwhile } } }
+  /auth/revert-email:
+    post: { tags: [Auth], summary: "Undo an email change from the link sent to the old address: restores it, replaces the password, ends every session and emails a reset link", responses: { "200": { description: "{ email }" }, "400": { description: Invalid, used or expired link }, "409": { description: The old address is used by another account } } }
   /analytics/tutor:
     get:
       tags: [Analytics]

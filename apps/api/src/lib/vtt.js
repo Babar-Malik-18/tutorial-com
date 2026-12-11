@@ -26,3 +26,21 @@ export function parseVtt(source) {
   }
   return cues;
 }
+
+export const stamp = (sec) => {
+  const ms = Math.round(sec * 1000);
+  const pad = (n, w = 2) => String(n).padStart(w, "0");
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}.${pad(ms % 1000, 3)}`;
+};
+/** A translated line must not end the cue early or fake a timing line. */
+export const cueText = (text) =>
+  String(text)
+    .replace(/-->/g, "→")
+    .split(/\r?\n|\r/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 1000);
+
+/** Writes cues as a WebVTT file. Text is cleaned so a line cannot end a cue early or fake a timing line. */
+export const formatVtt = (cues) => `WEBVTT\n\n${cues.map((c) => `${stamp(c.start)} --> ${stamp(c.end)}\n${cueText(c.text) || "…"}`).join("\n\n")}\n`;

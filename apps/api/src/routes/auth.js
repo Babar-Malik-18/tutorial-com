@@ -7,6 +7,7 @@ import { handler, ok, parse } from "../lib/http.js";
 import { recordActivity } from "../lib/notify.js";
 import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyPassword } from "../lib/security.js";
 import { confirmPassword } from "../lib/lockout.js";
+import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, publicUser, requireCsrf } from "../lib/auth.js";
 
@@ -40,6 +41,16 @@ function tokenProblem(token, now = new Date()) {
   if (!token || token.usedAt) return new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
   if (token.expiresAt <= now) return new ApiError(400, "TOKEN_EXPIRED", "This code or link has expired. Request a new one.");
   return null;
+}
+
+/**
+ * After an email change, the previous address stays reserved for its owner while its undo link is valid, so nobody can
+ * register it or move another account onto it to block the owner's recovery.
+ */
+async function emailReserved(address, exceptUserId = null) {
+  const filter = { type: "revert", newEmail: address, usedAt: null, expiresAt: { $gt: new Date() } };
+  if (exceptUserId) filter.userId = { $ne: exceptUserId };
+  return Boolean(await AuthToken.exists(filter));
 }
 
 async function issueToken(type, user, secret, ttl, extra = {}) {
@@ -102,7 +113,7 @@ export function authRouter({ config, mailer }) {
     "/register",
     handler(async (req, res) => {
       const body = parse(registerBody, req.body);
-      if (await User.exists({ email: body.email })) throw new ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.");
+      if ((await User.exists({ email: body.email })) || (await emailReserved(body.email))) throw new ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.");
       const user = await User.create({ name: body.name, email: body.email, passwordHash: await hashPassword(body.password) });
       const code = randomCode();
       await issueToken("verify", user, `${user.email}:${code}`, CODE_TTL);
@@ -292,11 +303,7 @@ export function authRouter({ config, mailer }) {
    */
   const latestEmailToken = (userId) => AuthToken.findOne({ type: "email", userId, usedAt: null }).sort({ createdAt: -1 });
   async function sendEmailChangeCode(user, newEmail) {
-    // Reserve the hourly quota atomically: start a new window when the old one is over, then take a slot only if one is left.
-    const now = new Date();
-    await User.updateOne({ _id: user._id, $or: [{ "codeQuota.since": null }, { "codeQuota.since": { $lte: new Date(now - 60 * MINUTE) } }] }, { codeQuota: { since: now, count: 0 } });
-    const reserved = await User.findOneAndUpdate({ _id: user._id, "codeQuota.count": { $lt: MAX_CODES_PER_HOUR } }, { $inc: { "codeQuota.count": 1 } });
-    if (!reserved) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
+    if (!(await takeQuota(user._id, "codeQuota", MAX_CODES_PER_HOUR, 60 * MINUTE))) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
     const code = randomCode();
     await issueToken("email", user, `${user._id}:${newEmail}:${code}`, CODE_TTL, { newEmail });
     await mailer.send({ to: newEmail, kind: "email-change", code }); // a failure here is reported: the user is signed in and can retry
@@ -320,7 +327,7 @@ export function authRouter({ config, mailer }) {
       const user = req.user;
       if (body.newEmail === user.email) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "This is already your email address." });
       await confirmPassword(user, body.password, "password");
-      if (await User.exists({ email: body.newEmail })) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "Another account already uses this email address." });
+      if ((await User.exists({ email: body.newEmail })) || (await emailReserved(body.newEmail, user._id))) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "Another account already uses this email address." });
       try {
         await sendEmailChangeCode(user, body.newEmail);
       } catch (error) {
@@ -373,6 +380,7 @@ export function authRouter({ config, mailer }) {
       const user = req.user;
       const latest = await latestEmailToken(user._id);
       await consumeCode(latest, sha256(`email:${user._id}:${latest?.newEmail}:${code}`));
+      if (await emailReserved(latest.newEmail, user._id)) throw new ApiError(409, "EMAIL_TAKEN", "Another account started using this email address. Choose a different one.");
       const oldEmail = user.email;
       let changed;
       try {
@@ -402,18 +410,26 @@ export function authRouter({ config, mailer }) {
     "/revert-email",
     handler(async (req, res) => {
       const { token } = parse(tokenBody, req.body);
-      const found = await AuthToken.findOneAndUpdate({ type: "revert", hash: sha256(`revert:${token}`), usedAt: null, expiresAt: { $gt: new Date() } }, { usedAt: new Date() });
+      const found = await AuthToken.findOne({ type: "revert", hash: sha256(`revert:${token}`), usedAt: null, expiresAt: { $gt: new Date() } });
       if (!found) throw new ApiError(400, "TOKEN_INVALID", "This link is invalid, expired or has already been used.");
-      const restore = found.newEmail;
+      // Restore the address and lock out whoever changed it: the password is replaced with an unknown one, so only the
+      // reset link mailed to the restored address gives access again. The link is spent only once this has worked.
       let user;
       try {
-        user = await User.findOneAndUpdate({ _id: found.userId }, { email: restore, emailVerified: true }, { returnDocument: "after" });
+        user = await User.findOneAndUpdate(
+          { _id: found.userId },
+          { email: found.newEmail, emailVerified: true, passwordHash: await hashPassword(randomToken()), failedLogins: 0, lockedUntil: null },
+          { returnDocument: "after" },
+        );
       } catch (error) {
         if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account now uses that address, so it can't be restored. Contact the administrator.");
         throw error;
       }
       if (!user) throw new ApiError(400, "TOKEN_INVALID", "This account no longer exists.");
-      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email", "revert"] }, usedAt: null }, { usedAt: new Date() });
+      // Spend this link and any made after it. Older links stay valid, so a later change by an intruder cannot cancel the
+      // owner's original undo link. Pending email changes and reset links end.
+      await AuthToken.updateMany({ userId: user._id, type: "revert", usedAt: null, createdAt: { $gte: found.createdAt } }, { usedAt: new Date() });
+      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email"] }, usedAt: null }, { usedAt: new Date() });
       await endAllSessions(user._id);
       const reset = randomToken();
       await issueToken("reset", user, reset, RESET_TTL);

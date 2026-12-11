@@ -5,6 +5,8 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { errorHandler, notFound, ok } from "./lib/http.js";
 import { createDevMailer } from "./lib/mailer.js";
+import { createLanguageService } from "./lib/language.js";
+import { createSubtitleWorker } from "./lib/subtitleJobs.js";
 import { createLocalStorage } from "./lib/storage.js";
 import { createAiTutor } from "./lib/ai.js";
 import { adminRouter } from "./routes/admin.js";
@@ -22,8 +24,9 @@ import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
-export function createApp({ config, mailer = createDevMailer(), storage = createLocalStorage(config.UPLOAD_DIR), aiTutor = createAiTutor(config), logger = console } = {}) {
+export function createApp({ config, mailer = createDevMailer(), storage = createLocalStorage(config.UPLOAD_DIR), aiTutor = createAiTutor(config), languageService = createLanguageService(config), logger = console } = {}) {
   const app = express();
+  const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors({ origin: config.WEB_ORIGIN, credentials: true }));
@@ -52,10 +55,11 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1", catalogRouter());
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));
   app.locals.mailer = mailer;
+  app.locals.subtitleWorker = subtitleWorker;
   return app;
 }

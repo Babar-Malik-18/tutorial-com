@@ -28,11 +28,16 @@ const schema = z.object({
   ASKTUTOR_PER_DAY: z.coerce.number().int().positive().default(100),
   TRANSLATE_PER_DAY: z.coerce.number().int().positive().default(20),
   TRANSLATE_CUES_PER_DAY: z.coerce.number().int().positive().default(3000),
+  // Language service (CON-4, D10, M7-FE-4): the Flask app in services/language that turns speech into subtitles. Unset = not available.
+  LANGUAGE_SERVICE_URL: z.string().url().optional(),
+  LANGUAGE_SERVICE_KEY: z.string().min(16, "LANGUAGE_SERVICE_KEY must be at least 16 characters").optional(),
+  GENERATE_PER_DAY: z.coerce.number().int().positive().default(10),
   // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
   DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })
   .refine((v) => !(v.DEV_MAILBOX && v.NODE_ENV === "production"), { path: ["DEV_MAILBOX"], message: "DEV_MAILBOX must not be enabled in production" })
-  .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" });
+  .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" })
+  .refine((v) => !v.LANGUAGE_SERVICE_URL || v.LANGUAGE_SERVICE_KEY, { path: ["LANGUAGE_SERVICE_KEY"], message: "LANGUAGE_SERVICE_KEY is required when LANGUAGE_SERVICE_URL is set" });
 
 /** Validates the environment once at startup, so a bad deployment fails fast (M11). */
 export function loadConfig(env = process.env) {

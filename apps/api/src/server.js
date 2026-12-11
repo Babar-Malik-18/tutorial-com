@@ -13,6 +13,8 @@ if (!mailer.delivers && config.NODE_ENV === "production") {
 if (!mailer.delivers) console.warn(config.DEV_MAILBOX ? "SMTP not configured: emails are kept in the loopback-only development mailbox." : "SMTP not configured: no email is sent and no development mailbox is exposed (set DEV_MAILBOX=true for local development).");
 const app = createApp({ config, mailer });
 const server = app.listen(config.PORT, () => console.log(`API listening on :${config.PORT}`));
+if (config.LANGUAGE_SERVICE_URL) await app.locals.subtitleWorker.recover(); // jobs cut off by a restart are marked failed; queued ones continue
+else console.warn("LANGUAGE_SERVICE_URL not set: automatic subtitles from the audio are not available.");
 
 const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));
 process.on("SIGTERM", stop);
