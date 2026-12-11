@@ -40,7 +40,7 @@ Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 ## Run it
 
-**Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/
+**Online demo (frontend only, demo data in your browser):** https://babar-malik-18.github.io/tutorial-com/ (once GitHub Pages is enabled: a private repository needs GitHub Pro, free with the Student Developer Pack; then set the repository variable `PAGES_ENABLED=true`).
 
 **Full platform on your machine (frontend, API, language service):**
 1. Install Docker Desktop.

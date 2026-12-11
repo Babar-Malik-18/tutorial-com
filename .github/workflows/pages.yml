@@ -54,6 +54,9 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
+    # Needs Pages, which a private repository only gets on GitHub Pro (free with the Student Developer Pack).
+    # After enabling it, set the repository variable PAGES_ENABLED=true.
+    if: vars.PAGES_ENABLED == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:
