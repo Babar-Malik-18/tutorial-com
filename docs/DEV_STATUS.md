@@ -320,6 +320,15 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - API 102/102: cross-site cookies, the header token, the origin allow-list and the Lax default.
   - Web 125/125: header token used and then cleared on sign-out.
 
+### Render deployment live (2026-12-12)
+- **Services:** the Blueprint was applied from develop. There are three free Singapore services:
+  - web: https://tutorial-com-web.onrender.com
+  - API: https://tutorial-com-api.onrender.com, on Atlas with Brevo
+  - language: https://tutorial-com-language.onrender.com, with the tiny model
+- **Checked live:** Tutor sign-in across the two sites works. The cookies are SameSite=None, Secure and Partitioned; the CSRF token comes from the header; signed-in pages load; there are no console errors.
+- **Catalogue:** the real catalogue is empty until content goes through the publish workflow.
+- **Uploads:** on the free plan they are lost on restart or redeploy. A buildFilter per service limits redeploys to changes in that service's own folder.
+
 ### GitHub Pages demo live (2026-12-12)
 - **Setup:** the owner made the repository public. Pages is enabled with GitHub Actions as the source, the github-pages environment allows develop, and the repository variable PAGES_ENABLED=true is set.
 - **Live:** https://babar-malik-18.github.io/tutorial-com/ (mock mode). Checked: login, explore and a course page, with no errors.

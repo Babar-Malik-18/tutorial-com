@@ -11,6 +11,10 @@ services:
     branch: develop
     dockerfilePath: ./backend/api/Dockerfile
     dockerContext: ./backend/api
+    # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
+    buildFilter:
+      paths:
+        - backend/api/**
     healthCheckPath: /api/v1/health
     envVars:
       - key: NODE_ENV
@@ -57,6 +61,10 @@ services:
     branch: develop
     dockerfilePath: ./backend/language/Dockerfile
     dockerContext: ./backend/language
+    # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
+    buildFilter:
+      paths:
+        - backend/language/**
     healthCheckPath: /health
     envVars:
       - key: LANGUAGE_SERVICE_KEY
@@ -76,6 +84,10 @@ services:
     branch: develop
     dockerfilePath: ./frontend/Dockerfile
     dockerContext: ./frontend
+    # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
+    buildFilter:
+      paths:
+        - frontend/**
     healthCheckPath: /
     envVars:
       - key: NEXT_PUBLIC_API_MODE
