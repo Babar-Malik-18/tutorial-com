@@ -3,26 +3,42 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, LogOut, Menu, Plus, Search, X } from "lucide-react";
+import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, Settings, User, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
-import { DemoBanner } from "./DemoBanner";
 import { Avatar, Badge } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { useSession, homePathFor } from "@/lib/session/SessionProvider";
+import { NotificationBell } from "./NotificationBell";
 import { api } from "@/lib/api";
+import { useStoredValue } from "@/lib/hooks";
+import { useSession, homePathFor } from "@/lib/session/SessionProvider";
+import { SiteFooter } from "./SiteFooter";
 import { cn } from "@/lib/cn";
 
-function isActive(pathname, href) {
-  const path = href.split("#")[0];
+function matches(pathname, path) {
   if (path === "/") return pathname === "/";
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+/**
+ * The one link that is current: the page link with the longest path that contains the current page, so the area's dashboard
+ * is not also lit on its sub-pages. In-page anchors (/admin#approvals) are shortcuts, never the current page.
+ */
+function currentHref(items, pathname) {
+  return items
+    .filter((i) => !i.href.includes("#") && matches(pathname, i.href))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+}
+
 function SidebarNav({ area, pathname, onNavigate }) {
+  const { ready, user } = useSession();
+  const guest = ready && !user;
+  // Visitors see only public pages; personal ones would only send them to the sign-in page.
+  const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
+  const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
     <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className="flex flex-col gap-4 p-3">
-      {navigation[area].map((section, i) => (
+      {sections.map((section, i) => (
         <div key={section.title ?? i} className={cn(i > 0 && "border-t border-line pt-4")}>
           {section.title && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
           <ul className="flex flex-col gap-0.5">
@@ -43,7 +59,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
                   </li>
                 );
               }
-              const active = isActive(pathname, item.href);
+              const active = item.href === current;
               return (
                 <li key={item.label}>
                   <Link
@@ -64,6 +80,20 @@ function SidebarNav({ area, pathname, onNavigate }) {
           </ul>
         </div>
       ))}
+      {guest && area === "student" && (
+        <div className="rounded-card border border-line bg-neutral-bg p-3">
+          <p className="text-body-md font-semibold text-ink">Learn with an account</p>
+          <p className="mt-1 text-caption-md text-muted">Sign in to enrol, track your progress, save playlists and ask AskTutor about lessons.</p>
+          <div className="mt-3 flex flex-col gap-2">
+            <Button href="/signup" size="sm" onClick={onNavigate}>
+              Create a free account
+            </Button>
+            <Button href="/login" size="sm" variant="secondary" onClick={onNavigate}>
+              Sign in
+            </Button>
+          </div>
+        </div>
+      )}
     </nav>
   );
 }
@@ -91,9 +121,12 @@ function HeaderSearch() {
   );
 }
 
+const NO_PROFILE = {};
+
 function UserMenu() {
-  const { user, activeMode, switchMode, signOut, hasRole } = useSession();
+  const { user, activeMode, switchMode, hasRole } = useSession();
   const router = useRouter();
+  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -111,11 +144,10 @@ function UserMenu() {
     };
   }, [open]);
 
-  const onSignOut = async () => {
-    await api.auth.logout();
-    signOut();
+  // Signing out is confirmed on its own page (A08, M1-FE-5).
+  const onSignOut = () => {
     setOpen(false);
-    router.push("/login");
+    router.push("/logout");
   };
 
   const goToMode = (mode) => {
@@ -134,7 +166,7 @@ function UserMenu() {
         aria-label="Account menu"
         className="rounded-full focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <Avatar name={user.name} size="sm" />
+        <Avatar name={user.name} size="sm" src={profile.picture} />
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-50 mt-2 w-64 rounded-card border border-line bg-surface p-2 shadow-overlay">
@@ -149,6 +181,14 @@ function UserMenu() {
               ))}
             </div>
           </div>
+          <Link href="/profile" role="menuitem" onClick={() => setOpen(false)} className="mt-1 flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+            <User className="size-4" aria-hidden="true" />
+            Your profile
+          </Link>
+          <Link href="/settings/profile" role="menuitem" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+            <Settings className="size-4" aria-hidden="true" />
+            Settings
+          </Link>
           {hasRole("tutor") && hasRole("student") && (
             <button
               type="button"
@@ -159,6 +199,12 @@ function UserMenu() {
               <ArrowLeftRight className="size-4" aria-hidden="true" />
               Switch to {activeMode === "tutor" ? "Student" : "Tutor"} mode
             </button>
+          )}
+          {!hasRole("tutor") && !hasRole("admin") && !hasRole("checker") && (
+            <Link href="/become-tutor" role="menuitem" onClick={() => setOpen(false)} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-body-md text-ink hover:bg-neutral-bg">
+              <GraduationCap className="size-4" aria-hidden="true" />
+              Become a Tutor
+            </Link>
           )}
           <button type="button" role="menuitem" onClick={onSignOut} className="flex w-full items-center gap-2 rounded-control px-3 py-2 text-left text-body-md text-ink hover:bg-neutral-bg">
             <LogOut className="size-4" aria-hidden="true" />
@@ -194,8 +240,7 @@ export function AppShell({ area, children }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-control focus:bg-primary focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
-      <DemoBanner />
-      <header className="sticky top-0 z-40 flex h-header items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
+      <header className="sticky top-0 z-40 flex h-header items-center gap-1 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -206,16 +251,28 @@ export function AppShell({ area, children }) {
         >
           <Menu className="size-5" aria-hidden="true" />
         </button>
-        <Logo href={homeHref} className="h-8 w-auto sm:h-9" />
-        {areaLabels[area] && <Badge tone="info" className="hidden uppercase sm:inline-flex">{areaLabels[area]}</Badge>}
-        <div className="flex-1">{area === "student" && <HeaderSearch />}</div>
+        <Logo href={homeHref} className="h-9 w-auto sm:h-12 lg:h-14" />
+        {areaLabels[area] && (
+          <span className="hidden sm:inline-flex">
+            <Badge tone="info" className="uppercase">
+              {areaLabels[area]}
+            </Badge>
+          </span>
+        )}
+        <div className="min-w-0 flex-1">{area === "student" && <HeaderSearch />}</div>
         <div className="flex items-center gap-2">
+          {area === "student" && (
+            <Link href="/explore" aria-label="Search courses" className="inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-neutral-bg hover:text-ink md:hidden">
+              <Search className="size-5" aria-hidden="true" />
+            </Link>
+          )}
           {area === "student" && hasRole("tutor") && (
             <Button href="/studio" variant="secondary" size="sm" className="hidden sm:inline-flex">
               <Plus className="size-4" aria-hidden="true" />
               Create
             </Button>
           )}
+          {ready && user && <NotificationBell />}
           {ready && user && <UserMenu />}
           {ready && !user && (
             <>
@@ -240,7 +297,7 @@ export function AppShell({ area, children }) {
             <div className="absolute inset-0 bg-ink/45" onClick={closeDrawer} aria-hidden="true" />
             <div id="mobile-drawer" role="dialog" aria-modal="true" aria-label="Navigation" className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col bg-surface shadow-overlay">
               <div className="flex h-header items-center justify-between border-b border-line px-4">
-                <Logo href={homeHref} className="h-8 w-auto" />
+                <Logo href={homeHref} className="h-10 w-auto" />
                 <button type="button" onClick={closeDrawer} className="rounded-control p-2 hover:bg-neutral-bg" aria-label="Close navigation">
                   <X className="size-5" aria-hidden="true" />
                 </button>
@@ -259,8 +316,9 @@ export function AppShell({ area, children }) {
           </div>
         )}
 
-        <main id="main" className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          {children}
+        <main id="main" className="flex min-h-[calc(100vh-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
+          <div className="w-full flex-1">{children}</div>
+          <SiteFooter />
         </main>
       </div>
     </div>

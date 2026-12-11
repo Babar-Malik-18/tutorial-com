@@ -1,0 +1,19 @@
+import mongoose from "mongoose";
+import { createApp } from "./app.js";
+import { loadConfig } from "./config.js";
+import { createMailer } from "./lib/mailer.js";
+
+const config = loadConfig();
+await mongoose.connect(config.MONGODB_URI);
+const mailer = createMailer(config);
+if (!mailer.delivers && config.NODE_ENV === "production") {
+  console.error("SMTP_HOST and MAIL_FROM are required in production: without email nobody can verify an account or reset a password.");
+  process.exit(1);
+}
+if (!mailer.delivers) console.warn(config.DEV_MAILBOX ? "SMTP not configured: emails are kept in the loopback-only development mailbox." : "SMTP not configured: no email is sent and no development mailbox is exposed (set DEV_MAILBOX=true for local development).");
+const app = createApp({ config, mailer });
+const server = app.listen(config.PORT, () => console.log(`API listening on :${config.PORT}`));
+
+const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));
+process.on("SIGTERM", stop);
+process.on("SIGINT", stop);

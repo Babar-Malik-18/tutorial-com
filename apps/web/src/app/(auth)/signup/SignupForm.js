@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { passwordStrength, validateSignup } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 const STRENGTH = [
   { label: "Too weak", color: "bg-danger" },
@@ -21,7 +21,6 @@ const STRENGTH = [
 
 export function SignupForm() {
   const router = useRouter();
-  const { signIn } = useSession();
   const [values, setValues] = useState({ name: "", email: "", password: "", confirm: "", terms: false });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -43,8 +42,7 @@ export function SignupForm() {
     setBusy(true);
     try {
       const user = await api.auth.signup(values);
-      signIn(user);
-      router.replace("/");
+      router.replace(`/verify-email?email=${encodeURIComponent(user.email)}`);
     } catch (e) {
       setFormError(e.message);
       setBusy(false);
@@ -54,6 +52,7 @@ export function SignupForm() {
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Create your account</h1>
+      <InDevelopment feature="auth" className="mt-3" />
       <p className="mt-1 text-body-md text-muted">Join as a student and start learning programming.</p>
       {formError && (
         <Alert tone="danger" className="mt-4">
@@ -77,7 +76,24 @@ export function SignupForm() {
           )}
         </div>
         <TextField label="Confirm password" type="password" autoComplete="new-password" required value={values.confirm} onChange={set("confirm")} error={errors.confirm} />
-        <Checkbox label="I agree to the Terms of Service and Privacy Policy." checked={values.terms} onChange={set("terms")} error={errors.terms} />
+        <Checkbox
+          label={
+            <>
+              I agree to the{" "}
+              <Link href="/terms" target="_blank" className="font-medium text-primary hover:underline">
+                Terms of use
+              </Link>{" "}
+              and the{" "}
+              <Link href="/privacy" target="_blank" className="font-medium text-primary hover:underline">
+                Privacy notice
+              </Link>
+              .
+            </>
+          }
+          checked={values.terms}
+          onChange={set("terms")}
+          error={errors.terms}
+        />
         <Button type="submit" size="lg" loading={busy}>
           Create account
         </Button>

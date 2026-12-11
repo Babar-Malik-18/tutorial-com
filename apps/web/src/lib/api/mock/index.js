@@ -2,17 +2,25 @@ import { categories, courses, tutors } from "@/mocks/data/catalog";
 import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
 import { readKey, subscribe, writeKey } from "@/lib/storage/localStore";
+import { resetPolicy, savePolicy } from "@/lib/monetization";
+import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
+import { GRANTS_KEY, createAccountApi } from "./account";
+import { createFinanceApi } from "./finance";
+import { createEngageApi } from "./engage";
+import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
 const wait = (ms = 250) => new Promise((resolve) => setTimeout(resolve, ms));
 const USERS_KEY = "tutorial-com:mock-users";
 const REVIEW_KEY = "tutorial-com:mock-review";
+const CREATED_KEY = "tutorial-com:mock-created";
 const learningKey = (userId) => `tutorial-com:learning:${userId}`;
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
+const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null };
 
 /* ───────────── Catalogue (M8, M5-FE-1) ───────────── */
 
@@ -33,10 +41,22 @@ function matchesQuery(course, q) {
     .every((term) => haystack.includes(term));
 }
 
+const MOCK_CATALOG = Object.freeze({ ready: true, error: null });
+
 export const catalog = {
+  // The fixture catalogue is static: the subscription API exists so screens read both adapters the same way.
+  subscribe: () => () => {},
+  getSnapshot: () => MOCK_CATALOG,
+  getServerSnapshot: () => MOCK_CATALOG,
+  isAsync: false,
+  load: async () => {},
+  ensureCourse: async () => {},
+  courseState: (id) => (courses.some((c) => c.id === id) ? "ready" : "missing"),
+  getVideo: () => null,
+  count: () => courses.length,
   listCategories: () => categories,
   getCategory: (id) => categories.find((c) => c.id === id) ?? null,
-  getTutor: (id) => tutors.find((t) => t.id === id) ?? null,
+  getTutor: (id) => tutors.find((t) => t.id === id) ?? userTutor(id),
   getCourse: (id) => courses.find((c) => c.id === id) ?? null,
   listCourseIds: () => courses.map((c) => c.id),
   /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
@@ -66,32 +86,218 @@ export const catalog = {
 
 /* ───────────── Authentication (M1, demo only) ───────────── */
 
+const TOKENS_KEY = "tutorial-com:mock-tokens";
+const OUTBOX_KEY = "tutorial-com:dev-outbox";
+const APPS_KEY = "tutorial-com:mock-tutor-apps";
+const CODE_TTL_MS = 15 * 60 * 1000; // verification code: 15 minutes
+const RESET_TTL_MS = 30 * 60 * 1000; // reset link: 30 minutes
+const MAX_CODE_ATTEMPTS = 5;
+
+/** Base users plus role grants (Tutor approval, D4). Stable reference until something changes. */
+let usersCache = { users: null, grants: null, list: demoUsers };
 function allUsers() {
-  return [...demoUsers, ...readKey(USERS_KEY, EMPTY_LIST)];
+  const users = readKey(USERS_KEY, EMPTY_LIST);
+  const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);
+  if (users !== usersCache.users || grants !== usersCache.grants) {
+    const list = [...demoUsers, ...users].map((u) => (grants[u.id] ? { ...u, ...grants[u.id] } : u));
+    usersCache = { users, grants, list };
+  }
+  return usersCache.list;
+}
+const findByEmail = (email) => allUsers().find((u) => u.email.toLowerCase() === String(email).trim().toLowerCase());
+function userTutor(tutorId) {
+  const user = allUsers().find((u) => u.tutorId === tutorId);
+  return user ? { id: tutorId, name: user.name, headline: "Tutor", bio: "" } : null;
+}
+
+const account = createAccountApi({
+  findUser: (id) => allUsers().find((u) => u.id === id) ?? null,
+  categoryIds: () => categories.map((c) => c.id),
+  enrolledCount: (userId) => Object.keys(readLearning(userId).enrollments).length,
+});
+export const { profiles, settings, notifications, activity } = account;
+const adminIds = () => allUsers().filter((u) => u.roles.includes("admin")).map((u) => u.id);
+const tutorUserId = (tutorId) => allUsers().find((u) => u.tutorId === tutorId)?.id;
+const notify = (userIds, n) => [].concat(userIds).forEach((id) => account.notifications.push(id, n));
+
+/* Tokens are stored as SHA-256 hashes, are single use and expire. */
+async function sha256(text) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+const randomHex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+function randomCode() {
+  const [n] = crypto.getRandomValues(new Uint32Array(1));
+  return String(n % 1000000).padStart(6, "0");
+}
+
+async function issueToken(type, userId, secret, ttlMs) {
+  const now = Date.now();
+  const tokens = readKey(TOKENS_KEY, EMPTY_LIST).map((t) => (t.type === type && t.userId === userId && !t.usedAt ? { ...t, usedAt: now } : t));
+  writeKey(TOKENS_KEY, [...tokens, { id: `tok-${now}-${randomHex(3)}`, type, userId, hash: await sha256(`${type}:${secret}`), expiresAt: now + ttlMs, usedAt: null, attempts: 0 }]);
+}
+
+/** Development stand-in for email delivery. Nothing is sent; messages are shown on screen (D12 later). */
+function deliverDev(to, kind, payload) {
+  writeKey(OUTBOX_KEY, [{ id: `mail-${Date.now()}-${randomHex(2)}`, to: to.toLowerCase(), kind, createdAt: new Date().toISOString(), ...payload }, ...readKey(OUTBOX_KEY, EMPTY_LIST)].slice(0, 20));
+}
+
+function tokenError(token, now) {
+  if (!token || token.usedAt) return new ApiError("TOKEN_INVALID", "This code or link is invalid or has already been used.");
+  if (token.expiresAt <= now) return new ApiError("TOKEN_EXPIRED", "This code or link has expired. Request a new one.");
+  return null;
+}
+
+async function issueVerificationCode(user) {
+  const code = randomCode();
+  await issueToken("verify", user.id, code, CODE_TTL_MS);
+  deliverDev(user.email, "verify", { code });
 }
 
 export const auth = {
+  signsInOnVerify: true, // the mock verifies and signs in at once; the real API asks for the password once
   listDemoUsers: () => demoUsers,
+  usersKey: USERS_KEY,
+  grantsKey: GRANTS_KEY,
+  outboxKey: OUTBOX_KEY,
+  findUser: (userId) => allUsers().find((u) => u.id === userId) ?? null,
+  /** Dev mailbox for an address (newest first). Real delivery is not configured. */
+  listDevMessages: (email) => readKey(OUTBOX_KEY, EMPTY_LIST).filter((m) => m.to === String(email).trim().toLowerCase()),
   async login({ email }) {
     await wait();
-    const user = allUsers().find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+    const user = findByEmail(email);
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
+    if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+    account.activity.record(user.id, "Signed in");
     return user;
   },
   async signup({ name, email }) {
     await wait();
+    if (findByEmail(email)) throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
     const normalised = email.trim().toLowerCase();
-    if (allUsers().some((u) => u.email.toLowerCase() === normalised)) {
-      throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
-    }
-    // New accounts are Students; the Tutor role is granted separately (working assumption D4).
-    const user = { id: `u-${normalised.replace(/[^a-z0-9]/g, "-")}`, name: name.trim(), email: normalised, roles: ["student"] };
+    // New accounts are unverified Students; the Tutor role is granted separately (D4).
+    const user = { id: `u-${normalised.replace(/[^a-z0-9]/g, "-")}`, name: name.trim(), email: normalised, roles: ["student"], emailVerified: false };
     writeKey(USERS_KEY, [...readKey(USERS_KEY, EMPTY_LIST), user]);
+    await issueVerificationCode(user);
     return user;
   },
-  async logout() {
+  /** Marks the account verified when the code is valid (M1-FE-6). Wrong codes count; too many invalidate it. */
+  async verifyEmail(email, code) {
+    await wait();
+    const user = findByEmail(email);
+    const now = Date.now();
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const token = user && tokens.find((t) => t.type === "verify" && t.userId === user.id && !t.usedAt);
+    const problem = tokenError(token, now);
+    if (problem) throw problem;
+    if ((await sha256(`verify:${String(code).trim()}`)) !== token.hash) {
+      const attempts = token.attempts + 1;
+      writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, attempts, usedAt: attempts >= MAX_CODE_ATTEMPTS ? now : null } : t)));
+      throw new ApiError("TOKEN_INVALID", attempts >= MAX_CODE_ATTEMPTS ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+    }
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, usedAt: now } : t)));
+    writeKey(USERS_KEY, readKey(USERS_KEY, EMPTY_LIST).map((u) => (u.id === user.id ? { ...u, emailVerified: true } : u)));
+    account.activity.record(user.id, "Verified email address");
+    return auth.findUser(user.id);
+  },
+  /** Sends a fresh code to an unverified account. The reply never reveals whether the email exists. */
+  async resendVerification(email) {
+    await wait();
+    const user = findByEmail(email);
+    if (user && user.emailVerified === false) await issueVerificationCode(user);
+  },
+  /** Always resolves the same way, so the form cannot be used to discover accounts (M1-FE-3). */
+  async requestPasswordReset(email) {
+    await wait();
+    const user = findByEmail(email);
+    if (!user) return;
+    const secret = randomHex(32);
+    await issueToken("reset", user.id, secret, RESET_TTL_MS);
+    deliverDev(user.email, "reset", { token: secret });
+  },
+  /** True when the reset token exists, is unused and has not expired. */
+  async checkResetToken(token) {
     await wait(100);
+    const hash = await sha256(`reset:${token}`);
+    return !tokenError(readKey(TOKENS_KEY, EMPTY_LIST).find((t) => t.type === "reset" && t.hash === hash), Date.now());
+  },
+  /** The demo sign-in checks no passwords, so only the token is consumed (no password is stored). */
+  async resetPassword(token, password) {
+    await wait();
+    const issues = passwordIssues(password ?? "");
+    if (issues.length) throw new ApiError("VALIDATION_ERROR", `Password needs ${issues.join(", ")}.`);
+    const hash = await sha256(`reset:${token}`);
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const found = tokens.find((t) => t.type === "reset" && t.hash === hash);
+    const problem = tokenError(found, Date.now());
+    if (problem) throw problem;
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.userId === found.userId && t.type === "reset" && !t.usedAt ? { ...t, usedAt: Date.now() } : t)));
+    account.activity.record(found.userId, "Password reset completed");
+  },
+  async logout(userId) {
+    await wait(100);
+    account.activity.record(userId, "Signed out");
+  },
+};
+
+/* ───────────── Tutor application (D4, UC "Register as Tutor") ───────────── */
+
+export const tutorApplications = {
+  key: APPS_KEY,
+  listAll: () => readKey(APPS_KEY, EMPTY_LIST),
+  /** The user's most recent application, or null. */
+  getMine: (userId) => readKey(APPS_KEY, EMPTY_LIST).find((a) => a.userId === userId) ?? null,
+  async submit(user, input) {
+    await wait();
+    if (user.roles.includes("tutor")) throw new ApiError("INVALID_STATE", "You are already a Tutor.");
+    const mine = tutorApplications.getMine(user.id);
+    if (mine?.status === "Pending") throw new ApiError("INVALID_STATE", "You already have an application waiting for review.");
+    const errors = validateTutorApplication(input);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
+    const application = {
+      id: `app-${Date.now().toString(36)}`,
+      userId: user.id,
+      applicantName: user.name,
+      email: user.email,
+      bio: input.bio.trim(),
+      languages: input.languages,
+      qualifications: input.qualifications.trim(),
+      sampleUrl: input.sampleUrl?.trim() || null,
+      status: "Pending",
+      submittedAt: new Date().toISOString(),
+      decidedAt: null,
+      note: null,
+    };
+    writeKey(APPS_KEY, [application, ...readKey(APPS_KEY, EMPTY_LIST)]);
+    account.activity.record(user.id, "Submitted a Tutor application");
+    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin#applications" });
+    return application;
+  },
+  /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
+  async decide(applicationId, { decision, note }) {
+    await wait();
+    const apps = readKey(APPS_KEY, EMPTY_LIST);
+    const app = apps.find((a) => a.id === applicationId);
+    if (!app) throw new ApiError("NOT_FOUND", "The application could not be found.");
+    if (app.status !== "Pending") throw new ApiError("INVALID_STATE", "This application has already been decided.");
+    if (decision !== "Approve" && decision !== "Reject") throw new ApiError("VALIDATION_ERROR", "Choose a decision.");
+    const reason = note?.trim() ?? "";
+    if (decision === "Reject" && reason.length < 10) throw new ApiError("VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
+    const decidedAt = new Date().toISOString();
+    writeKey(APPS_KEY, apps.map((a) => (a.id === applicationId ? { ...a, status: decision === "Approve" ? "Approved" : "Rejected", decidedAt, note: reason || null } : a)));
+    if (decision === "Approve") {
+      const user = auth.findUser(app.userId);
+      const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);
+      writeKey(GRANTS_KEY, { ...grants, [app.userId]: { ...grants[app.userId], roles: [...new Set([...user.roles, "tutor"])], tutorId: user.tutorId ?? `t-${app.userId}` } });
+    }
+    notify(app.userId, {
+      category: "account",
+      title: decision === "Approve" ? "Your Tutor application was approved" : "Your Tutor application was not approved",
+      body: decision === "Approve" ? "You can now switch to Tutor mode." : reason,
+      href: "/become-tutor",
+    });
+    account.activity.record(app.userId, decision === "Approve" ? "Tutor application approved" : "Tutor application rejected");
   },
 };
 
@@ -148,11 +354,14 @@ function enrollInternal(userId, courseId) {
       [courseId]: { courseId, enrolledAt: new Date().toISOString(), completedLessonIds: [], lastLessonId: null },
     },
   });
+  const title = catalog.getCourse(courseId)?.title ?? "a course";
+  notify(userId, { category: "course", title: `You're enrolled in ${title}`, href: `/courses/${courseId}` });
+  account.activity.record(userId, `Enrolled in ${title}`);
 }
 
 /* ───────────── Payments (M10-FE-1, sandbox only) ───────────── */
 
-export const payments = {
+export const checkoutApi = {
   /**
    * Simulated card payment. Only the last 4 digits are kept. A card number
    * ending in 0002 simulates a declined payment (payment-failure state).
@@ -183,25 +392,267 @@ export const payments = {
 
 /* ───────────── Content review (M3-FE-2 to M3-FE-5) ───────────── */
 
-let merged = { overrides: null, list: submissions };
+let merged = { overrides: null, created: null, list: submissions };
+
+/** Mock upload adapter. It records file METADATA only; no bytes are stored (video storage is TBD-04). */
+export const uploads = {
+  mock: true,
+  async upload(file) {
+    await wait(400);
+    const errors = validateVideoFile(file);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", errors.file, errors);
+    return { uploadId: `mock-${Date.now().toString(36)}`, name: file.name, sizeBytes: file.size, mimeType: file.type, storage: "mock" };
+  },
+};
 
 export const review = {
   listCheckers: () => contentCheckers,
-  /** Submissions including local changes (forwarding); stable reference until they change. */
+  /** Fixtures + tutor-created submissions + local changes; stable reference until something changes. */
   listSubmissions() {
     const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
-    if (overrides !== merged.overrides) {
-      merged = { overrides, list: submissions.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
+    const created = readKey(CREATED_KEY, EMPTY_LIST);
+    if (overrides !== merged.overrides || created !== merged.created) {
+      const all = [...created, ...submissions];
+      merged = { overrides, created, list: all.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
     }
     return merged.list;
+  },
+  /**
+   * Tutor saves a draft or submits for review (M3-FE-1, M3-FE-9, M3-FE-10). A draft may be
+   * incomplete; submitting needs complete, valid metadata. Submitted content enters the
+   * admin queue with status "Submitted".
+   */
+  async saveSubmission(tutorId, input, { submit = false } = {}) {
+    await wait();
+    const existing = input.id ? review.getSubmission(input.id) : null;
+    // Drafts and returned (Rejected) content can be edited. Edits to content under review or already published
+    // need the re-review policy, which the supervisor has not approved (M3-FE-8), so they are refused.
+    if (existing && (existing.tutorId !== tutorId || !["Draft", "Rejected"].includes(existing.status))) {
+      throw new ApiError("FORBIDDEN", "Only your own drafts and returned content can be edited.");
+    }
+    if (!input.title?.trim()) throw new ApiError("VALIDATION_ERROR", "Give the content a title before saving.", { title: "Enter a title." });
+    if (submit) {
+      const errors = validateSubmission(input);
+      if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
+    }
+    const record = {
+      ...existing,
+      ...input,
+      ...EMPTY_SUBMISSION, // a revised item starts a fresh review: earlier recommendation and feedback are cleared
+      id: existing?.id ?? `sub-${Date.now().toString(36)}`,
+      tutorId,
+      title: input.title.trim(),
+      status: submit ? "Submitted" : "Draft",
+      submittedAt: submit ? new Date().toISOString() : null,
+      durationSec: input.type === "Course" ? 0 : (input.file ? 600 : 0),
+    };
+    const created = readKey(CREATED_KEY, EMPTY_LIST);
+    // Earlier workflow changes (checker, decision) are stored as overrides; a revision replaces them.
+    const { [record.id]: _replaced, ...remaining } = readKey(REVIEW_KEY, EMPTY_OBJECT);
+    if (_replaced) writeKey(REVIEW_KEY, remaining);
+    writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
+    if (submit) {
+      notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
+      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin#approvals" });
+    }
+    return record;
+  },
+  /**
+   * Remove content (M3-FE-6). A Tutor removes their own content that is a draft, returned or published; content
+   * under review cannot be removed by the Tutor. An Administrator may remove any content and must give a reason.
+   * Removed content leaves public access and the removal is recorded.
+   */
+  async remove(actor, submissionId, { reason } = {}) {
+    await wait();
+    const found = review.getSubmission(submissionId);
+    if (!found || found.status === "Removed") throw new ApiError("NOT_FOUND", "The content could not be found.");
+    const isAdmin = actor?.roles?.includes("admin");
+    const isOwner = actor?.roles?.includes("tutor") && actor.tutorId === found.tutorId;
+    if (!isAdmin && !isOwner) throw new ApiError("FORBIDDEN", "You can only remove your own content.");
+    if (!isAdmin && !["Draft", "Rejected", "Published"].includes(found.status)) {
+      throw new ApiError("INVALID_STATE", "Content under review cannot be removed. Wait for the decision first.");
+    }
+    const text = typeof reason === "string" ? reason.trim() : "";
+    if (isAdmin && text.length < 10) throw new ApiError("VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
+    patchSubmission(submissionId, { status: "Removed", previousStatus: found.status, removedAt: new Date().toISOString(), removedBy: actor.id, removalReason: text || null });
+    if (isAdmin) notify(tutorUserId(found.tutorId), { category: "content", title: `“${found.title}” was removed by an administrator`, body: text, href: "/studio/content" });
+    account.activity.record(actor.id, `Removed content “${found.title}”`);
+  },
+  /** Tutor deletes their own draft (M3-FE-6). */
+  async deleteDraft(tutorId, submissionId) {
+    await wait();
+    const found = review.getSubmission(submissionId);
+    if (!found || found.tutorId !== tutorId || found.status !== "Draft") throw new ApiError("FORBIDDEN", "Only your own drafts can be deleted.");
+    writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
+  },
+  getSubmission(submissionId) {
+    return review.listSubmissions().find((s) => s.id === submissionId) ?? null;
   },
   /** Admin forwards a submission to a Content Checker (M3-FE-2). */
   async forwardToChecker(submissionId, checkerId) {
     await wait();
-    const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
-    writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { status: "WithChecker", checkerId } });
+    const current = requireSubmission(submissionId);
+    if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
+    if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
+    patchSubmission(submissionId, { status: "WithChecker", checkerId });
+    notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
+    notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
+  },
+  /** Assigned checker records a recommendation and comments, returning it to the admin (M3-FE-3, M3-FE-4). */
+  async submitRecommendation(submissionId, checkerId, input) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.checkerId !== checkerId) throw new ApiError("FORBIDDEN", "Only the assigned Content Checker can review this submission.");
+    if (current.status !== "WithChecker") throw new ApiError("INVALID_STATE", "This submission is no longer waiting for your review.");
+    const errors = validateReview(input);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "The review is incomplete.", errors);
+    patchSubmission(submissionId, {
+      status: "AwaitingAdmin",
+      recommendation: input.recommendation,
+      checkerComments: input.comments.trim(),
+      reviewedAt: new Date().toISOString(),
+    });
+    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+  },
+  /**
+   * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
+   * "Publish" only after an Approve recommendation; "Return" sends it back to the tutor
+   * with a note; "Reassign" sends it to another checker for a fresh review.
+   */
+  async decide(submissionId, input) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.status !== "AwaitingAdmin") throw new ApiError("INVALID_STATE", "This submission has no review recommendation to act on.");
+    const errors = validateDecision(input, current, contentCheckers);
+    if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
+    const decidedAt = new Date().toISOString();
+    const tutorUser = tutorUserId(current.tutorId);
+    if (input.decision === "Publish") {
+      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
+    }
+    if (input.decision === "Return") {
+      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was returned with feedback`, body: input.note.trim(), href: "/studio" });
+    }
+    if (input.decision === "Reassign") {
+      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
+      notify(input.checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
+    }
   },
 };
 
+function requireSubmission(submissionId) {
+  const found = review.getSubmission(submissionId);
+  if (!found) throw new ApiError("NOT_FOUND", "The submission could not be found.");
+  return found;
+}
+
+function patchSubmission(submissionId, patch) {
+  const overrides = readKey(REVIEW_KEY, EMPTY_OBJECT);
+  writeKey(REVIEW_KEY, { ...overrides, [submissionId]: { ...overrides[submissionId], ...patch } });
+}
+
+
+/* ───────────── Subtitles, language preference and AskTutor (M6, M7) ───────────── */
+
+export const subtitles = {
+  listLanguages: () => SUBTITLE_LANGUAGES,
+  /** Sample cues spread evenly across the lesson. Unsupported languages are rejected (M7-FE-2). */
+  getTrack(code, durationSec) {
+    const language = SUBTITLE_LANGUAGES.find((l) => l.code === code);
+    if (!language) throw new ApiError("UNSUPPORTED_LANGUAGE", "That subtitle language is not supported.");
+    const length = Math.max(durationSec, SAMPLE_CUES.length) / SAMPLE_CUES.length;
+    return {
+      language,
+      cues: SAMPLE_CUES.map((cue, i) => ({ id: `cue-${i + 1}`, start: i * length, end: (i + 1) * length, text: cue[code] })),
+    };
+  },
+};
+
+export const preferences = {
+  languageKey: (userId) => `tutorial-com:pref-language:${userId}`,
+  /** Saves the preferred subtitle language; "off" turns subtitles off. */
+  setLanguage(userId, code) {
+    if (code !== "off" && !SUBTITLE_LANGUAGES.some((l) => l.code === code)) throw new ApiError("UNSUPPORTED_LANGUAGE", "That language is not supported.");
+    writeKey(preferences.languageKey(userId), code);
+  },
+};
+
+export const ASK_MAX_LENGTH = 500;
+const chatKey = (userId, lessonId) => `tutorial-com:asktutor:${userId}:${lessonId}`;
+
+/** Mock AskTutor. Replies are canned and say so; no AI service is connected (M6, Phase 5). */
+export const askTutor = {
+  mock: true,
+  getHistory: (userId, lessonId) => readKey(chatKey(userId, lessonId), EMPTY_LIST),
+  /** Related courses suggested beside the chat (M6-FE-5, working assumption: same catalogue relevance as M8-FE-5). */
+  recommend: (courseId) => (courseId ? catalog.listRelated(courseId, 2) : EMPTY_LIST),
+  async ask(userId, lesson, { question, phrase, language = "en" }) {
+    await wait(600);
+    const replyLanguage = SUBTITLE_LANGUAGES.find((l) => l.code === language);
+    if (!replyLanguage) throw new ApiError("UNSUPPORTED_LANGUAGE", "That reply language is not supported.");
+    const text = question?.trim() ?? "";
+    if (!text) throw new ApiError("VALIDATION_ERROR", "Type a question first.");
+    if (text.length > ASK_MAX_LENGTH) throw new ApiError("VALIDATION_ERROR", `Keep your question under ${ASK_MAX_LENGTH} characters.`);
+    const now = Date.now();
+    const tag = language === "en" ? "" : ` (Sample reply language: ${replyLanguage.label}. A real AI service would answer in it.)`;
+    const answer = phrase
+      ? `Sample reply: a real answer would explain “${phrase}” using the context of “${lesson.title}”. AskTutor is not connected to an AI service yet.`
+      : `Sample reply: a real answer to your question about “${lesson.title}” will appear here once AskTutor is connected to an AI service.`;
+    const taggedAnswer = answer + tag;
+    const history = askTutor.getHistory(userId, lesson.id);
+    writeKey(chatKey(userId, lesson.id), [
+      ...history,
+      { id: `m-${now}-q`, role: "user", text, phrase: phrase ?? null },
+      { id: `m-${now}-a`, role: "assistant", text: taggedAnswer, rating: null },
+    ]);
+  },
+  /** Stores a rating for an AI response; unsupported values are rejected (M6-FE-7). */
+  rate(userId, lessonId, messageId, rating) {
+    if (rating !== "helpful" && rating !== "not-helpful") throw new ApiError("VALIDATION_ERROR", "Unsupported rating.");
+    const history = askTutor.getHistory(userId, lessonId);
+    if (!history.some((m) => m.id === messageId && m.role === "assistant")) throw new ApiError("NOT_FOUND", "That response could not be found.");
+    writeKey(chatKey(userId, lessonId), history.map((m) => (m.id === messageId ? { ...m, rating } : m)));
+  },
+  chatKey,
+};
+
 /** Notifies listeners when mock state changes (used by the client hooks). */
-export const mockApi = { catalog, auth, learning, payments, review, subscribe };
+const finance = createFinanceApi({
+  allUsers,
+  readPayments: (userId) => readLearning(userId),
+  listTutorCourses: (tutorId) => catalog.listByTutor(tutorId),
+  adminIds,
+  tutorUserId,
+  notify,
+  activity: account.activity,
+});
+export const { withdrawals, users } = finance;
+export const engage = createEngageApi({ allUsers });
+/** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
+export const payments = { available: true, ...checkoutApi, ...finance.payments };
+
+/** The monetization policy (K12). In the demo it is kept in this browser; the real API keeps it on the server (see http/index.js). */
+export const policy = {
+  async save(values) {
+    return savePolicy(values);
+  },
+  async reset() {
+    resetPolicy();
+  },
+};
+
+/**
+ * Tutor analytics (M9-FE-2). The demo has only the sample catalogue's views and enrolments; engagement it does not record is
+ * null, so the dashboard shows it as not recorded instead of a made-up zero.
+ */
+export const analytics = {
+  async tutor(tutorId) {
+    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrolments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
+    const sum = (key) => items.reduce((total, r) => total + r[key], 0);
+    return { items, totals: { published: items.length, views: sum("views"), enrolments: sum("enrolments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
+  },
+};
+
+export const mockApi = { analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

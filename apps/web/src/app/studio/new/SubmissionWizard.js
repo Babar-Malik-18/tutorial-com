@@ -1,0 +1,557 @@
+"use client";
+
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CheckCircle2, FileVideo, Library, Plus, Trash2, UploadCloud } from "lucide-react";
+import { useSession } from "@/lib/session/SessionProvider";
+import { api } from "@/lib/api";
+import { useIsClient, useSubmissions } from "@/lib/hooks";
+import { formatPrice } from "@/lib/format";
+import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateAttachment, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
+import { Button } from "@/components/ui/Button";
+import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
+import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
+import { Stepper } from "@/components/ui/Stepper";
+
+const STEPS = {
+  Video: ["Video file", "Details", "Review and submit"],
+  Course: ["Course details", "Curriculum", "Review and submit"],
+};
+
+const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, subtitles: { mode: "none", fileName: null }, notes: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
+
+const withoutUiState = ({ attachErrors: _ignored, ...rest }) => rest;
+
+function fromDraft(draft) {
+  return {
+    ...blank(draft.type),
+    ...draft,
+    level: draft.level ?? "",
+    priceText: draft.priceMinor ? (draft.priceMinor / 100).toFixed(2) : "",
+    file: draft.file ?? null,
+    subtitles: draft.subtitles ?? { mode: "none", fileName: null },
+    notes: draft.notes ?? null,
+    sections: draft.sections?.length ? draft.sections : blank(draft.type).sections,
+  };
+}
+
+export function SubmissionWizard() {
+  const params = useSearchParams();
+  const draftId = params.get("draft");
+  const type = { video: "Video", course: "Course" }[params.get("type")];
+  const ready = useIsClient();
+  const submissions = useSubmissions();
+  const { user } = useSession();
+
+  // Load the draft once. After submitting, its status changes, but the wizard must stay mounted to show the result.
+  const [seed, setSeed] = useState(null);
+  const found = draftId ? submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId && ["Draft", "Rejected"].includes(s.status)) : null;
+  if (found && !seed) setSeed(fromDraft(found));
+
+  if (!ready) return null;
+  if (draftId) {
+    if (!seed) {
+      return <EmptyState icon={FileVideo} title="Draft not found" description="Only your own drafts and returned content can be edited." action={<Button href="/studio">Back to dashboard</Button>} />;
+    }
+    return <Wizard key={draftId} initial={seed} />;
+  }
+  if (!type) return <CreateMenu />;
+  return <Wizard key={type} initial={blank(type)} />;
+}
+
+/** H01: choose what to create. */
+function CreateMenu() {
+  const options = [
+    { href: "/studio/new?type=video", icon: UploadCloud, title: "Upload a video", text: "Submit a single recorded video with its details for review." },
+    { href: "/studio/new?type=course", icon: Library, title: "Create a course", text: "Organise lessons into sections and submit the course for review." },
+  ];
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Create content" description="Everything you submit is reviewed by a Content Checker and approved by an administrator before students can see it." />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {options.map(({ href, icon: Icon, title, text }) => (
+          <Card key={href} className="p-5">
+            <Icon className="size-8 text-primary" aria-hidden="true" />
+            <h2 className="mt-3 text-headline-sm">{title}</h2>
+            <p className="mt-1 mb-4 text-body-md text-muted">{text}</p>
+            <Button href={href}>Start</Button>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Wizard({ initial }) {
+  const { user } = useSession();
+  const [form, setForm] = useState(initial);
+  const [step, setStep] = useState(0);
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(null); // which upload is running: "video" or "lesson-<section>-<lesson>"
+  const [progress, setProgress] = useState(0);
+  const [done, setDone] = useState(null);
+  const steps = STEPS[form.type];
+  const categories = api.catalog.listCategories();
+  const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const payload = () => ({ ...withoutUiState(form), priceMinor: parsePriceToMinor(form.priceText) ?? form.priceText, sections: form.type === "Course" ? form.sections : undefined });
+  const needVideos = !api.uploads.mock; // with real storage every video and lesson must have its file
+
+  const chooseFile = async (file) => {
+    if (!file) return;
+    const problems = validateVideoFile(file);
+    setMessage(null);
+    if (Object.keys(problems).length) return setErrors({ file: problems.file });
+    setErrors({});
+    setUploading("video");
+    setProgress(0);
+    try {
+      set({ file: await api.uploads.upload(file, { onProgress: setProgress }) });
+    } catch (error) {
+      setErrors({ file: error.message });
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  /** Uploads the video for one lesson of the curriculum. */
+  const chooseLessonFile = async (i, k, file) => {
+    if (!file) return;
+    const problems = validateVideoFile(file);
+    setMessage(null);
+    if (Object.keys(problems).length) return setErrors({ sections: problems.file });
+    setErrors({});
+    setUploading(`lesson-${i}-${k}`);
+    setProgress(0);
+    try {
+      const uploaded = await api.uploads.upload(file, { onProgress: setProgress });
+      setForm((f) => ({ ...f, sections: f.sections.map((sec, a) => (a !== i ? sec : { ...sec, lessons: sec.lessons.map((l, b) => (b === k ? { ...l, file: uploaded, durationSec: uploaded.durationSec } : l)) })) }));
+    } catch (error) {
+      setErrors({ sections: error.message });
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const save = async (submit) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const record = await api.review.saveSubmission(user.tutorId, payload(), { submit });
+      if (submit) setDone(record);
+      else {
+        set({ id: record.id });
+        setMessage({ tone: "success", text: "Draft saved. You can continue later from your dashboard." });
+      }
+    } catch (error) {
+      setErrors(error.details ?? {});
+      setMessage({ tone: "danger", text: error.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stepErrors = () => {
+    const all = validateSubmission(payload(), undefined, { requireVideos: needVideos });
+    const fields = form.type === "Video" ? [["file"], ["title", "description", "categoryId", "subtitles"]] : [["title", "description", "categoryId", "level", "priceMinor"], ["sections"]];
+    return Object.fromEntries(Object.entries(all).filter(([key]) => (fields[step] ?? []).includes(key)));
+  };
+
+  const next = () => {
+    const found = stepErrors();
+    setErrors(found);
+    setMessage(null);
+    if (Object.keys(found).length === 0) setStep((s) => s + 1);
+  };
+
+  if (done) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <EmptyState
+          icon={CheckCircle2}
+          title="Submitted for review"
+          description={`“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
+          action={<Button href="/studio">Back to dashboard</Button>}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.id ? "Editing a saved draft." : undefined} />
+      {form.status === "Rejected" && (
+        <Alert tone="warning" title="Returned with feedback" className="mb-4">
+          {form.adminNote}
+          {form.checkerComments && <span className="mt-1 block text-muted">Content Checker: {form.checkerComments}</span>}
+          <span className="mt-1 block">Fix the points above, then submit again. It will be reviewed again.</span>
+        </Alert>
+      )}
+      <Stepper steps={steps} current={step} className="mb-6" />
+      {message && (
+        <Alert tone={message.tone} className="mb-4">
+          {message.text}
+        </Alert>
+      )}
+      <Card className="p-5">
+        {form.type === "Video" && step === 0 && <FileStep form={form} errors={errors} uploading={uploading === "video"} progress={progress} onFile={chooseFile} onRemove={() => set({ file: null })} />}
+        {((form.type === "Video" && step === 1) || (form.type === "Course" && step === 0)) && <DetailsStep form={form} errors={errors} set={set} categories={categories} />}
+        {form.type === "Course" && step === 1 && <CurriculumStep sections={form.sections} error={errors.sections} onChange={(sections) => set({ sections })} withFiles={needVideos} uploading={uploading} progress={progress} onUpload={chooseLessonFile} />}
+        {step === 2 && <ReviewStep form={form} categories={categories} errors={errors} />}
+      </Card>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => s - 1)}>
+          Back
+        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" loading={busy} disabled={Boolean(uploading)} onClick={() => save(false)}>
+            Save draft
+          </Button>
+          {step < 2 ? (
+            <Button disabled={Boolean(uploading)} onClick={next}>
+              Continue
+            </Button>
+          ) : (
+            <Button loading={busy} onClick={() => save(true)}>
+              Submit for review
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Video file</h2>
+      {api.uploads.mock ? (
+        <Alert tone="warning" title="Mock upload">
+          This demo does not store videos. Only the file&apos;s name, size and type are recorded; the video itself is not stored or playable.
+        </Alert>
+      ) : (
+        <p className="text-body-md text-muted">Your video is uploaded to this platform&apos;s own storage. Only you, the assigned Content Checker and administrators can watch it until it is published.</p>
+      )}
+      {form.file ? (
+        <div className="flex items-center justify-between gap-3 rounded-control border border-line p-3">
+          <span className="flex items-center gap-2 text-body-md">
+            <FileVideo className="size-5 text-primary" aria-hidden="true" />
+            <span className="font-medium text-ink">{form.file.name}</span>
+            <span className="text-muted">({(form.file.sizeBytes / 1048576).toFixed(1)} MB)</span>
+          </span>
+          <Button variant="ghost" size="sm" onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
+      ) : (
+        <div>
+          <label htmlFor="video-file" className="mb-1.5 block text-body-md font-medium text-ink">
+            Choose a video <span className="text-danger">*</span>
+          </label>
+          <input
+            id="video-file"
+            type="file"
+            accept="video/mp4,video/webm"
+            disabled={uploading}
+            aria-invalid={Boolean(errors.file) || undefined}
+            aria-describedby="video-file-hint"
+            onChange={(e) => onFile(e.target.files?.[0])}
+            className="block w-full text-body-md file:mr-3 file:rounded-control file:border-0 file:bg-primary file:px-4 file:py-2 file:font-medium file:text-white"
+          />
+          <p id="video-file-hint" className="mt-1.5 text-caption-md text-muted">
+            MP4 or WebM, up to {VIDEO_MAX_BYTES / 1048576} MB.
+          </p>
+          {uploading && (api.uploads.mock ? <p className="mt-2 text-body-md text-muted">Uploading (mock)…</p> : <ProgressBar className="mt-3" value={progress} label={`Uploading… ${progress}%`} />)}
+        </div>
+      )}
+      {errors.file && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {errors.file}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function DetailsStep({ form, errors, set, categories }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Details</h2>
+      <TextField label="Title" required maxLength={100} value={form.title} onChange={(e) => set({ title: e.target.value })} error={errors.title} />
+      <TextAreaField label="Description" required maxLength={2000} value={form.description} onChange={(e) => set({ description: e.target.value })} error={errors.description} />
+      <SelectField
+        label="Programming language"
+        required
+        value={form.categoryId}
+        onChange={(e) => set({ categoryId: e.target.value })}
+        options={[{ value: "", label: "Select a language" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
+        error={errors.categoryId}
+      />
+      {form.type === "Video" && <SubtitlesAndNotes form={form} errors={errors} set={set} />}
+      {form.type === "Course" && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SelectField
+            label="Level"
+            required
+            value={form.level}
+            onChange={(e) => set({ level: e.target.value })}
+            options={[{ value: "", label: "Select a level" }, ...LEVELS.map((l) => ({ value: l, label: l }))]}
+            error={errors.level}
+          />
+          <TextField
+            label="Price (USD)"
+            inputMode="decimal"
+            placeholder="0.00"
+            hint="Leave empty for a free course."
+            value={form.priceText}
+            onChange={(e) => set({ priceText: e.target.value })}
+            error={errors.priceMinor}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CurriculumStep({ sections, error, onChange, withFiles, uploading, progress, onUpload }) {
+  const updateSection = (i, patch) => onChange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const updateLesson = (i, k, title) => updateSection(i, { lessons: sections[i].lessons.map((l, m) => (m === k ? { ...l, title } : l)) });
+  return (
+    <div className="flex flex-col gap-5">
+      <h2 className="text-headline-sm">Curriculum</h2>
+      {error && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {error}
+        </p>
+      )}
+      {sections.map((section, i) => (
+        <fieldset key={i} className="rounded-control border border-line p-4">
+          <legend className="px-1 text-body-md font-semibold">Section {i + 1}</legend>
+          <div className="flex items-end gap-2">
+            <TextField label="Section title" className="flex-1" value={section.title} onChange={(e) => updateSection(i, { title: e.target.value })} />
+            <Button variant="ghost" size="sm" aria-label={`Remove section ${i + 1}`} disabled={sections.length === 1} onClick={() => onChange(sections.filter((_, j) => j !== i))}>
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
+          </div>
+          <div className="mt-3 flex flex-col gap-2">
+            {section.lessons.map((lesson, k) => (
+              <div key={k} className="flex flex-col gap-1.5">
+                <div className="flex items-end gap-2">
+                  <TextField label={`Lesson ${k + 1} title`} className="flex-1" value={lesson.title} onChange={(e) => updateLesson(i, k, e.target.value)} />
+                  <Button variant="ghost" size="sm" aria-label={`Remove lesson ${k + 1} from section ${i + 1}`} disabled={section.lessons.length === 1} onClick={() => updateSection(i, { lessons: section.lessons.filter((_, m) => m !== k) })}>
+                    <Trash2 className="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
+                {withFiles && (
+                  <div className="text-body-md">
+                    {lesson.file ? (
+                      <span className="flex items-center gap-2 text-muted">
+                        <FileVideo className="size-4 text-primary" aria-hidden="true" /> {lesson.file.name} ({(lesson.file.sizeBytes / 1048576).toFixed(1)} MB)
+                        <Button variant="ghost" size="sm" onClick={() => updateSection(i, { lessons: section.lessons.map((l, m) => (m === k ? { ...l, file: null, durationSec: 0 } : l)) })}>
+                          Remove video
+                        </Button>
+                      </span>
+                    ) : uploading === `lesson-${i}-${k}` ? (
+                      <ProgressBar value={progress} label={`Uploading lesson ${k + 1}… ${progress}%`} />
+                    ) : (
+                      <label className="flex flex-wrap items-center gap-2 text-muted">
+                        <span>Video for lesson {k + 1} (MP4 or WebM)</span>
+                        <input type="file" accept="video/mp4,video/webm" disabled={Boolean(uploading)} aria-label={`Video file for lesson ${k + 1} of section ${i + 1}`} onChange={(e) => onUpload(i, k, e.target.files?.[0])} className="max-w-full text-caption-md" />
+                      </label>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <Button variant="secondary" size="sm" className="mt-3" onClick={() => updateSection(i, { lessons: [...section.lessons, { title: "" }] })}>
+            <Plus className="size-4" aria-hidden="true" /> Add lesson
+          </Button>
+        </fieldset>
+      ))}
+      <Button variant="secondary" className="self-start" onClick={() => onChange([...sections, { title: "", lessons: [{ title: "" }] }])}>
+        <Plus className="size-4" aria-hidden="true" /> Add section
+      </Button>
+    </div>
+  );
+}
+
+const SUBTITLE_OPTIONS = [
+  { value: "none", label: "No subtitles" },
+  { value: "auto", label: "Generate automatically (demo)" },
+  { value: "upload", label: "Upload a WebVTT (.vtt) file" },
+];
+
+/** Optional subtitles and study notes (M7-FE-4, M4-FE-5). Automatic generation needs a speech-to-text service that is not configured. */
+function SubtitlesAndNotes({ form, errors, set }) {
+  if (!api.uploads.mock) return <LiveSubtitles form={form} errors={errors} set={set} />;
+  const onFile = (kind) => (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const problem = validateAttachment(kind, file);
+    if (problem) {
+      set({ attachErrors: { ...form.attachErrors, [kind]: problem } });
+      event.target.value = "";
+      return;
+    }
+    set(kind === "subtitles" ? { subtitles: { mode: "upload", fileName: file.name }, attachErrors: { ...form.attachErrors, subtitles: null } } : { notes: { fileName: file.name }, attachErrors: { ...form.attachErrors, notes: null } });
+  };
+  return (
+    <fieldset className="flex flex-col gap-4 rounded-card border border-line p-4">
+      <legend className="px-1 text-body-md font-semibold text-ink">Subtitles and notes (optional)</legend>
+      <SelectField
+        label="Subtitles"
+        value={form.subtitles.mode}
+        onChange={(e) => set({ subtitles: { mode: e.target.value, fileName: e.target.value === "upload" ? form.subtitles.fileName : null } })}
+        options={SUBTITLE_OPTIONS}
+        error={form.attachErrors?.subtitles ?? (form.subtitles.mode === "upload" && !form.subtitles.fileName ? errors.subtitles : undefined)}
+      />
+      {form.subtitles.mode === "auto" && (
+        <Alert tone="info">Automatic subtitles need the speech-to-text service, which is not configured yet. In this demo, sample subtitles are shown instead. Nothing is sent to an external service.</Alert>
+      )}
+      {form.subtitles.mode === "upload" && (
+        <div>
+          <label htmlFor="subtitle-file" className="mb-1 block text-body-md font-medium text-ink">
+            Subtitle file (.vtt)
+          </label>
+          <input id="subtitle-file" type="file" accept=".vtt,text/vtt" onChange={onFile("subtitles")} className="block w-full text-body-md" />
+          {form.subtitles.fileName && <p className="mt-1 text-caption-md text-muted">Selected: {form.subtitles.fileName}</p>}
+        </div>
+      )}
+      <div>
+        <label htmlFor="notes-file" className="mb-1 block text-body-md font-medium text-ink">
+          Study notes (PDF, TXT or Markdown)
+        </label>
+        <input id="notes-file" type="file" accept=".pdf,.txt,.md" onChange={onFile("notes")} className="block w-full text-body-md" />
+        {form.attachErrors?.notes && <p className="mt-1 text-caption-md text-danger-fg">{form.attachErrors.notes}</p>}
+        {form.notes?.fileName && (
+          <p className="mt-1 text-caption-md text-muted">
+            Selected: {form.notes.fileName}{" "}
+            <button type="button" className="text-primary hover:underline" onClick={() => set({ notes: null })}>
+              Remove
+            </button>
+          </p>
+        )}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Subtitles with real storage: one WebVTT file per language, shown to learners as the Tutor uploaded it (M7-FE-4, M7-FE-1). */
+function LiveSubtitles({ form, errors, set }) {
+  const languages = api.subtitles.listLanguages();
+  const tracks = form.subtitles.tracks ?? [];
+  const [busy, setBusy] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const update = (next) => set({ subtitles: { mode: next.length ? "upload" : "none", fileName: null, tracks: next } });
+  const upload = async (language, file) => {
+    if (!file) return;
+    const invalid = validateAttachment("subtitles", file);
+    if (invalid) return setProblem(invalid);
+    setProblem(null);
+    setBusy({ code: language, label: "Uploading…" });
+    try {
+      const saved = await api.uploads.uploadSubtitle(file, language);
+      update([...tracks.filter((t) => t.language !== language), { language, uploadId: saved.uploadId, name: saved.name }]);
+    } catch (error) {
+      setProblem(error.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  // Machine translation from an uploaded track (M7-FE-3): English when there is one, otherwise the first track.
+  const source = tracks.find((t) => t.language === "en") ?? tracks[0];
+  const sourceLabel = source ? (languages.find((l) => l.code === source.language)?.label ?? source.language) : null;
+  const canTranslate = Boolean(source && api.uploads.translateSubtitle);
+  const translate = async (language) => {
+    setProblem(null);
+    setBusy({ code: language, label: "Translating… this can take up to a minute" });
+    try {
+      const saved = await api.uploads.translateSubtitle(source.uploadId, language);
+      update([...tracks.filter((t) => t.language !== language), { language, uploadId: saved.uploadId, name: saved.name, machineTranslated: true }]);
+    } catch (error) {
+      setProblem(error.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <fieldset className="flex flex-col gap-3 rounded-card border border-line p-4">
+      <legend className="px-1 text-body-md font-semibold text-ink">Subtitles (optional)</legend>
+      <p className="text-caption-md text-muted">Upload a WebVTT (.vtt) file for each language you can provide. Learners can switch between the languages you add. After you upload one, you can have the others translated automatically by AI, keeping your timings; check them before you submit. Automatic subtitles from the audio are not available yet.</p>
+      {languages.map((l) => {
+        const track = tracks.find((t) => t.language === l.code);
+        return (
+          <div key={l.code} className="flex flex-wrap items-center justify-between gap-2 text-body-md">
+            <span className="font-medium text-ink">{l.label}</span>
+            {track ? (
+              <span className="flex items-center gap-2 text-muted">
+                {track.name}
+                {track.machineTranslated && <Badge tone="info">AI translated</Badge>}
+                <Button variant="ghost" size="sm" aria-label={`Remove the ${l.label} subtitles`} onClick={() => update(tracks.filter((t) => t.language !== l.code))}>
+                  Remove
+                </Button>
+              </span>
+            ) : busy?.code === l.code ? (
+              <span className="text-muted" role="status">
+                {busy.label}
+              </span>
+            ) : (
+              <span className="flex flex-wrap items-center gap-2">
+                {canTranslate && (
+                  <Button variant="secondary" size="sm" disabled={Boolean(busy)} onClick={() => translate(l.code)}>
+                    Translate from {sourceLabel}
+                  </Button>
+                )}
+                <input type="file" accept=".vtt,text/vtt" disabled={Boolean(busy)} aria-label={`Subtitle file for ${l.label}`} onChange={(e) => upload(l.code, e.target.files?.[0])} className="max-w-64 text-caption-md" />
+              </span>
+            )}
+          </div>
+        );
+      })}
+      {(problem || errors.subtitles) && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {problem ?? errors.subtitles}
+        </p>
+      )}
+      <p className="text-caption-md text-muted">Study notes can&apos;t be uploaded yet: they are not stored in this version.</p>
+    </fieldset>
+  );
+}
+
+function ReviewStep({ form, categories, errors }) {
+  const price = parsePriceToMinor(form.priceText);
+  const rows = [
+    ["Title", form.title],
+    ["Description", form.description],
+    ["Language", categories.find((c) => c.id === form.categoryId)?.name],
+    ...(form.type === "Video"
+      ? [
+          ["Video file", form.file ? `${form.file.name}${api.uploads.mock ? " (mock upload)" : ""}` : null],
+          ["Subtitles", form.subtitles.tracks?.length ? form.subtitles.tracks.map((t) => api.subtitles.listLanguages().find((l) => l.code === t.language)?.label ?? t.language).join(", ") : { none: "None", auto: "Generated automatically (demo: sample subtitles)", upload: form.subtitles.fileName ?? null }[form.subtitles.mode]],
+          ["Study notes", form.notes?.fileName ?? "None"],
+        ]
+      : [
+          ["Level", form.level],
+          ["Price", price === null ? null : price === 0 ? "Free" : formatPrice(price)],
+          ["Curriculum", validateCurriculum(form.sections) ? null : form.sections.map((s) => `${s.title.trim()} (${s.lessons.length})`).join(", ")],
+        ]),
+  ];
+  return (
+    <div className="flex flex-col gap-4">
+      <h2 className="text-headline-sm">Review and submit</h2>
+      {Object.keys(errors).length > 0 && <Alert tone="danger">Some details are missing or invalid. Go back to fix: {Object.values(errors).join(" ")}</Alert>}
+      <dl className="grid gap-3">
+        {rows.map(([term, detail]) => (
+          <div key={term}>
+            <dt className="text-caption-md text-muted">{term}</dt>
+            <dd className={detail ? "text-body-md text-ink" : "text-body-md text-danger-fg"}>{detail || "Missing"}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-caption-md text-muted">After you submit, an administrator forwards the content to a Content Checker. You can&apos;t edit it while it&apos;s under review.</p>
+    </div>
+  );
+}

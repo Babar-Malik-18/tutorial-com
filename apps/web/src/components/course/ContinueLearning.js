@@ -2,23 +2,19 @@
 
 import Link from "next/link";
 import { useSession } from "@/lib/session/SessionProvider";
-import { api } from "@/lib/api";
-import { useMyLearning } from "@/lib/hooks";
+import { useEnrolledCourses } from "@/lib/hooks";
 import { computeProgress } from "@/lib/progress";
 import { CourseCard, CourseGrid } from "./CourseCard";
 
 /** "Continue learning" row for signed-in students (M8-FE-7, M5-FE-2). */
 export function ContinueLearning() {
   const { user, hasRole } = useSession();
-  const { enrollments } = useMyLearning(user?.id);
+  const rows = useEnrolledCourses(user?.id);
   if (!user || !hasRole("student")) return null;
 
-  const items = Object.values(enrollments)
-    .map((e) => {
-      const course = api.catalog.getCourse(e.courseId);
-      return course ? { course, progress: computeProgress(course, e.completedLessonIds) } : null;
-    })
-    .filter((item) => item && !item.progress.isComplete)
+  const items = rows
+    .map(({ enrollment: e, course }) => ({ course, progress: computeProgress(course, e.completedLessonIds) }))
+    .filter((item) => !item.progress.isComplete)
     .slice(0, 4);
 
   if (items.length === 0) return null;

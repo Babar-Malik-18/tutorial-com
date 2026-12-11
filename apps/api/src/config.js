@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(4000),
+  MONGODB_URI: z.string().min(1).default("mongodb://127.0.0.1:27017/tutorial-com"),
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  WEB_ORIGIN: z.string().url().default("http://localhost:3000"),
+  // Email (D12). Leave SMTP_HOST unset to use the in-memory development mailer; nothing is then sent.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  // Video and subtitle storage (SI-06, D11 working assumptions: MP4 or WebM, at most 500 MB and 60 minutes). Files are kept on this server's disk.
+  UPLOAD_DIR: z.string().min(1).default("uploads"),
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+  VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(3600),
+  // AskTutor (M6, D9). Gemini is used when GEMINI_API_KEY is set, else Claude when ANTHROPIC_API_KEY is set; with neither, AskTutor says it is not set up.
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+  AI_MODEL: z.string().min(1).default("claude-opus-5-5"),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  AI_MAX_TOKENS: z.coerce.number().int().positive().default(2048),
+  ASKTUTOR_PER_MINUTE: z.coerce.number().int().positive().default(10),
+  ASKTUTOR_PER_DAY: z.coerce.number().int().positive().default(100),
+  TRANSLATE_PER_DAY: z.coerce.number().int().positive().default(20),
+  TRANSLATE_CUES_PER_DAY: z.coerce.number().int().positive().default(3000),
+  // Explicit opt-in for the development mailbox (see app.js). Off by default and refused in production.
+  DEV_MAILBOX: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+}).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })
+  .refine((v) => !(v.DEV_MAILBOX && v.NODE_ENV === "production"), { path: ["DEV_MAILBOX"], message: "DEV_MAILBOX must not be enabled in production" })
+  .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" });
+
+/** Validates the environment once at startup, so a bad deployment fails fast (M11). */
+export function loadConfig(env = process.env) {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) throw new Error(`Invalid configuration: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+  return Object.freeze(parsed.data);
+}

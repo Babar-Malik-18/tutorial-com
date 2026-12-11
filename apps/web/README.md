@@ -60,4 +60,6 @@ If `npm run dev` or `npm run build` fails with **"An Application Control policy 
   ```
   `next.config.mjs` applies the Tailwind loader under webpack too. `NEXT_TEST_WASM_DIR` is an unstable Next.js variable: use this for local checks only.
 
+**End-to-end tests (Playwright)** run against a production build: `npm run build && npm run test:e2e`. On Windows with Smart App Control, run them in Docker: build an image from `node:24-bookworm-slim` that runs `npx playwright install --with-deps chromium` with `PLAYWRIGHT_BROWSERS_PATH=/pw-browsers`, mount `apps/web` and a work volume, run `npm run build`, then `npx playwright test`. Browser tests are not part of GitHub Actions yet.
+
 Changing Smart App Control is a personal security decision. This project does not require it.

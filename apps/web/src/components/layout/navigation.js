@@ -19,6 +19,7 @@ import {
   BarChart3,
   Banknote,
   Library,
+  ListVideo, ThumbsUp,
 } from "lucide-react";
 
 /**
@@ -33,36 +34,40 @@ export const navigation = {
       items: [
         { label: "Home", href: "/", icon: Home },
         { label: "Explore", href: "/explore", icon: Compass },
-        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+        { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, private: true },
       ],
     },
     {
       title: "You",
+      private: true, // hidden from visitors who are not signed in
       items: [
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
-        { label: "Your Profile", icon: User, soon: "M2" },
-        { label: "Watch History", icon: History, soon: "M4-FE-4" },
+        { label: "Your Profile", href: "/profile", icon: User },
+        { label: "Watch History", href: "/history", icon: History },
+        { label: "Playlists", href: "/playlists", icon: ListVideo },
+        { label: "Liked Videos", href: "/liked", icon: ThumbsUp },
       ],
     },
     {
       title: "AI Features",
-      items: [{ label: "AskTutor AI Chat", icon: MessageSquareText, soon: "M6" }],
+      private: true,
+      items: [{ label: "AskTutor AI Chat", href: "/asktutor", icon: MessageSquareText }],
     },
   ],
   tutor: [
     {
       items: [
         { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
-        { label: "Content", icon: Library, soon: "M3-FE-10" },
-        { label: "Upload", icon: Upload, soon: "M3-FE-1" },
+        { label: "Content", href: "/studio/content", icon: Library },
+        { label: "Create content", href: "/studio/new", icon: Upload },
       ],
     },
     {
       title: "Monetization",
       items: [
-        { label: "Monetization", icon: BarChart3, soon: "M10-FE-5" },
-        { label: "Earnings", icon: Wallet, soon: "M10-FE-6" },
-        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-8" },
+        { label: "Monetization", href: "/studio/earnings#monetization", icon: BarChart3 },
+        { label: "Earnings", href: "/studio/earnings", icon: Wallet },
+        { label: "Withdrawals", href: "/studio/withdrawals", icon: Banknote },
       ],
     },
   ],
@@ -71,8 +76,8 @@ export const navigation = {
       items: [
         { label: "Dashboard", href: "/checker", icon: LayoutDashboard },
         { label: "Review Queue", href: "/checker#queue", icon: ClipboardList },
-        { label: "Review Criteria", icon: ListChecks, soon: "BR-04" },
-        { label: "Reviewed History", icon: ClipboardCheck, soon: "M3-FE-4" },
+        { label: "Review Criteria", href: "/checker/criteria", icon: ListChecks },
+        { label: "Reviewed History", href: "/checker#history", icon: ClipboardCheck },
       ],
     },
   ],
@@ -81,20 +86,21 @@ export const navigation = {
       items: [
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
         { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
-        { label: "All Content", icon: FileText, soon: "M3-FE-5" },
-        { label: "Users", icon: Users, soon: "M1-FE-4" },
+        { label: "All Content", href: "/admin/content", icon: FileText },
+        { label: "Tutor Applications", href: "/admin#applications", icon: Users },
+        { label: "Users", href: "/admin/users", icon: Users },
       ],
     },
     {
       title: "Finance",
       items: [
-        { label: "Payments", icon: CreditCard, soon: "M10-FE-2" },
-        { label: "Withdrawals", icon: Banknote, soon: "M10-FE-9" },
+        { label: "Payments", href: "/admin/payments", icon: CreditCard },
+        { label: "Withdrawals", href: "/admin/withdrawals", icon: Banknote },
       ],
     },
     {
       title: "System",
-      items: [{ label: "System Settings", icon: Settings, soon: "Table 2.1" }],
+      items: [{ label: "System Settings", href: "/admin/settings", icon: Settings }],
     },
   ],
 };

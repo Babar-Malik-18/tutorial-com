@@ -4,10 +4,10 @@ name: Web CI
 on:
   pull_request:
     branches: [main, develop]
-    paths: ["apps/web/**", ".github/workflows/web-ci.yml"]
+    paths: ["apps/web/**", "apps/api/**", ".github/workflows/web-ci.yml"]
   push:
     branches: [main, develop]
-    paths: ["apps/web/**", ".github/workflows/web-ci.yml"]
+    paths: ["apps/web/**", "apps/api/**", ".github/workflows/web-ci.yml"]
   workflow_dispatch:
 
 # Least privilege: the workflow only needs to read the code.
@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   web:
-    name: Lint, test and build
+    name: Lint, test, build and e2e
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/web
@@ -53,3 +53,25 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Install Chromium for end-to-end tests
+        run: npx playwright install --with-deps chromium
+
+      - name: End-to-end tests (Playwright)
+        run: npm run test:e2e
+
+      # Same app, rebuilt to talk to apps/api (in-memory MongoDB, demo accounts) so the wired modules are proven end to end.
+      - name: Install API dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: apps/api
+
+      - name: Production build against the real API
+        run: npm run build
+        env:
+          NEXT_PUBLIC_API_MODE: http
+
+      - name: End-to-end tests against the real API
+        run: npm run test:e2e:api
+        env:
+          API_DIR: ../api
+          CI: "true"

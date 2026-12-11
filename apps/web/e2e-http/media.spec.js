@@ -1,0 +1,87 @@
+import { expect, test } from "@playwright/test";
+import { signIn, signOut, watchErrors } from "../e2e/helpers";
+import { apiAs, approve, courseBody, publishContent, realWebm } from "./support";
+
+/** Real video upload, storage and playback (M3-FE-1, M4-FE-1, M7-FE-1/4/5): the file goes to the API and streams back from it. */
+test.describe.configure({ mode: "serial" });
+
+const VTT_EN = "WEBVTT\n\n00:00.000 --> 00:00.600\nWelcome to the lesson\n\n00:00.600 --> 00:01.200\nThis line was typed by the tutor\n";
+const VTT_UR = "WEBVTT\n\n00:00.000 --> 00:00.600\nسبق میں خوش آمدید\n";
+const loaded = (page) => page.waitForFunction(() => (document.querySelector("video")?.readyState ?? 0) >= 2, null, { timeout: 15_000 });
+
+test("a Tutor uploads a video and subtitles in the wizard; learners watch that file with those subtitles", async ({ page, browser }) => {
+  const errors = watchErrors(page);
+  const title = "Uploaded Closures Lesson";
+  await signIn(page, "tutor");
+  await page.goto("/studio/new?type=video");
+  await page.getByLabel(/Choose a video/).setInputFiles({ name: "closures.webm", mimeType: "video/webm", buffer: await realWebm() });
+  await expect(page.getByText("closures.webm")).toBeVisible();
+  await expect(page.getByText(/uploaded to this platform/)).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel(/^Title/).fill(title);
+  await page.getByLabel(/^Description/).fill("A real uploaded lesson, checked end to end through the browser.");
+  await page.getByLabel(/^Programming language/).selectOption({ index: 1 });
+  await expect(page.getByText(/Automatic subtitles from the audio are not available/)).toBeVisible();
+  await page.getByLabel("Subtitle file for English").setInputFiles({ name: "en.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_EN) });
+  await expect(page.getByText("en.vtt")).toBeVisible();
+  // With no AI key on this server, translation says so and adds nothing (M7-FE-3).
+  await page.getByRole("button", { name: "Translate from English" }).first().click();
+  await expect(page.getByText(/Translation is not set up on this server/)).toBeVisible();
+  await page.getByLabel(/Subtitle file for اردو/).setInputFiles({ name: "ur.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_UR) });
+  await expect(page.getByText("ur.vtt")).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText(/English, .*Urdu|Urdu.*English/)).toBeVisible();
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
+  await signOut(page);
+
+  const tutor = await apiAs("tutor");
+  const id = (await tutor.get("/content")).data.items.find((c) => c.title === title).id;
+
+  // Not published yet: a learner cannot see or stream it.
+  const early = await browser.newPage();
+  await signIn(early, "student");
+  await early.goto(`/videos/${id}`);
+  await expect(early.getByRole("heading", { name: "Video not found" })).toBeVisible();
+  await early.close();
+
+  await approve(id);
+  await signIn(page, "student");
+  await page.goto(`/videos/${id}`);
+  await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+  await loaded(page);
+  const video = page.locator("video");
+  await expect(video).toHaveAttribute("src", /\/api\/v1\/media\//);
+  expect(await video.evaluate((v) => v.videoWidth)).toBe(160); // the frames we recorded, not a placeholder
+  await expect(page.getByText(/Demo playback/)).toHaveCount(0);
+  const transcript = page.getByRole("tabpanel", { name: "Transcript" });
+  await expect(transcript.getByText("This line was typed by the tutor")).toBeVisible(); // the transcript is the uploaded file
+  await page.getByLabel("Subtitles").selectOption({ label: "اردو (Urdu)" });
+  await expect(transcript.getByText("سبق میں خوش آمدید")).toBeVisible();
+  await expect(transcript.getByText("This line was typed by the tutor")).toHaveCount(0);
+  await expect(page.getByTestId("subtitle")).toHaveText(/سبق میں خوش آمدید/); // drawn over the video too
+  expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
+});
+
+test("a course lesson plays after enrolment, and a stranger cannot stream it", async ({ page, request }) => {
+  const errors = watchErrors(page);
+  const courseId = await publishContent(courseBody("Media Course Python"));
+  const lessons = (await (await request.get(`http://localhost:4000/api/v1/catalog/courses/${courseId}`)).json()).data.sections[0].lessons;
+  expect(lessons.every((l) => l.videoId)).toBe(true);
+  expect((await request.get(`http://localhost:4000/api/v1/media/${lessons[1].videoId}`)).status()).toBe(401); // not signed in
+
+  await signIn(page, "student");
+  await page.goto(`/courses/${courseId}`);
+  await page.getByRole("button", { name: "Enrol for free" }).click();
+  await expect(page.getByText("You're enrolled!")).toBeVisible();
+  await page.goto(`/courses/${courseId}/learn/${lessons[1].id}`);
+  await loaded(page);
+  await expect(page.locator("video")).toHaveAttribute("src", new RegExp(lessons[1].videoId));
+  await expect(page.getByText("The Tutor has not uploaded subtitles for this video.")).toBeVisible();
+  // No AI key on the test server: AskTutor says so instead of inventing an answer (M6).
+  await page.getByRole("tab", { name: "AskTutor" }).click();
+  await expect(page.getByText(/AskTutor is not set up on this server yet/)).toBeVisible();
+  await expect(page.locator("#asktutor").getByRole("button", { name: /Ask/ }).last()).toBeDisabled();
+  await signOut(page);
+  expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
+});

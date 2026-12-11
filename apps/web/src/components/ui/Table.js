@@ -6,7 +6,7 @@ import { cn } from "@/lib/cn";
  */
 export function DataTable({ columns, rows, caption, empty = "Nothing to show." }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-line bg-surface">
+    <div role="region" aria-label={caption} tabIndex={0} className="relative overflow-x-auto rounded-card border border-line bg-surface">
       <table className="w-full min-w-[640px] text-left text-body-md">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>

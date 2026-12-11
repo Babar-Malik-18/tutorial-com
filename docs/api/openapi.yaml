@@ -1,0 +1,254 @@
+openapi: 3.1.0
+info:
+  title: Tutorial.com API
+  version: 0.1.0
+  description: |
+    Endpoints that exist today (auth, profile and settings, notifications, activity, content and review, Tutor
+    applications, admin user list, public catalogue and search). Modules M4 to M7 and M9 to M10 are not built and are deliberately absent.
+    All paths are under `/api/v1`. Every response uses the envelope `{ success, data, error: { code, message, details }, meta }`.
+    State-changing requests made with cookies must send the `x-csrf-token` header (value of the `csrf` cookie).
+servers:
+  - url: http://localhost:4000/api/v1
+tags:
+  - { name: Auth }
+  - { name: Profile }
+  - { name: Catalogue }
+  - { name: Learning }
+  - { name: Engagement }
+  - { name: Media }
+  - { name: AskTutor }
+  - { name: Policy }
+  - { name: Content }
+  - { name: Review }
+  - { name: Admin }
+  - { name: Development }
+components:
+  securitySchemes:
+    cookieAuth: { type: apiKey, in: cookie, name: access, description: "httpOnly access cookie (15 min), renewed by POST /auth/refresh." }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string } }
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 }, description: "Default 500 for users, content and applications; 100 for notifications and activity." }
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { const: false }
+        error:
+          type: object
+          properties:
+            code: { type: string, examples: [VALIDATION_ERROR, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, INVALID_CREDENTIALS, CONFLICT, INTERNAL] }
+            message: { type: string }
+            details: { type: object, additionalProperties: { type: string }, description: Field errors }
+    Meta:
+      type: object
+      properties: { page: { type: integer }, limit: { type: integer }, total: { type: integer }, pages: { type: integer } }
+    Envelope:
+      type: object
+      properties: { success: { const: true }, data: {}, meta: { $ref: "#/components/schemas/Meta" } }
+    Role: { type: string, enum: [student, tutor, checker, admin] }
+    ContentStatus: { type: string, enum: [Draft, Submitted, WithChecker, AwaitingAdmin, Published, Rejected, Removed] }
+    Content:
+      type: object
+      required: [type, title]
+      properties:
+        type: { type: string, enum: [Video, Course] }
+        title: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 2000 }
+        categoryId: { type: [string, "null"] }
+        level: { type: [string, "null"] }
+        priceMinor: { type: integer, minimum: 0, maximum: 99999, description: US cents }
+        sections: { type: array, maxItems: 100, items: {} }
+        file: { type: object, description: Metadata only; no file is stored yet. }
+        subtitles: { type: object, properties: { mode: { enum: [none, auto, upload] }, fileName: { type: [string, "null"] } } }
+        notes: { type: object, properties: { fileName: { type: string } } }
+        submit: { type: boolean, description: "true submits for review; needs complete metadata." }
+  responses:
+    Unauthenticated: { description: Not signed in, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Forbidden: { description: Role or ownership check failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Invalid: { description: Validation failed, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Ok: { description: Success, content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } } }
+security: [{ cookieAuth: [] }]
+paths:
+  /health:
+    get: { summary: Liveness check, security: [], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /dev/mailbox:
+    get:
+      tags: [Development]
+      summary: Messages the development mailer holds for an address
+      description: Exists only with DEV_MAILBOX=true, no SMTP, NODE_ENV development or test, and a request from the same machine; otherwise 404.
+      security: []
+      parameters: [{ name: email, in: query, required: true, schema: { type: string, format: email } }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not available } }
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a Student account and send a 6-digit verification code (M1-FE-1)
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, email, password], properties: { name: { type: string }, email: { type: string }, password: { type: string, description: "8+ characters, a letter and a number" } } } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "409": { description: Email already registered } }
+  /auth/verify-email:
+    post: { tags: [Auth], summary: Confirm the emailed code (5 tries; M1-FE-6), security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /auth/verify-email/resend:
+    post: { tags: [Auth], summary: Send a new code (max 5 per hour); identical answer for unknown emails, security: [], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/login:
+    post: { tags: [Auth], summary: Sign in and set httpOnly session cookies (M1-FE-2); five failures lock the account for 15 minutes, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { description: INVALID_CREDENTIALS (generic) } } }
+  /auth/refresh:
+    post: { tags: [Auth], summary: Rotate the refresh token; reuse of an old one revokes every session, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /auth/logout:
+    post: { tags: [Auth], summary: End the session (M1-FE-5), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/change-password:
+    post: { tags: [Auth], summary: "Change the password while signed in (M2-FE-4); other sessions are signed out", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "429": { description: Too many failed attempts } } }
+  /auth/me:
+    get: { tags: [Auth], summary: The signed-in user and roles, responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /auth/forgot-password:
+    post: { tags: [Auth], summary: Email a single-use reset link (M1-FE-3); never reveals whether the email exists, security: [], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/reset-password/check:
+    post: { tags: [Auth], summary: Is this reset token still valid?, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /auth/reset-password:
+    post: { tags: [Auth], summary: Set a new password; signs out other sessions, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /profile:
+    get: { tags: [Profile], summary: Own profile, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    put: { tags: [Profile], summary: Update name, headline and bio (M2-FE-2), responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /profile/picture:
+    put: { tags: [Profile], summary: Set the picture from a JPEG, PNG or WebP data URL up to 1 MB (M2-FE-5), responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    delete: { tags: [Profile], summary: Remove the picture, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /profiles/{id}:
+    get: { tags: [Profile], summary: Another user's public profile; private profiles are hidden (M2-FE-6), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Hidden or unknown } } }
+  /settings:
+    get: { tags: [Profile], summary: Preferences, privacy and notification settings, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /settings/{section}:
+    put: { tags: [Profile], summary: "Update one section: preferences, privacy or notifications", parameters: [{ name: section, in: path, required: true, schema: { enum: [preferences, privacy, notifications] } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /activity:
+    get: { tags: [Profile], summary: Own account activity (M2-FE-7), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /notifications:
+    get: { tags: [Profile], summary: Own notifications, parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /notifications/read-all:
+    post: { tags: [Profile], summary: Mark all read, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /notifications/{id}/read:
+    post: { tags: [Profile], summary: Mark one read, parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /catalog/categories:
+    get: { tags: [Catalogue], summary: Programming-language categories (public), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /catalog/courses:
+    get:
+      tags: [Catalogue]
+      summary: Search published courses (public; M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6)
+      parameters: [{ name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Every word must appear in the title, description or tutor name" }, { name: category, in: query, schema: { type: string, enum: [python, javascript, java, cpp, csharp, php] } }, { name: level, in: query, schema: { type: string, enum: [Beginner, Intermediate, Advanced] } }, { name: price, in: query, schema: { type: string, enum: [free, paid] } }, { name: sort, in: query, schema: { type: string, enum: [relevance, most-viewed, newest], default: relevance } }, { $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }]
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } }
+  /catalog/courses/{id}:
+    get: { tags: [Catalogue], summary: "A published course with its curriculum (public; M5-FE-1)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found or not published } } }
+  /catalog/videos:
+    get: { tags: [Catalogue], summary: Search published standalone videos (public; M8-FE-1), parameters: [{ name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Every word must appear in the title, description or tutor name" }, { name: category, in: query, schema: { type: string, enum: [python, javascript, java, cpp, csharp, php] } }, { name: sort, in: query, schema: { type: string, enum: [relevance, most-viewed, newest], default: relevance } }, { $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /catalog/tutors/{tutorId}:
+    get: { tags: [Catalogue], summary: "A Tutor's public profile; a private profile shows the name only (public)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found } } }
+  /learning:
+    get: { tags: [Learning], summary: "The signed-in user's enrolments and progress (M5-FE-2)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /learning/enroll:
+    post: { tags: [Learning], summary: "Enrol in a free published course (M5-FE-1); paid courses answer 402 until a payment is confirmed", responses: { "200": { description: Already enrolled }, "201": { $ref: "#/components/responses/Ok" }, "402": { description: Payment required }, "404": { description: Not found or not published } } }
+  /learning/{courseId}/lessons/{lessonId}:
+    put: { tags: [Learning], summary: "Mark a lesson completed or not (M5-FE-2)", parameters: [{ name: courseId, in: path, required: true, schema: { type: string } }, { name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not enrolled } } }
+  /learning/{courseId}/last-lesson:
+    put: { tags: [Learning], summary: "Remember the last lesson opened (M5-FE-3)", parameters: [{ name: courseId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not enrolled } } }
+  /engage/state:
+    get: { tags: [Engagement], summary: "The user's likes, watch history and playlists (M4-FE-2/3/4)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/history:
+    post: { tags: [Engagement], summary: "Record a viewing; counts one view per user and lesson per 24 h, never the Tutor's own", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Engagement], summary: Clear the watch history, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/lessons/{lessonId}:
+    get: { tags: [Engagement], summary: "Like count, own like state and comments of a lesson", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/likes/{lessonId}:
+    put: { tags: [Engagement], summary: "Like or unlike a lesson (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/lessons/{lessonId}/comments:
+    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/comments/{commentId}:
+    delete: { tags: [Engagement], summary: "Delete a comment (its author or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/playlists:
+    post: { tags: [Engagement], summary: "Create a playlist (M4-FE-3)", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/playlists/{playlistId}/items:
+    post: { tags: [Engagement], summary: "Save a lesson to the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already saved } } }
+  /engage/playlists/{playlistId}/items/{lessonId}:
+    delete: { tags: [Engagement], summary: "Remove a lesson from the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }, { name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /policy/monetization:
+    get: { tags: [Policy], summary: "The monetization policy: view threshold, tutor share and minimum withdrawal (K12; provisional values)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+    put: { tags: [Policy], summary: "Change the policy (Admin only; validated)", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Policy], summary: "Restore the provisional values (Admin only)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /uploads/video:
+    put:
+      tags: [Media]
+      summary: "Upload a video (Tutor). The request body is the raw file (M3-FE-1, D11)"
+      description: "Send the file bytes as the body with Content-Type video/mp4 or video/webm, a Content-Length, the CSRF header, x-file-name (URL-encoded) and x-duration-sec (the length measured in the browser, at most 3600). The format is checked from the file's own bytes, not only its declared type; the size limit is UPLOAD_MAX_BYTES (500 MB by default). Nothing rejected is kept."
+      requestBody: { required: true, content: { "video/mp4": { schema: { type: string, format: binary } }, "video/webm": { schema: { type: string, format: binary } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { description: "Not a real MP4 or WebM, or longer than allowed" }, "403": { $ref: "#/components/responses/Forbidden" }, "411": { description: Content-Length missing }, "413": { description: Larger than the limit }, "415": { description: Unsupported type } }
+  /uploads/subtitle:
+    put:
+      tags: [Media]
+      summary: "Upload a WebVTT subtitle file for one language (Tutor; M7-FE-4)"
+      parameters: [{ name: language, in: query, required: true, schema: { type: string, enum: [en, ur, hi, bn, zh] } }]
+      requestBody: { required: true, content: { "text/vtt": { schema: { type: string, format: binary } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { description: "Unsupported language, or the file does not start with WEBVTT" }, "403": { $ref: "#/components/responses/Forbidden" }, "413": { description: Larger than 512 KB }, "415": { description: Not text/vtt } }
+  /media/{uploadId}:
+    get:
+      tags: [Media]
+      summary: "Stream an uploaded video or subtitle file, with HTTP range support (M4-FE-1)"
+      description: "Signed in only. Visible to the file's owner, Admins, the assigned Checker while the item is under review, and, once published, to any signed-in user for a standalone video, or to enrolled students (and everyone, for a free preview) for a course lesson. Files that are not available to the caller answer 404."
+      parameters: [{ name: uploadId, in: path, required: true, schema: { type: string } }, { name: Range, in: header, required: false, schema: { type: string, example: "bytes=0-1023" } }]
+      responses: { "200": { description: The whole file }, "206": { description: The requested range }, "401": { $ref: "#/components/responses/Unauthenticated" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not found or not available }, "416": { description: Range not satisfiable } }
+  /uploads/subtitle/{uploadId}/translate:
+    post:
+      tags: [Media]
+      summary: AI-translate one of the Tutor's own subtitle tracks into another supported language (M7-FE-3)
+      parameters:
+        - { name: uploadId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [language], properties: { language: { type: string, enum: [en, ur, hi, bn, zh] } } } } }
+      responses:
+        "201": { description: The new subtitle upload, with translatedFrom and the cue count }
+        "400": { description: Same or unsupported language, or no readable cues }
+        "404": { description: Not the Tutor's own subtitle upload }
+        "429": { description: Daily translation limit reached }
+        "502": { description: The AI answer was incomplete; nothing saved }
+        "503": { description: No AI key configured }
+  /analytics/tutor:
+    get:
+      tags: [Analytics]
+      summary: The signed-in Tutor's analytics for their own published content (M9-FE-2, M9-FE-5)
+      description: Counted from stored records. averageProgress is null when nobody is enrolled. Videos have no enrolment fields.
+      responses:
+        "200": { description: "{ items: [{ id, type, title, lessonCount, views, likes, comments, askTutorQuestions, enrolments?, completions?, averageProgress? }], totals }" }
+        "401": { description: Not signed in }
+        "403": { description: Not a Tutor }
+  /asktutor/status:
+    get: { tags: [AskTutor], summary: "Whether an AI service is configured (M6)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /asktutor/history:
+    get: { tags: [AskTutor], summary: "The caller's own conversation about a lesson (M6-FE-6)", parameters: [{ name: lessonId, in: query, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /asktutor/messages:
+    post: { tags: [AskTutor], summary: "Ask about a lesson, optionally about a subtitle phrase, in en/ur/hi/bn/zh (M6-FE-1…4, 9). Context: lesson title, description and subtitles within ±30 s of time. Rate-limited per user.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" }, "429": { description: Too many questions }, "502": { description: "AI refusal, timeout or failure: the limitation message (ERR-02)" }, "503": { description: No AI service configured } } }
+  /asktutor/messages/{messageId}/rating:
+    put: { tags: [AskTutor], summary: "Rate an answer helpful or not helpful (M6-FE-7)", parameters: [{ name: messageId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not the caller's answer } } }
+  /content:
+    get: { tags: [Content], summary: "Own content (Tutor), assigned content (Checker) or all content (Admin)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post:
+      tags: [Content]
+      summary: Create a draft, or submit for review (Tutor; M3-FE-1, M3-FE-9, M3-FE-10)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Content" } } } }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } }
+  /content/{id}:
+    get: { tags: [Content], summary: One item (owner, assigned Checker or Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    put: { tags: [Content], summary: Revise a draft or returned item (owner only; editing submitted or published content needs an unapproved re-review policy), parameters: [{ $ref: "#/components/parameters/id" }], requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/Content" } } } }, responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Content], summary: "Delete a draft, remove returned or published content (Tutor), or remove with a reason of 10+ characters (Admin; M3-FE-6)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /reviews/checkers:
+    get: { tags: [Review], summary: Checkers the Admin can assign (Admin), responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /reviews/{id}/assign:
+    post: { tags: [Review], summary: Forward a submission to a Checker (Admin; M3-FE-2), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not in a state that can be assigned } } }
+  /reviews/{id}/recommendation:
+    post: { tags: [Review], summary: "Record Approve or Reject with comments (assigned Checker; M3-FE-3/4, decision D3)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /reviews/{id}/decision:
+    post: { tags: [Review], summary: "Publish, Return or Reassign (Admin). Publish only after a Checker Approve (M3-FE-5).", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Publish refused without a Checker Approve, or already decided } } }
+  /tutor-applications:
+    get: { tags: [Admin], summary: "Own applications, or all for an Admin", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post: { tags: [Admin], summary: Apply to become a Tutor (D4), responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /tutor-applications/{id}/decision:
+    post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /admin/users:
+    get: { tags: [Admin], summary: All users (Admin; M1-FE-4), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }

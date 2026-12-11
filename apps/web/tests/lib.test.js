@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatCount, formatDuration, formatPrice, pluralize } from "@/lib/format";
 import { computeProgress, getResumeLesson, getCourseLessons } from "@/lib/progress";
-import { formatCardNumber, isEmail, luhnValid, passwordStrength, safeRedirectPath, validateCheckout, validateLogin, validateSignup } from "@/lib/validation";
+import { formatCardNumber, isEmail, luhnValid, parsePriceToMinor, passwordStrength, safeRedirectPath, validateCheckout, validateCurriculum, validateLogin, validateSignup, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { catalog } from "@/lib/api/mock";
+import { readKey, writeKey } from "@/lib/storage/localStore";
 
 describe("format", () => {
   it("formats USD cents and free courses", () => {
@@ -90,5 +91,52 @@ describe("safeRedirectPath (open-redirect guard)", () => {
   it("rejects raw control characters", () => {
     expect(safeRedirectPath("/a\nb", origin)).toBeNull();
     expect(safeRedirectPath("/\t/evil.com", origin)).toBeNull();
+  });
+});
+
+
+describe("upload and course validation (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
+  it("rejects unsupported formats, empty files and files over 500 MB", () => {
+    expect(validateVideoFile({ name: "a.mp4", type: "video/mp4", size: 1000 })).toEqual({});
+    expect(validateVideoFile({ name: "a.avi", type: "video/x-msvideo", size: 1000 }).file).toMatch(/Unsupported/);
+    expect(validateVideoFile({ name: "a.mp4", type: "video/mp4", size: 501 * 1024 * 1024 }).file).toMatch(/500 MB/);
+    expect(validateVideoFile(null).file).toBeDefined();
+  });
+
+  it("parses prices to integer cents", () => {
+    expect(parsePriceToMinor("")).toBe(0);
+    expect(parsePriceToMinor("24.99")).toBe(2499);
+    expect(parsePriceToMinor("12")).toBe(1200);
+    expect(parsePriceToMinor("-1")).toBeNull();
+    expect(parsePriceToMinor("abc")).toBeNull();
+    expect(parsePriceToMinor("1000")).toBeNull();
+  });
+
+  it("validates curriculum structure", () => {
+    expect(validateCurriculum([])).toBeTruthy();
+    expect(validateCurriculum([{ title: "", lessons: [{ title: "x" }] }])).toMatch(/section 1/);
+    expect(validateCurriculum([{ title: "Intro", lessons: [{ title: " " }] }])).toMatch(/Intro/);
+    expect(validateCurriculum([{ title: "Intro", lessons: [{ title: "Hello" }] }])).toBeNull();
+  });
+
+  it("requires complete details for a submission", () => {
+    const video = { type: "Video", title: "Closures explained", description: "How closures capture variables.", categoryId: "javascript", file: { name: "a.mp4" } };
+    expect(validateSubmission(video)).toEqual({});
+    expect(Object.keys(validateSubmission({ ...video, title: "x", categoryId: "ruby", file: null }))).toEqual(["title", "categoryId", "file"]);
+    const course = { ...video, type: "Course", file: undefined, level: "Beginner", priceMinor: 0, sections: [{ title: "A", lessons: [{ title: "B" }] }] };
+    expect(validateSubmission(course)).toEqual({});
+    expect(validateSubmission({ ...course, priceMinor: "abc", level: "" })).toHaveProperty("priceMinor");
+  });
+});
+
+
+describe("localStore snapshots", () => {
+  it("returns the same object to readers that use different fallbacks (no render loops)", () => {
+    writeKey("k", { a: 1 });
+    const first = readKey("k", {});
+    const second = readKey("k", []);
+    expect(second).toBe(first);
+    expect(readKey("k", {})).toBe(first);
+    expect(readKey("missing", "fb")).toBe("fb");
   });
 });

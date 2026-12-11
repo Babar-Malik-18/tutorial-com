@@ -13,17 +13,18 @@ export function readKey(key, fallback) {
   } catch {
     return fallback;
   }
+  // A missing key returns the caller's own fallback. Parsed values are cached by raw text alone, so
+  // two readers using different fallbacks for the same key still get one stable object.
+  if (raw === null) return fallback;
   const cached = cache.get(key);
-  if (cached && cached.raw === raw && cached.fallback === fallback) return cached.value;
+  if (cached && cached.raw === raw) return cached.value;
   let value = fallback;
-  if (raw !== null) {
-    try {
-      value = JSON.parse(raw);
-    } catch {
-      value = fallback;
-    }
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return fallback;
   }
-  cache.set(key, { raw, value, fallback });
+  cache.set(key, { raw, value });
   return value;
 }
 

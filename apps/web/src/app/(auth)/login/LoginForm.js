@@ -40,6 +40,10 @@ export function LoginForm() {
     try {
       finish(await api.auth.login(values));
     } catch (e) {
+      if (e.code === "EMAIL_NOT_VERIFIED") {
+        router.push(`/verify-email?email=${encodeURIComponent(values.email.trim())}`);
+        return;
+      }
       setFormError(e.message);
       setBusy(false);
     }
@@ -54,6 +58,21 @@ export function LoginForm() {
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Welcome back</h1>
       <p className="mt-1 text-body-md text-muted">Sign in to continue learning.</p>
+      {params.get("verified") === "1" && (
+        <Alert tone="success" className="mt-4" title="Email verified">
+          Your account is ready. Sign in to continue.
+        </Alert>
+      )}
+      {params.get("deleted") === "1" && (
+        <Alert tone="success" className="mt-4">
+          Your account and its data were deleted.
+        </Alert>
+      )}
+      {params.get("signedOut") === "1" && (
+        <Alert tone="success" className="mt-4">
+          You&apos;ve signed out. See you next time.
+        </Alert>
+      )}
       {next && (
         <Alert tone="info" className="mt-4">
           Please sign in to continue.
@@ -67,6 +86,9 @@ export function LoginForm() {
       <form noValidate onSubmit={onSubmit} className="mt-6 flex flex-col gap-4">
         <TextField label="Email address" type="email" autoComplete="email" required value={values.email} onChange={set("email")} error={errors.email} />
         <TextField label="Password" type="password" autoComplete="current-password" required value={values.password} onChange={set("password")} error={errors.password} />
+        <Link href="/forgot-password" className="-mt-2 self-end text-body-md font-medium text-primary hover:underline">
+          Forgot password?
+        </Link>
         <Button type="submit" size="lg" loading={busy}>
           Sign in
         </Button>

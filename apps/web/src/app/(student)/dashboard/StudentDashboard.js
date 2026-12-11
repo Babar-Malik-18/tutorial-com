@@ -4,22 +4,20 @@ import Link from "next/link";
 import { BookOpen, CheckCircle2, ListChecks, TrendingUp } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useMyLearning } from "@/lib/hooks";
+import { useEnrolledCourses, useStoredValue, useCatalog } from "@/lib/hooks";
 import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
+import { lessonHref } from "@/lib/progress";
+import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function StudentDashboard() {
+  useCatalog(); // re-render when the live catalogue loads or changes
   const { user } = useSession();
-  const { enrollments } = useMyLearning(user.id);
+  const recent = useStoredValue(api.engage.history.key(user.id), []).slice(0, 5);
 
-  const rows = Object.values(enrollments)
-    .map((e) => {
-      const course = api.catalog.getCourse(e.courseId);
-      return course ? { course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) } : null;
-    })
-    .filter(Boolean);
+  const rows = useEnrolledCourses(user.id).map(({ enrollment: e, course }) => ({ course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) }));
 
   const lessonsDone = rows.reduce((sum, r) => sum + r.progress.completed, 0);
   const lessonsTotal = rows.reduce((sum, r) => sum + r.progress.total, 0);
@@ -30,6 +28,7 @@ export function StudentDashboard() {
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title={`Welcome back, ${user.name.split(" ")[0]}`} description="Your learning progress at a glance." />
+      <InDevelopment feature="learning" className="mb-6" />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard icon={BookOpen} label="Enrolled courses" value={rows.length} />
@@ -76,6 +75,27 @@ export function StudentDashboard() {
             )}
           </Card>
         </div>
+      )}
+
+      {recent.length > 0 && (
+        <Card as="section" aria-label="Recently viewed" className="mt-6 p-5 sm:p-6">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-headline-sm">Recently viewed</h2>
+            <Link href="/history" className="text-body-md font-medium text-primary hover:underline">
+              Full history
+            </Link>
+          </div>
+          <ul className="divide-y divide-line">
+            {recent.map((e) => (
+              <li key={e.lessonId} className="py-2">
+                <Link href={lessonHref(e.courseId, e.lessonId)} className="font-medium text-ink hover:text-primary">
+                  {e.lessonTitle}
+                </Link>
+                <span className="block text-caption-md text-muted">{e.courseTitle}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
     </div>
   );

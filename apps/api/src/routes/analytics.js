@@ -1,0 +1,61 @@
+import { Router } from "express";
+import { ChatMessage, Comment, Content, Enrollment, Like } from "../models/index.js";
+import { authenticate, requireRole } from "../lib/auth.js";
+import { handler, ok } from "../lib/http.js";
+
+/**
+ * Tutor analytics (M9-FE-2). Every figure is counted from stored records, only for the signed-in Tutor's own published content,
+ * so one Tutor can never read another's numbers. What the platform does not record (watch time, revenue) is not reported.
+ * Completion (M9-FE-5, DOC-07 5.1.1): an enrolment is complete when every lesson of the course is in completedLessonIds;
+ * average progress = completed lessons / lessons x 100, averaged over enrolments.
+ */
+const lessonIdsOf = (c) => (c.type === "Video" ? [String(c._id)] : (c.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => l.id)));
+
+const countBy = async (Model, match, field) => new Map((await Model.aggregate([{ $match: match }, { $group: { _id: `$${field}`, n: { $sum: 1 } } }])).map((r) => [String(r._id), r.n]));
+
+export function analyticsRouter({ config }) {
+  const router = Router();
+
+  router.get(
+    "/analytics/tutor",
+    authenticate(config),
+    requireRole("tutor"),
+    handler(async (req, res) => {
+      const items = await Content.find({ ownerId: req.user._id, status: "Published" }).sort({ publishedAt: -1, updatedAt: -1 }).lean();
+      const ids = items.map((c) => String(c._id));
+      const lessonOwner = new Map(items.flatMap((c) => lessonIdsOf(c).map((l) => [l, String(c._id)])));
+
+      const [likes, questions, commentsByLesson, enrolments] = await Promise.all([
+        countBy(Like, { courseId: { $in: ids } }, "courseId"),
+        countBy(ChatMessage, { courseId: { $in: ids }, role: "user" }, "courseId"),
+        countBy(Comment, { lessonId: { $in: [...lessonOwner.keys()] } }, "lessonId"),
+        Enrollment.find({ courseId: { $in: items.filter((c) => c.type === "Course").map((c) => c._id) } }).select("courseId completedLessonIds").lean(),
+      ]);
+      const comments = new Map();
+      for (const [lessonId, n] of commentsByLesson) comments.set(lessonOwner.get(lessonId), (comments.get(lessonOwner.get(lessonId)) ?? 0) + n);
+
+      const rows = items.map((c) => {
+        const id = String(c._id);
+        const lessons = lessonIdsOf(c);
+        const row = { id, type: c.type, title: c.title, lessonCount: lessons.length, views: c.views ?? 0, likes: likes.get(id) ?? 0, comments: comments.get(id) ?? 0, askTutorQuestions: questions.get(id) ?? 0 };
+        if (c.type !== "Course") return row;
+        const mine = enrolments.filter((e) => String(e.courseId) === id);
+        const progress = mine.map((e) => (lessons.length ? lessons.filter((l) => e.completedLessonIds.includes(l)).length / lessons.length : 0));
+        return {
+          ...row,
+          enrolments: mine.length,
+          completions: progress.filter((p) => p === 1).length,
+          // null when nobody is enrolled: there is no progress to average, which is not the same as 0%.
+          averageProgress: progress.length ? Math.round((progress.reduce((a, b) => a + b, 0) / progress.length) * 100) : null,
+        };
+      });
+      const sum = (key) => rows.reduce((total, r) => total + (r[key] ?? 0), 0);
+      ok(res, {
+        items: rows,
+        totals: { published: rows.length, views: sum("views"), enrolments: sum("enrolments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions") },
+      });
+    }),
+  );
+
+  return router;
+}

@@ -71,6 +71,72 @@ export function TextField({ label, hint, error, required, className, type = "tex
   );
 }
 
+/** Labelled multi-line text input; shows a live character count when maxLength is set. */
+export function TextAreaField({ label, hint, error, required, className, rows = 5, id: idProp, value, maxLength, ...props }) {
+  const autoId = useId();
+  const id = idProp ?? autoId;
+  return (
+    <FieldWrapper id={id} label={label} hint={hint} error={error} required={required} className={className}>
+      <textarea
+        id={id}
+        rows={rows}
+        required={required}
+        value={value}
+        maxLength={maxLength}
+        aria-invalid={Boolean(error) || undefined}
+        aria-describedby={describedBy(id, error, hint)}
+        className={cn(controlBase, "resize-y py-2", error ? "border-danger" : "border-line focus:border-primary")}
+        {...props}
+      />
+      {maxLength && (
+        <p className="self-end text-caption-md text-muted" aria-hidden="true">
+          {(value ?? "").length}/{maxLength}
+        </p>
+      )}
+    </FieldWrapper>
+  );
+}
+
+/** Accessible radio group rendered as selectable cards. options: { value, label, description?, icon? }. */
+export function RadioCards({ legend, name, value, onChange, options, error, className, columns = 2 }) {
+  const errorId = useId();
+  return (
+    <fieldset className={cn("flex flex-col gap-1.5", className)} aria-describedby={error ? errorId : undefined}>
+      <legend className="mb-1.5 text-body-md font-medium text-ink">
+        {legend} <span className="text-danger">*</span>
+      </legend>
+      <div className={cn("grid gap-3", columns === 2 && "sm:grid-cols-2")}>
+        {options.map(({ value: optionValue, label, description, icon: Icon }) => {
+          const checked = value === optionValue;
+          return (
+            <label
+              key={optionValue}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30",
+                checked ? "border-primary bg-primary/5" : "border-line hover:border-primary/50",
+              )}
+            >
+              <input type="radio" name={name} value={optionValue} checked={checked} onChange={() => onChange(optionValue)} className="mt-1 accent-primary" />
+              <span>
+                <span className="flex items-center gap-1.5 font-medium text-ink">
+                  {Icon && <Icon className="size-4" aria-hidden="true" />}
+                  {label}
+                </span>
+                {description && <span className="mt-0.5 block text-caption-md text-muted">{description}</span>}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+      {error && (
+        <p id={errorId} className="text-caption-md font-medium text-danger-fg" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
 export function SelectField({ label, hint, error, required, className, options, id: idProp, ...props }) {
   const autoId = useId();
   const id = idProp ?? autoId;

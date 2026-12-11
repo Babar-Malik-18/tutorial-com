@@ -1,0 +1,216 @@
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { loadConfig } from "../src/config.js";
+import { ApiError } from "../src/lib/errors.js";
+import { LIMITATION_MESSAGE, createAiTutor } from "../src/lib/ai.js";
+import { hashPassword } from "../src/lib/security.js";
+import { ChatMessage, User } from "../src/models/index.js";
+import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
+
+const PASSWORD = "Strong#Pass123";
+const VTT = "WEBVTT\n\n00:00.000 --> 00:05.000\nA closure keeps its variables alive\n\n00:50.000 --> 00:55.000\nThis line is far away\n";
+let mongod;
+let app;
+let calls;
+let fake;
+const config = (over = {}) => loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR, ASKTUTOR_PER_MINUTE: "4", ...over });
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create();
+  await mongoose.connect(mongod.getUri());
+  // A fake AI service records what it is sent; the real providers are never called in tests.
+  const aiTutor = { configured: true, answer: (input) => fake(input), generate: (input) => fake(input) };
+  app = createApp({ config: config(), aiTutor, logger: { error: () => {} } });
+});
+afterAll(async () => {
+  await mongoose.disconnect();
+  await mongod.stop();
+});
+beforeEach(async () => {
+  calls = [];
+  fake = async (input) => {
+    calls.push(input);
+    return "A closure is a function that remembers the variables around it.";
+  };
+  await mongoose.connection.db.dropDatabase();
+  await Promise.all(Object.values(mongoose.models).map((m) => m.createIndexes()));
+});
+
+const cookieValue = (res, name) => (res.headers["set-cookie"] ?? []).map((c) => c.split(";")[0]).find((c) => c.startsWith(`${name}=`))?.split("=")[1];
+const makeUser = async (email, roles, extra = {}) => User.create({ name: extra.name ?? email.split("@")[0], email, passwordHash: await hashPassword(PASSWORD), emailVerified: true, roles, ...extra });
+async function signIn(email, target = app) {
+  const agent = request.agent(target);
+  const res = await agent.post("/api/v1/auth/login").send({ email, password: PASSWORD }).expect(200);
+  const csrf = cookieValue(res, "csrf");
+  const call = (method, path, body) => {
+    const r = agent[method](`/api/v1${path}`).set("x-csrf-token", csrf);
+    return body === undefined ? r : r.send(body);
+  };
+  return { get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b) };
+}
+async function world() {
+  await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+  await makeUser("admin@example.com", ["student", "admin"]);
+  const checker = await makeUser("checker@example.com", ["student", "checker"]);
+  await makeUser("ann@example.com", ["student"], { name: "Ann Secret-Name" });
+  await makeUser("bob@example.com", ["student"]);
+  return { tutor: await signIn("tutor@example.com"), admin: await signIn("admin@example.com"), checker: await signIn("checker@example.com"), ann: await signIn("ann@example.com"), bob: await signIn("bob@example.com"), checkerId: String(checker._id) };
+}
+async function publish(w, body) {
+  const sub = (await w.tutor.post("/content", { ...body, submit: true }).expect(201)).body.data;
+  await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checkerId }).expect(200);
+  await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Clear and accurate content." }).expect(200);
+  await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);
+  return sub.id;
+}
+async function videoWithSubtitles(w) {
+  const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+  const body = await fill(w.tutor, { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript" });
+  return publish(w, { ...body, subtitles: { mode: "upload", tracks: [{ uploadId: en.uploadId }] } });
+}
+const course = { type: "Course", title: "Python for Beginners", description: "Learn the basics of Python programming.", categoryId: "python", level: "Beginner", priceMinor: 0, sections: [{ title: "Start", lessons: [{ title: "Hello", isFreePreview: true }, { title: "Variables" }] }] };
+
+describe("AskTutor (M6-FE-1…9)", () => {
+  it("answers with the lesson as context, in the chosen language, and keeps the conversation", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    expect((await w.ann.get("/asktutor/status").expect(200)).body.data.available).toBe(true);
+    const res = await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "What is a closure?", phrase: "keeps its variables alive", language: "ur", time: 3 }).expect(201);
+    expect(res.body.data.items.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(res.body.data.items[1].text).toMatch(/remembers the variables/);
+    const [sent] = calls;
+    expect(sent.system).toMatch(/Closures in JavaScript/);
+    expect(sent.system).toMatch(/A closure keeps its variables alive/); // the transcript around the current moment
+    expect(sent.system).not.toMatch(/This line is far away/); // outside ±30 s
+    expect(sent.system).toMatch(/reply in Urdu/);
+    expect(sent.messages.at(-1).content).toMatch(/About this phrase from the lesson: "keeps its variables alive"/);
+    expect(JSON.stringify(sent)).not.toMatch(/Secret-Name|ann@example\.com/); // no personal data leaves the server (NFR-16)
+
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "And a second question?" }).expect(201);
+    expect(calls[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]); // earlier turns are remembered
+    const history = (await w.ann.get(`/asktutor/history?lessonId=${id}`).expect(200)).body.data.items;
+    expect(history).toHaveLength(4);
+    expect((await w.bob.get(`/asktutor/history?lessonId=${id}`).expect(200)).body.data.items).toEqual([]); // private to each student
+  });
+
+  it("validates questions and languages, and follows the lesson's access rule", async () => {
+    const w = await world();
+    const id = await publish(w, await fill(w.tutor, course));
+    const lessons = (await request(app).get(`/api/v1/catalog/courses/${id}`)).body.data.sections[0].lessons;
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: lessons[0].id, question: "" }).expect(400);
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: lessons[0].id, question: "x".repeat(501) }).expect(400);
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: lessons[0].id, question: "Hi", language: "fr" }).expect(400);
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: lessons[0].id, question: "About the free preview?" }).expect(201);
+    expect((await w.ann.post("/asktutor/messages", { courseId: id, lessonId: lessons[1].id, question: "Locked lesson?" }).expect(403)).body.error.code).toBe("FORBIDDEN");
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: "nope", question: "Missing?" }).expect(404);
+    await request(app).get("/api/v1/asktutor/status").expect(401);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a refusal or failure shows the limitation message and stores nothing", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    fake = async () => {
+      throw new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE);
+    };
+    const res = await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Something" }).expect(502);
+    expect(res.body.error).toMatchObject({ code: "AI_LIMITATION", message: LIMITATION_MESSAGE });
+    expect(await ChatMessage.countDocuments()).toBe(0);
+  });
+
+  it("only the asker rates an answer, with a supported rating", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const answer = (await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Q?" }).expect(201)).body.data.items[1];
+    await w.ann.put(`/asktutor/messages/${answer.id}/rating`, { rating: "great" }).expect(400);
+    await w.bob.put(`/asktutor/messages/${answer.id}/rating`, { rating: "helpful" }).expect(404);
+    expect((await w.ann.put(`/asktutor/messages/${answer.id}/rating`, { rating: "helpful" }).expect(200)).body.data.rating).toBe("helpful");
+  });
+
+  it("limits how often one user can ask", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    // Rejected before the AI call, so these do not use up the quota.
+    for (let i = 0; i < 3; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "" }).expect(400);
+    for (let i = 0; i < 4; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: `Q${i}` }).expect(201);
+    expect((await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "One too many" }).expect(429)).body.error.code).toBe("RATE_LIMITED");
+    await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Bob is separate" }).expect(201);
+  });
+
+  it("without an AI key the service says it is not set up", async () => {
+    expect(createAiTutor(config()).configured).toBe(false);
+    expect(createAiTutor(config({ GEMINI_API_KEY: "k" })).provider).toBe("gemini");
+    const bare = createApp({ config: config(), logger: { error: () => {} } });
+    await makeUser("solo@example.com", ["student"]);
+    const solo = await signIn("solo@example.com", bare);
+    expect((await solo.get("/asktutor/status").expect(200)).body.data.available).toBe(false);
+    expect((await solo.post("/asktutor/messages", { courseId: "a".repeat(24), lessonId: "a".repeat(24), question: "Hello?" }).expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("subtitle translation (M7-FE-3)", () => {
+  const translateTo = (agent, uploadId, language) => agent.post(`/uploads/subtitle/${uploadId}/translate`, { language });
+
+  it("translates the Tutor's own track, keeps the timings, and stores it as a new subtitle upload", async () => {
+    const w = await world();
+    const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").set("x-file-name", "closures.vtt").send(VTT).expect(201)).body.data;
+    fake = async (input) => {
+      calls.push(input);
+      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `UR: ${line} --> \n\n injected`));
+    };
+    const res = (await translateTo(w.tutor, en.uploadId, "ur").expect(201)).body.data;
+    expect(res).toMatchObject({ kind: "subtitle", language: "ur", name: "closures.ur.vtt", translatedFrom: "en", cues: 2 });
+    expect(calls[0].json).toBe(true);
+    expect(calls[0].system).toMatch(/from English into Urdu/);
+    expect(JSON.parse(calls[0].messages[0].content)).toEqual(["A closure keeps its variables alive", "This line is far away"]);
+
+    // The new track can be used in a submission like an uploaded one, and its text is safe WebVTT.
+    const id = await publish(w, { ...(await fill(w.tutor, { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript" })), subtitles: { mode: "upload", tracks: [{ uploadId: en.uploadId }, { uploadId: res.uploadId }] } });
+    const vtt = (await w.ann.get(`/media/${res.uploadId}`).buffer(true).parse((r, cb) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => cb(null, d)); }).expect(200)).body;
+    expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nUR: A closure keeps its variables alive →\ninjected\n\n00:00:50.000 --> 00:00:55.000\nUR: This line is far away →\ninjected\n");
+    expect(id).toBeTruthy();
+  });
+
+  it("rejects other people's files, the same language, unsupported languages and incomplete translations", async () => {
+    const w = await world();
+    await makeUser("tutor2@example.com", ["student", "tutor"], { tutorId: "t-two" });
+    const other = await signIn("tutor2@example.com");
+    const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    await translateTo(w.ann, en.uploadId, "ur").expect(403); // not a Tutor
+    await translateTo(other, en.uploadId, "ur").expect(404); // not theirs
+    await translateTo(w.tutor, en.uploadId, "en").expect(400);
+    await translateTo(w.tutor, en.uploadId, "fr").expect(400);
+    await translateTo(w.tutor, "not-an-id", "ur").expect(404);
+    expect(calls).toHaveLength(0);
+    fake = async () => JSON.stringify(["only one line"]);
+    expect((await translateTo(w.tutor, en.uploadId, "ur").expect(502)).body.error.code).toBe("AI_LIMITATION");
+  });
+
+  it("reuses an earlier translation, and charges a daily budget in subtitle lines before calling the AI", async () => {
+    const budgetApp = createApp({ config: config({ TRANSLATE_CUES_PER_DAY: "3" }), aiTutor: { configured: true, answer: (i) => fake(i), generate: (i) => fake(i) }, logger: { error: () => {} } });
+    await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+    const tutor = await signIn("tutor@example.com", budgetApp);
+    const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    fake = async (input) => {
+      calls.push(input);
+      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `T: ${line}`));
+    };
+    const first = (await translateTo(tutor, en.uploadId, "ur").expect(201)).body.data;
+    const again = (await translateTo(tutor, en.uploadId, "ur").expect(200)).body.data;
+    expect(again).toMatchObject({ uploadId: first.uploadId, reused: true });
+    expect(calls).toHaveLength(1);
+    // 2 lines used of 3: another 2-line translation is over budget and never reaches the AI.
+    expect((await translateTo(tutor, en.uploadId, "hi").expect(429)).body.error.code).toBe("RATE_LIMITED");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("says translation is not set up when there is no AI key", async () => {
+    const plain = createApp({ config: config(), logger: { error: () => {} } });
+    await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+    const tutor = await signIn("tutor@example.com", plain);
+    const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
+    expect((await translateTo(tutor, en.uploadId, "ur").expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});

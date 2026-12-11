@@ -66,3 +66,9 @@ desktop.ini
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# ── Uploaded videos and subtitles (local storage) ─────
+apps/api/uploads/
+
+# Playwright MCP screenshots and logs
+.playwright-mcp/

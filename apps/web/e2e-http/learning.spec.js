@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { signIn, signOut, watchErrors } from "../e2e/helpers";
+import { apiAs, courseBody, publishContent } from "./support";
+
+/** Enrolment, progress and engagement are stored on the server (M5-FE-1…3, M4-FE-2…4): a brand-new browser sees them after signing in. */
+test.describe.configure({ mode: "serial" });
+
+test.describe("learning and engagement use the real API", () => {
+  let courseId;
+  test.beforeAll(async () => {
+    courseId = await publishContent(courseBody("Learning Flow Python"));
+  });
+
+  test("a student enrols, completes a lesson, likes, comments and saves it; all of it is on the server", async ({ page, browser }) => {
+    const errors = watchErrors(page);
+    await signIn(page, "student");
+    await page.goto(`/courses/${courseId}`);
+    await expect(page.getByRole("heading", { name: "Learning Flow Python", level: 1 })).toBeVisible();
+    await page.getByRole("button", { name: "Enrol for free" }).click();
+    await expect(page.getByText("You're enrolled!")).toBeVisible();
+    await expect(page.getByText("0 of 2 lessons completed")).toBeVisible();
+
+    await page.getByRole("link", { name: "Start course" }).click();
+    await expect(page).toHaveURL(/\/learn\//);
+    await page.getByRole("button", { name: "Mark as completed and continue" }).click();
+    await page.goBack();
+
+    // Like, comment and save to the default playlist on the first lesson.
+    await page.goto(`/courses/${courseId}`);
+    await expect(page.getByText("1 of 2 lessons completed")).toBeVisible();
+    await page.getByRole("link", { name: /Open\s*: Welcome to the course/ }).click();
+    await expect(page.getByRole("button", { name: /^Like · 0$/ })).toBeVisible();
+    await page.getByRole("button", { name: /^Like · 0$/ }).click();
+    await expect(page.getByRole("button", { name: /^Liked · 1$/ })).toBeVisible();
+    await page.getByLabel("Add a comment").fill("Great first lesson");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expect(page.getByText("Great first lesson")).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved to your playlist.")).toBeVisible();
+
+    // The server holds it: a brand-new browser (no localStorage, no cookies) signs in and sees everything.
+    const fresh = await browser.newContext();
+    const other = await fresh.newPage();
+    await signIn(other, "student");
+    await other.goto("/my-courses");
+    await expect(other.getByText("Learning Flow Python").first()).toBeVisible();
+    await other.goto(`/courses/${courseId}`);
+    await expect(other.getByText("1 of 2 lessons completed")).toBeVisible();
+    await other.goto("/history");
+    await expect(other.getByText("Welcome to the course").first()).toBeVisible();
+    await other.goto("/playlists");
+    await expect(other.getByText("Welcome to the course").first()).toBeVisible();
+    await other.goto("/liked");
+    await expect(other.getByText("Welcome to the course").first()).toBeVisible();
+    await fresh.close();
+
+    // The counters are real: one student, one view.
+    const detail = await (await apiAs("student")).get(`/catalog/courses/${courseId}`);
+    expect(detail.data.enrolledCount).toBe(1);
+    expect(detail.data.views).toBeGreaterThanOrEqual(1);
+    expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
+  });
+
+  test("another student's progress is separate, and a signed-out visitor cannot use the learning API", async ({ page, request }) => {
+    expect((await request.get("http://localhost:4000/api/v1/learning")).status()).toBe(401);
+    await signIn(page, "tutor"); // a second account: a Tutor is also a Student
+    await page.goto(`/courses/${courseId}`);
+    await expect(page.getByText(/lessons? completed/)).toHaveCount(0);
+    await signOut(page);
+  });
+
+  test("a paid course cannot be bought: the checkout says payments are not enabled and enrols nothing", async ({ page }) => {
+    const paidId = await publishContent(courseBody("Learning Flow Paid", { priceMinor: 1999 }));
+    await signIn(page, "student");
+    await page.goto(`/checkout/${paidId}`);
+    await expect(page.getByText("Card payments are not enabled yet")).toBeVisible();
+    await expect(page.getByLabel(/card number/i)).toHaveCount(0);
+    const mine = await (await apiAs("student")).get("/learning");
+    expect(Object.keys(mine.data.enrollments)).not.toContain(paidId);
+  });
+});
