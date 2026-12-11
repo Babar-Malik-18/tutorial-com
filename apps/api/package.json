@@ -30,7 +30,7 @@
     "@eslint/js": "^10.0.0",
     "eslint": "^10",
     "globals": "^16.0.0",
-    "mongodb-memory-server": "^10.0.0",
+    "mongodb-memory-server": "^12.0.0",
     "supertest": "^7.0.0",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
