@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { Badge, Card } from "@/components/ui/display";
+import { ChangeEmail } from "./ChangeEmail";
 
 const ROLE_LABEL = { student: "Student", tutor: "Tutor", checker: "Content Checker", admin: "Administrator" };
 
@@ -19,7 +20,9 @@ export function AccountInfo() {
             {user.email}
             <Badge tone={user.emailVerified === false ? "warning" : "success"}>{user.emailVerified === false ? "Not verified" : "Verified"}</Badge>
           </dd>
-          <dd className="text-caption-md text-muted">The email address can&apos;t be changed here.</dd>
+          <dd>
+            <ChangeEmail currentEmail={user.email} />
+          </dd>
         </div>
         <div>
           <dt className="text-caption-md text-muted">Roles</dt>

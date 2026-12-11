@@ -30,12 +30,13 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },
     attempts: { type: Number, default: 0 },
+    newEmail: { type: String, default: null }, // for an email change: the address the code was sent to
   },
   { timestamps: true },
 );

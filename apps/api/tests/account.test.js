@@ -7,14 +7,16 @@ import { loadConfig } from "../src/config.js";
 import { hashPassword, sha256 } from "../src/lib/security.js";
 import { AuthToken, ChatMessage, Content, Enrollment, Session, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR } from "./helpers.js";
+import { createDevMailer, renderMessage } from "../src/lib/mailer.js";
 
 const PASSWORD = "Strong#Pass123";
 let mongod;
 let app;
+const mailer = createDevMailer();
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();
   await mongoose.connect(mongod.getUri());
-  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR }), logger: { error: () => {} } });
+  app = createApp({ config: loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR }), mailer, logger: { error: () => {} } });
 });
 afterAll(async () => {
   await mongoose.disconnect();
@@ -82,6 +84,57 @@ describe("sessions (M1-FE-5)", () => {
     expect(guesses.filter((r) => r.status === 400).length).toBeLessThanOrEqual(5);
     expect((await ann.del("/account", { password: PASSWORD })).status).toBe(429); // locked, even with the right password
     expect(await User.countDocuments()).toBe(1);
+  });
+});
+
+describe("changing the account email (M2-FE-4)", () => {
+  it("needs the password and a code sent to the new address; then signs out other devices and tells the old address", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    await makeUser("taken@example.com", ["student"]);
+    const laptop = await signIn("ann@example.com");
+    const phone = await signIn("ann@example.com");
+    mailer.outbox.length = 0;
+
+    let r = await laptop.post("/auth/change-email", { newEmail: "taken@example.com", password: PASSWORD });
+    expect(r.body.error.details.newEmail).toMatch(/Another account/);
+    r = await laptop.post("/auth/change-email", { newEmail: "new@example.com", password: "wrong" });
+    expect(r.body.error.details.password).toMatch(/not your password/);
+    expect(mailer.outbox).toHaveLength(0);
+
+    r = await laptop.post("/auth/change-email", { newEmail: "New@Example.com", password: PASSWORD });
+    expect(r.status).toBe(200);
+    expect(r.body.data.pendingEmail).toBe("new@example.com");
+    expect((await laptop.get("/auth/change-email")).body.data.pendingEmail).toBe("new@example.com");
+    const sent = mailer.outbox.find((m) => m.kind === "email-change");
+    expect(sent.to).toBe("new@example.com");
+    expect(renderMessage(sent, "http://localhost:3000").html).toContain(sent.code);
+
+    expect((await laptop.post("/auth/change-email/confirm", { code: sent.code === "000000" ? "111111" : "000000" })).body.error.message).toMatch(/incorrect/);
+    r = await laptop.post("/auth/change-email/confirm", { code: sent.code });
+    expect(r.status).toBe(200);
+    expect(r.body.data.user.email).toBe("new@example.com");
+    expect((await User.findOne({ email: "new@example.com" })).emailVerified).toBe(true);
+    expect(mailer.outbox.find((m) => m.kind === "email-changed")).toMatchObject({ to: "ann@example.com", newEmail: "new@example.com" });
+    await phone.get("/auth/me").expect(401); // other devices are signed out at once
+    expect((await laptop.get("/auth/me")).body.data.user.email).toBe("new@example.com");
+    await request(app).post("/api/v1/auth/login").send({ email: "ann@example.com", password: PASSWORD }).expect(401);
+    await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+  });
+
+  it("a code is single-use, can be cancelled, and expires with too many wrong guesses", async () => {
+    await makeUser("ann@example.com", ["student"]);
+    const ann = await signIn("ann@example.com");
+    mailer.outbox.length = 0;
+    await ann.post("/auth/change-email", { newEmail: "new@example.com", password: PASSWORD });
+    await ann.del("/auth/change-email").then((r) => expect(r.status).toBe(200));
+    const code = mailer.outbox[0].code;
+    expect((await ann.post("/auth/change-email/confirm", { code })).status).toBe(400);
+    await ann.post("/auth/change-email", { newEmail: "new@example.com", password: PASSWORD });
+    const fresh = mailer.outbox[0].code;
+    const wrong = fresh === "999999" ? "888888" : "999999";
+    for (let i = 0; i < 5; i += 1) await ann.post("/auth/change-email/confirm", { code: wrong });
+    expect((await ann.post("/auth/change-email/confirm", { code: fresh })).status).toBe(400); // spent after five wrong guesses
+    expect((await User.findOne({ email: "ann@example.com" })).email).toBe("ann@example.com");
   });
 });
 

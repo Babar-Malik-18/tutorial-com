@@ -5,6 +5,7 @@ import { ApiError, badRequest } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { recordActivity } from "../lib/notify.js";
 import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyPassword } from "../lib/security.js";
+import { confirmPassword } from "../lib/lockout.js";
 import { passwordIssues } from "../lib/password.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, publicUser, requireCsrf } from "../lib/auth.js";
 
@@ -30,6 +31,8 @@ const emailBody = z.object({ email });
 const tokenBody = z.object({ token: z.string().min(10) });
 const resetBody = z.object({ token: z.string().min(10), password });
 const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password });
+const changeEmailBody = z.object({ newEmail: email, password: z.string().min(1, "Enter your password.").max(200) });
+const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code.") });
 
 function tokenProblem(token, now = new Date()) {
   if (!token || token.usedAt) return new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
@@ -37,9 +40,27 @@ function tokenProblem(token, now = new Date()) {
   return null;
 }
 
-async function issueToken(type, user, secret, ttl) {
+async function issueToken(type, user, secret, ttl, extra = {}) {
   await AuthToken.updateMany({ type, userId: user._id, usedAt: null }, { usedAt: new Date() }); // a new code replaces older ones
-  await AuthToken.create({ type, userId: user._id, hash: sha256(`${type}:${secret}`), expiresAt: new Date(Date.now() + ttl) });
+  await AuthToken.create({ type, userId: user._id, hash: sha256(`${type}:${secret}`), expiresAt: new Date(Date.now() + ttl), ...extra });
+}
+
+/**
+ * Checks a 6-digit code against the latest token and consumes it. Attempts are counted atomically before comparing, so
+ * parallel guesses cannot exceed the limit, and only one request can consume the code.
+ */
+async function consumeCode(latest, expectedHash) {
+  const problem = tokenProblem(latest);
+  if (problem) throw problem;
+  const counted = await AuthToken.findOneAndUpdate({ _id: latest._id, usedAt: null, attempts: { $lt: MAX_CODE_ATTEMPTS } }, { $inc: { attempts: 1 } }, { returnDocument: "after" });
+  if (!counted) throw new ApiError(400, "TOKEN_INVALID", "Too many incorrect attempts. Request a new code.");
+  if (counted.hash !== expectedHash) {
+    const spent = counted.attempts >= MAX_CODE_ATTEMPTS;
+    if (spent) await AuthToken.updateOne({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
+    throw new ApiError(400, "TOKEN_INVALID", spent ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+  }
+  const consumed = await AuthToken.findOneAndUpdate({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
+  if (!consumed) throw new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
 }
 
 /** Auth endpoints (M1-FE-1/2/3/5/6). Email is only written to the dev mailer: no real email is sent. */
@@ -94,23 +115,7 @@ export function authRouter({ config, mailer }) {
       const { email: address, code } = parse(verifyBody, req.body);
       const user = await User.findOne({ email: address });
       const latest = user && (await AuthToken.findOne({ type: "verify", userId: user._id, usedAt: null }).sort({ createdAt: -1 }));
-      const problem = tokenProblem(latest);
-      if (problem) throw problem;
-      // Count the attempt atomically before comparing, so parallel guesses cannot exceed the limit.
-      const counted = await AuthToken.findOneAndUpdate(
-        { _id: latest._id, usedAt: null, attempts: { $lt: MAX_CODE_ATTEMPTS } },
-        { $inc: { attempts: 1 } },
-        { returnDocument: "after" },
-      );
-      if (!counted) throw new ApiError(400, "TOKEN_INVALID", "Too many incorrect attempts. Request a new code.");
-      if (counted.hash !== sha256(`verify:${address}:${code}`)) {
-        const spent = counted.attempts >= MAX_CODE_ATTEMPTS;
-        if (spent) await AuthToken.updateOne({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
-        throw new ApiError(400, "TOKEN_INVALID", spent ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
-      }
-      // Consume the code conditionally: only one concurrent request can win.
-      const consumed = await AuthToken.findOneAndUpdate({ _id: counted._id, usedAt: null }, { usedAt: new Date() });
-      if (!consumed) throw new ApiError(400, "TOKEN_INVALID", "This code or link is invalid or has already been used.");
+      await consumeCode(latest, sha256(`verify:${address}:${code}`));
       user.emailVerified = true;
       await user.save();
       ok(res, { user: publicUser(user) });
@@ -265,13 +270,8 @@ export function authRouter({ config, mailer }) {
     handler(async (req, res) => {
       const body = parse(changePasswordBody, req.body);
       const user = req.user;
-      if (user.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Try again in 15 minutes.");
-      if (!(await verifyPassword(body.currentPassword, user.passwordHash))) {
-        // Counted like a failed sign-in: a stolen session must not be able to guess the current password.
-        const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { failedLogins: 1 } }, { returnDocument: "after" });
-        if (updated && updated.failedLogins >= MAX_FAILED_LOGINS) await User.updateOne({ _id: user._id, failedLogins: { $gte: MAX_FAILED_LOGINS } }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
-        throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { currentPassword: "That is not your current password." });
-      }
+      // Counted like a failed sign-in: a stolen session must not be able to guess the current password.
+      await confirmPassword(user, body.currentPassword, "currentPassword");
       if (await verifyPassword(body.newPassword, user.passwordHash)) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: "Choose a password you have not used before here." });
       user.passwordHash = await hashPassword(body.newPassword);
       user.failedLogins = 0;
@@ -280,6 +280,105 @@ export function authRouter({ config, mailer }) {
       await startSession(res, await endAllSessions(user._id)); // other devices end at once; this one continues
       await recordActivity(user._id, "Changed password");
       ok(res);
+    }),
+  );
+
+  /*
+   * Changing the account email (M2-FE-4). The password confirms it is the owner; a code sent to the new address proves
+   * they control it. Only then does the email change: every other device is signed out, outstanding reset links end, and
+   * the old address is told, so a hijacked session cannot quietly take the account over.
+   */
+  const latestEmailToken = (userId) => AuthToken.findOne({ type: "email", userId, usedAt: null }).sort({ createdAt: -1 });
+  async function sendEmailChangeCode(user, newEmail) {
+    const recent = await AuthToken.countDocuments({ type: "email", userId: user._id, createdAt: { $gt: new Date(Date.now() - 60 * MINUTE) } });
+    if (recent >= MAX_CODES_PER_HOUR) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
+    const code = randomCode();
+    await issueToken("email", user, `${user._id}:${newEmail}:${code}`, CODE_TTL, { newEmail });
+    await mailer.send({ to: newEmail, kind: "email-change", code }); // a failure here is reported: the user is signed in and can retry
+  }
+
+  router.get(
+    "/change-email",
+    authenticate(config),
+    handler(async (req, res) => {
+      const pending = await latestEmailToken(req.user._id);
+      ok(res, { pendingEmail: pending && pending.expiresAt > new Date() ? pending.newEmail : null });
+    }),
+  );
+
+  router.post(
+    "/change-email",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const body = parse(changeEmailBody, req.body);
+      const user = req.user;
+      if (body.newEmail === user.email) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "This is already your email address." });
+      await confirmPassword(user, body.password, "password");
+      if (await User.exists({ email: body.newEmail })) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "Another account already uses this email address." });
+      try {
+        await sendEmailChangeCode(user, body.newEmail);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error("Email delivery failed (email-change).");
+        throw new ApiError(502, "EMAIL_FAILED", "We couldn't send the code to that address. Check it and try again.");
+      }
+      ok(res, { pendingEmail: body.newEmail });
+    }),
+  );
+
+  router.post(
+    "/change-email/resend",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const pending = await latestEmailToken(req.user._id);
+      if (!pending || pending.expiresAt <= new Date()) throw new ApiError(400, "TOKEN_EXPIRED", "This request has expired. Enter your new email and password again.");
+      try {
+        await sendEmailChangeCode(req.user, pending.newEmail);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error("Email delivery failed (email-change).");
+        throw new ApiError(502, "EMAIL_FAILED", "We couldn't send the code. Try again in a moment.");
+      }
+      ok(res, { pendingEmail: pending.newEmail });
+    }),
+  );
+
+  router.delete(
+    "/change-email",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      await AuthToken.updateMany({ type: "email", userId: req.user._id, usedAt: null }, { usedAt: new Date() });
+      ok(res);
+    }),
+  );
+
+  router.post(
+    "/change-email/confirm",
+    authenticate(config),
+    requireCsrf,
+    handler(async (req, res) => {
+      const { code } = parse(codeBody, req.body);
+      const user = req.user;
+      const latest = await latestEmailToken(user._id);
+      await consumeCode(latest, sha256(`email:${user._id}:${latest?.newEmail}:${code}`));
+      const oldEmail = user.email;
+      let changed;
+      try {
+        changed = await User.findOneAndUpdate({ _id: user._id, email: oldEmail }, { email: latest.newEmail, emailVerified: true }, { returnDocument: "after" });
+      } catch (error) {
+        if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account started using this email address. Choose a different one.");
+        throw error;
+      }
+      if (!changed) throw new ApiError(409, "CONFLICT", "Your email changed in the meantime. Reload the page and try again.");
+      await AuthToken.updateMany({ userId: user._id, type: { $in: ["reset", "email"] }, usedAt: null }, { usedAt: new Date() }); // links sent to the old address end
+      const fresh = await endAllSessions(user._id);
+      await startSession(res, fresh);
+      await recordActivity(user._id, "Changed email address");
+      await deliver({ to: oldEmail, kind: "email-changed", newEmail: fresh.email });
+      ok(res, { user: publicUser(fresh) });
     }),
   );
 

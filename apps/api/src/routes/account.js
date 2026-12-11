@@ -19,13 +19,11 @@ import {
   User,
   ViewMark,
 } from "../models/index.js";
-import { ApiError, badRequest } from "../lib/errors.js";
+import { ApiError } from "../lib/errors.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, REFRESH_COOKIE, authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
-import { verifyPassword } from "../lib/security.js";
+import { confirmPassword } from "../lib/lockout.js";
 
-const MAX_FAILED = 5;
-const LOCK_MS = 15 * 60_000;
 const body = z.object({ password: z.string().min(1, "Enter your password to confirm.").max(200) });
 /** Content a Tutor can lose with the account. Anything published or in review stays until an Admin removes it. */
 const DISPOSABLE = ["Draft", "Rejected", "Removed"];
@@ -49,19 +47,7 @@ export function accountRouter({ config, storage }) {
     handler(async (req, res) => {
       const { password } = parse(body, req.body);
       const user = req.user;
-      // Reserve the attempt atomically before checking, so parallel guesses cannot all slip under the lockout.
-      const now = new Date();
-      const reserved = await User.findOneAndUpdate(
-        { _id: user._id, failedLogins: { $lt: MAX_FAILED }, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] },
-        { $inc: { failedLogins: 1 } },
-        { returnDocument: "after" },
-      );
-      if (!reserved) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed attempts. Try again in 15 minutes.");
-      if (!(await verifyPassword(password, user.passwordHash))) {
-        if (reserved.failedLogins >= MAX_FAILED) await User.updateOne({ _id: user._id }, { lockedUntil: new Date(Date.now() + LOCK_MS), failedLogins: 0 });
-        throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { password: "That is not your password." });
-      }
-      await User.updateOne({ _id: user._id }, { failedLogins: 0 });
+      await confirmPassword(user, password, "password");
       if (user.roles.includes("admin") || user.roles.includes("checker")) {
         throw new ApiError(403, "FORBIDDEN", "Staff accounts can't be deleted here. Ask another administrator to remove the account.");
       }

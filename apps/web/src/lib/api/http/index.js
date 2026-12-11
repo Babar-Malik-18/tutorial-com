@@ -119,6 +119,19 @@ const wired = {
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
     /** Needs the current password (M2-FE-4). The server signs out other devices and keeps this session. */
     changePassword: (currentPassword, newPassword) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
+    /** Changing the account email (M2-FE-4): password, then a code sent to the new address. Other devices are signed out. */
+    emailChange: {
+      pending: async () => (await request("/auth/change-email")).pendingEmail,
+      start: async (newEmail, password) => (await request("/auth/change-email", { method: "POST", body: { newEmail, password } })).pendingEmail,
+      resend: () => request("/auth/change-email/resend", { method: "POST", body: {} }),
+      cancel: () => request("/auth/change-email", { method: "DELETE", body: {} }),
+      async confirm(code) {
+        const { user } = await request("/auth/change-email/confirm", { method: "POST", body: { code } });
+        const session = readKey(SESSION_KEY, null);
+        if (session) putCache(SESSION_KEY, { ...session, user: { ...session.user, ...user } });
+        return user;
+      },
+    },
     requestPasswordReset: (email) => request("/auth/forgot-password", { method: "POST", body: { email } }),
     checkResetToken: (token) => request("/auth/reset-password/check", { method: "POST", body: { token } }).then(() => true, () => false),
     resetPassword: (token, password) => request("/auth/reset-password", { method: "POST", body: { token, password } }),
