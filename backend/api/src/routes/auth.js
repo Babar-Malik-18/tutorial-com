@@ -9,7 +9,7 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
-import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireCsrf } from "../lib/auth.js";
+import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf } from "../lib/auth.js";
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -176,6 +176,7 @@ export function authRouter({ config, mailer }) {
   /** Rotates the refresh token. Presenting an already-used token revokes every session of that user. */
   router.post(
     "/refresh",
+    requireAllowedOrigin(config), // the refresh cookie would otherwise let another site rotate (and so end) the session
     handler(async (req, res) => {
       const presented = req.cookies?.[REFRESH_COOKIE];
       const hash = presented ? sha256(presented) : null;

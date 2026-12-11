@@ -31,6 +31,20 @@ export function clearSessionCookies(res, config) {
 /** Origins allowed to call the API with credentials: the web app's origin plus CORS_ORIGINS. */
 export const allowedOrigins = (config) => [...new Set([config.WEB_ORIGIN, ...(config.CORS_ORIGINS ?? [])].map((o) => new URL(o).origin))];
 
+/**
+ * Refuses browser requests sent from pages on other sites. Browsers always send Origin on a cross-site POST, so a
+ * forged form or fetch is turned away; clients without an Origin header (not browsers) are unaffected. Used where no
+ * CSRF token can be required, such as rotating the refresh token.
+ */
+export function requireAllowedOrigin(config) {
+  const allowed = new Set(allowedOrigins(config));
+  return (req, _res, next) => {
+    const origin = req.get("origin");
+    if (!origin || allowed.has(origin)) return next();
+    next(forbidden("The request could not be verified. Reload the page and try again."));
+  };
+}
+
 const safeEqual = (a, b) => {
   const x = Buffer.from(String(a ?? ""));
   const y = Buffer.from(String(b ?? ""));

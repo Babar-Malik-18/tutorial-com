@@ -129,6 +129,10 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     expect(other.headers["access-control-allow-origin"]).toBe("https://other.example.org");
     const stranger = await request(remote).get("/api/v1/health").set("Origin", "https://evil.example.com");
     expect(stranger.headers["access-control-allow-origin"]).toBeUndefined();
+    // A forged cross-site POST cannot rotate (and so end) the session; the web app's own origin can.
+    const refreshJar = `refresh=${cookieValue(login, "refresh")}`;
+    await request(remote).post("/api/v1/auth/refresh").set("Origin", "https://evil.example.com").set("Cookie", refreshJar).expect(403);
+    await request(remote).post("/api/v1/auth/refresh").set("Origin", "https://web.example.org").set("Cookie", refreshJar).expect(200);
     const out = await request(remote).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", token).expect(200);
     expect(out.headers["x-csrf-token"]).toBeUndefined();
     expect(out.headers["set-cookie"].find((c) => c.startsWith("access="))).toMatch(/Partitioned/i); // cleared with matching attributes
