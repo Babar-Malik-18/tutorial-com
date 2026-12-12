@@ -9,6 +9,7 @@ import { GRANTS_KEY, createAccountApi } from "./account";
 import { createFinanceApi } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
+import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
@@ -275,17 +276,19 @@ export const tutorApplications = {
     return application;
   },
   /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
-  async decide(applicationId, { decision, note }) {
+  async decide(applicationId, { decision, note, criteriaMet = [] }) {
     await wait();
     const apps = readKey(APPS_KEY, EMPTY_LIST);
     const app = apps.find((a) => a.id === applicationId);
     if (!app) throw new ApiError("NOT_FOUND", "The application could not be found.");
     if (app.status !== "Pending") throw new ApiError("INVALID_STATE", "This application has already been decided.");
     if (decision !== "Approve" && decision !== "Reject") throw new ApiError("VALIDATION_ERROR", "Choose a decision.");
+    const met = [...new Set(criteriaMet)].filter((id) => TUTOR_CRITERIA_IDS.includes(id));
+    if (decision === "Approve" && met.length < TUTOR_CRITERIA_IDS.length) throw new ApiError("VALIDATION_ERROR", "Confirm every approval criterion before approving.", { criteriaMet: "Confirm every approval criterion before approving." });
     const reason = note?.trim() ?? "";
     if (decision === "Reject" && reason.length < 10) throw new ApiError("VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
     const decidedAt = new Date().toISOString();
-    writeKey(APPS_KEY, apps.map((a) => (a.id === applicationId ? { ...a, status: decision === "Approve" ? "Approved" : "Rejected", decidedAt, note: reason || null } : a)));
+    writeKey(APPS_KEY, apps.map((a) => (a.id === applicationId ? { ...a, status: decision === "Approve" ? "Approved" : "Rejected", decidedAt, note: reason || null, criteriaMet: met } : a)));
     if (decision === "Approve") {
       const user = auth.findUser(app.userId);
       const grants = readKey(GRANTS_KEY, EMPTY_OBJECT);

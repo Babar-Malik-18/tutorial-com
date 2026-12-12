@@ -112,6 +112,7 @@ _Last updated: 2026-12-12. Branch: `develop`._
 ## Open questions (supervisor)
 - Provisional security decision, not an SRS requirement: an unverified account cannot sign in until its email is verified. Needs supervisor confirmation.
 - Provisional account choices (listed under Profile, settings and notifications): picture limit, notification categories and events, activity events, no mandatory notices.
+- The Tutor application criteria were set by the owner (2026-12-12), not the supervisor. Record them in SRS v1.1 if approved.
 - J04 review criteria are not approved. The SRS (p.69) lists only *proposed* criteria, so the review form records a recommendation and comments only, with no criteria checklist.
 - D3, the final approval authority, is still unconfirmed (E-1). It is implemented as "Checker recommends, Admin decides".
 
@@ -320,6 +321,14 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - API 102/102: cross-site cookies, the header token, the origin allow-list and the Lax default.
   - Web 125/125: header token used and then cleared on sign-out.
 
+### Demo accounts in the README (2026-12-12, the owner's choice)
+- **README:** shows only the demo Student account. Staff logins are given out personally and are not published.
+- **Undone at the owner's request:**
+  - The rotation of the staff passwords was undone: the Tutor, Checker and Admin accounts use `Demo#Pass123` again.
+  - The lock on the demo Student account was reverted (8e919de reverted).
+- **Known risk, accepted by the owner:** the shared password is in the public seed.js and git history, so anyone who guesses a staff email can sign in.
+- **Staff emails renamed (`npm run rename-account`):** the Tutor, both Checkers and the Admin no longer use the obvious demo addresses. The new emails are not recorded in the repository; the owner has them. seed.js keeps the old addresses, for local and test databases only.
+
 ### Render deployment live (2026-12-12)
 - **Services:** the Blueprint was applied from develop. There are three free Singapore services:
   - web: https://tutorial-com-web.onrender.com
@@ -334,13 +343,24 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Live:** https://babar-malik-18.github.io/tutorial-com/ (mock mode). Checked: login, explore and a course page, with no errors.
 - **Secrets:** a scan of the full git history found no keys and no .env files.
 
+### Polish pass (2026-12-12)
+- **Sign-in page:** the demo-account buttons and credentials are removed in every mode.
+- **Checker:** Review queue (/checker/queue) and Reviewed history (/checker/history) are separate pages. The dashboard shows the KPIs, the next 3 items and links to both (M9-FE-4, J01/J02/J06).
+- **Tutor application criteria (owner-defined, Admin-only):** six checks (identity, expertise, experience, sample, communication, conduct) in `TUTOR_CRITERIA` (API constants and `frontend/src/lib/tutorCriteria.js`).
+  - The Admin must tick all six to approve; the API refuses an approval without them (400).
+  - The ticked list is stored on the application and returned to Admins only, never to the applicant.
+- **Social stats:** the watch pages show views, students (courses), likes, comments and "Published … ago"; comments show relative time; course cards show students. All counts are real.
+- **Sizing:** at 1024px and wider the root font size is 90%, matching the owner's preferred 90% zoom. This replaces the earlier laptop-only tweak.
+- **README:** the Student demo row plus a contact email for staff access.
+- **Checked:** API 102/102, Vitest 125/125, lint 0, build OK, mock e2e 47/47, real-API e2e 18/18.
+
 ## Unfinished or blocked
 - **Not built in the backend:** M10 payments and withdrawals (they need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
 - **Providers:** AI is configured locally (Gemini, user's key in backend/api/.env). Email is configured (Brevo SMTP). Payments and payouts are not configured. Video storage is the API's local disk, which is not durable on free hosting.
 - **Not run:** Firefox, WebKit, Lighthouse.
 - **Not built:** Report/Complaints (C09, K11; pending a scope ruling).
-- **Not deployed:** nothing is hosted yet. `render.yaml` and docs/DEPLOY_RENDER.md are ready; on the free plan, uploads are lost on restart (no persistent disk).
+- **Hosting:** live on Render (free plan). Uploads are lost on restart until Cloudinary storage is configured.
 
 ## Immediate next task
 Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Optionally: per-lesson subtitle upload and translation in the course wizard (the API already supports lesson tracks).

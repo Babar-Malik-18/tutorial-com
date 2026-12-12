@@ -146,8 +146,8 @@ const wired = {
       await refresh.applications();
       return created;
     },
-    async decide(id, { decision, note }) {
-      await request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note } });
+    async decide(id, { decision, note, criteriaMet = [] }) {
+      await request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note, criteriaMet } });
       await refresh.applications();
       await refresh.adminUsers(); // an approval adds the Tutor role
     },

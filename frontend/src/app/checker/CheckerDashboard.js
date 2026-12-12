@@ -1,6 +1,7 @@
 "use client";
 
-import { ClipboardList, Hourglass, Send } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ClipboardList, Hourglass, Send } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useSubmissions } from "@/lib/hooks";
@@ -9,14 +10,41 @@ import { Button } from "@/components/ui/Button";
 import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
-export function CheckerDashboard() {
+/** The signed-in Checker's submissions: the queue (waiting for them) and what they have reviewed. */
+function useMyReviews() {
   const { user } = useSession();
-  const all = useSubmissions();
-  const mine = all.filter((s) => s.checkerId === user.id);
-  const queue = mine.filter((s) => s.status === "WithChecker");
-  const sentToAdmin = mine.filter((s) => s.status === "AwaitingAdmin");
-  const reviewed = mine.filter((s) => s.recommendation);
+  const mine = useSubmissions().filter((s) => s.checkerId === user.id);
+  return {
+    mine,
+    queue: mine.filter((s) => s.status === "WithChecker"),
+    sentToAdmin: mine.filter((s) => s.status === "AwaitingAdmin"),
+    reviewed: mine.filter((s) => s.recommendation),
+  };
+}
 
+const queueColumns = [
+  { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+  { key: "type", header: "Type" },
+  { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
+  { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
+  { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
+  { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+  {
+    key: "action",
+    header: <span className="sr-only">Action</span>,
+    render: (s) => (
+      <Button size="sm" href={`/checker/review/${s.id}`}>
+        Review
+      </Button>
+    ),
+  },
+];
+
+const QUEUE_EMPTY = "Your queue is empty. New items appear when the administrator forwards content to you.";
+
+/** Checker dashboard (J01): the summary and what needs attention next. M9-FE-4. */
+export function CheckerDashboard() {
+  const { mine, queue, sentToAdmin, reviewed } = useMyReviews();
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Content Checker dashboard" description="Review content the administrator has forwarded to you, and send your recommendation back to the admin." />
@@ -26,35 +54,40 @@ export function CheckerDashboard() {
         <KpiCard icon={Hourglass} label="Total assigned to you" value={mine.length} />
       </div>
 
-      <h2 id="queue" className="mt-8 mb-3 scroll-mt-24 text-headline-sm">
-        Review queue
-      </h2>
-      <DataTable
-        caption="Review queue"
-        rows={queue}
-        empty="Your queue is empty. New items appear when the administrator forwards content to you."
-        columns={[
-          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
-          { key: "type", header: "Type" },
-          { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
-          { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
-          { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
-          { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
-          {
-            key: "action",
-            header: <span className="sr-only">Action</span>,
-            render: (s) => (
-              <Button size="sm" href={`/checker/review/${s.id}`}>
-                Review
-              </Button>
-            ),
-          },
-        ]}
-      />
+      <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-headline-sm">Next up</h2>
+        <Button href="/checker/queue" variant="ghost" size="sm">
+          Open the review queue <ArrowRight className="size-4" aria-hidden="true" />
+        </Button>
+      </div>
+      <DataTable caption="Next up" rows={queue.slice(0, 3)} empty={QUEUE_EMPTY} columns={queueColumns} />
+      <p className="mt-4 text-body-md text-muted">
+        You have reviewed {reviewed.length} {reviewed.length === 1 ? "submission" : "submissions"}.{" "}
+        <Link href="/checker/history" className="font-semibold text-primary hover:underline">
+          See your reviewed history
+        </Link>
+      </p>
+    </div>
+  );
+}
 
-      <h2 id="history" className="mt-8 mb-3 scroll-mt-24 text-headline-sm">
-        Reviewed by you
-      </h2>
+/** Review queue (J02): everything forwarded to this Checker and not yet reviewed. M3-FE-3. */
+export function CheckerQueue() {
+  const { queue } = useMyReviews();
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Review queue" description="Content the administrator forwarded to you. Open an item to check it against the review criteria and send your recommendation." />
+      <DataTable caption="Review queue" rows={queue} empty={QUEUE_EMPTY} columns={queueColumns} />
+    </div>
+  );
+}
+
+/** Reviewed history (J06): this Checker's recommendations and what happened to each item since. M3-FE-4. */
+export function CheckerHistory() {
+  const { reviewed } = useMyReviews();
+  return (
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Reviewed history" description="Your recommendations and the administrator's decision on each item." />
       <DataTable
         caption="Reviewed by you"
         rows={reviewed}

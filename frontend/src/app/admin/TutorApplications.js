@@ -5,7 +5,8 @@ import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { RadioCards, TextAreaField } from "@/components/ui/Field";
+import { Checkbox, RadioCards, TextAreaField } from "@/components/ui/Field";
+import { TUTOR_CRITERIA, TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
 import { Modal } from "@/components/ui/interactive";
 import { Alert, Badge } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
@@ -18,7 +19,7 @@ export function TutorApplications() {
   const applications = useStoredValue(api.tutorApplications.key, NONE);
   const categories = api.catalog.listCategories();
   const [open, setOpen] = useState(null);
-  const [form, setForm] = useState({ decision: "", note: "" });
+  const [form, setForm] = useState({ decision: "", note: "", criteriaMet: [] });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -26,6 +27,7 @@ export function TutorApplications() {
 
   const confirm = async () => {
     if (!form.decision) return setError("Choose a decision.");
+    if (form.decision === "Approve" && form.criteriaMet.length < TUTOR_CRITERIA_IDS.length) return setError("Confirm every approval criterion before approving.");
     setBusy(true);
     setError(null);
     try {
@@ -67,7 +69,7 @@ export function TutorApplications() {
                 variant={a.status === "Pending" ? "primary" : "ghost"}
                 onClick={() => {
                   setOpen(a);
-                  setForm({ decision: "", note: "" });
+                  setForm({ decision: "", note: "", criteriaMet: [] });
                   setError(null);
                 }}
               >
@@ -117,12 +119,38 @@ export function TutorApplications() {
               </p>
             )}
             {open.status !== "Pending" ? (
-              <p className="text-muted">
-                {open.status} on {formatDate(open.decidedAt)}.{open.note ? ` Reason: ${open.note}` : ""}
-              </p>
+              <>
+                <p className="text-muted">
+                  {open.status} on {formatDate(open.decidedAt)}.{open.note ? ` Reason: ${open.note}` : ""}
+                </p>
+                {open.criteriaMet && (
+                  <ul className="flex flex-col gap-1 text-body-sm" aria-label="Approval criteria recorded">
+                    {TUTOR_CRITERIA.map((c) => (
+                      <li key={c.id} className={open.criteriaMet.includes(c.id) ? "text-ink" : "text-muted line-through"}>
+                        {open.criteriaMet.includes(c.id) ? "✓ " : "✗ "}
+                        {c.label}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             ) : (
               <>
                 {error && <Alert tone="danger">{error}</Alert>}
+                <fieldset className="rounded-control border border-line p-3">
+                  <legend className="px-1 text-body-md font-semibold">Approval criteria (only you see these)</legend>
+                  <p className="mb-2 text-caption-md text-muted">Confirm each one before approving. Leave unticked what the applicant does not meet.</p>
+                  <div className="flex flex-col gap-2">
+                    {TUTOR_CRITERIA.map((c) => (
+                      <Checkbox
+                        key={c.id}
+                        label={c.label}
+                        checked={form.criteriaMet.includes(c.id)}
+                        onChange={(e) => setForm((f) => ({ ...f, criteriaMet: e.target.checked ? [...f.criteriaMet, c.id] : f.criteriaMet.filter((id) => id !== c.id) }))}
+                      />
+                    ))}
+                  </div>
+                </fieldset>
                 <RadioCards
                   legend="Decision"
                   name="app-decision"

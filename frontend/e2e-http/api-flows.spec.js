@@ -32,7 +32,7 @@ async function forward(page, title, checkerName = "Demo Content Checker") {
 
 async function checkerReview(page, title, recommendation, comments) {
   await signIn(page, "checker");
-  await page.goto("/checker");
+  await page.goto("/checker/queue");
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
   await page.getByLabel(recommendation).check();
   await page.getByLabel(/Comments for the administrator/).fill(comments);

@@ -72,3 +72,6 @@ backend/api/uploads/
 
 # Playwright MCP screenshots and logs
 .playwright-mcp/
+
+# Local notes with real credentials (never committed)
+*.local.txt

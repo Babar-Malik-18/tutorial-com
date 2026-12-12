@@ -50,7 +50,7 @@ export function CourseCard({ course, progress, href }) {
             </p>
           ) : (
             <p className="text-caption-md text-muted">
-              {formatCount(course.views)} views · {course.level} ·{" "}
+              {formatCount(course.views ?? 0)} views{course.enrolledCount ? ` · ${formatCount(course.enrolledCount)} students` : ""} · {course.level} ·{" "}
               <span className={cn("font-semibold", course.priceMinor ? "text-ink" : "text-success-fg")}>{formatPrice(course.priceMinor)}</span>
             </p>
           )}

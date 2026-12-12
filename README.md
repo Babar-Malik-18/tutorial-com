@@ -48,18 +48,17 @@ Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 **Full platform on your machine (frontend, API, language service):**
 1. Install Docker Desktop.
-2. Create `backend/api/.env` from `backend/api/.env.example` and `backend/language/.env` from `backend/language/.env.example`. At minimum, set `MONGODB_URI`, the two JWT secrets and the same `LANGUAGE_SERVICE_KEY` in both files.
+2. Create `backend/api/.env` from `backend/api/.env.example` and `backend/language/.env` from `backend/language/.env.example`. At minimum, set `MONGODB_URI`, `JWT_SECRET` and the same `LANGUAGE_SERVICE_KEY` in both files.
 3. Run `docker compose up -d --build` at the repository root.
 4. Open **http://localhost:3000**. Use `localhost`, not `127.0.0.1`: the API only accepts the address in `WEB_ORIGIN`.
 
-**Demo accounts** (fictional, created by the seed script, also accepted by the online demo):
+**Demo account** (works on the live platform and the online demo):
 
 | Role | Email | Password |
 |---|---|---|
 | Student | `student@demo.tutorial.com` | `Demo#Pass123` |
-| Tutor | `tutor@demo.tutorial.com` | `Demo#Pass123` |
-| Content Checker | `checker@demo.tutorial.com` | `Demo#Pass123` |
-| Admin | `admin@demo.tutorial.com` | `Demo#Pass123` |
+
+For Tutor, Content Checker or Admin access (IDs and passwords), email [babarmalik247.1@gmail.com](mailto:babarmalik247.1@gmail.com).
 
 ---
 

@@ -11,6 +11,7 @@
     "dev": "node --watch src/server.js",
     "seed": "node scripts/seed.js",
     "create-account": "node scripts/create-account.js",
+    "rename-account": "node --env-file-if-exists=.env scripts/rename-account.js",
     "lint": "eslint",
     "test": "vitest run"
   },

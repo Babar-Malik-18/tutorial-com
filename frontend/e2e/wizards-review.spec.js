@@ -118,7 +118,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
 
   async function checkerReview(page, title, recommendation, comments) {
     await signIn(page, "checker");
-    await page.goto("/checker");
+    await page.goto("/checker/queue");
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
     await page.getByRole("button", { name: "Send to administrator" }).click();
     await expect(page.getByText(/recommendation|comments/i).first()).toBeVisible(); // incomplete review refused
@@ -248,7 +248,7 @@ test.describe("published standalone videos (M3-FE-1, M4-FE-1)", () => {
     await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0);
     await signOut(page);
     await signIn(page, "checker");
-    await page.goto("/checker");
+    await page.goto("/checker/queue");
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
     await page.getByLabel(/^Recommend approval/).check();
     await page.getByLabel(/Comments for the administrator/).fill("Accurate and well structured for learners.");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
-import { api, API_MODE } from "@/lib/api";
+import { api } from "@/lib/api";
 import { validateLogin, safeRedirectPath } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
@@ -12,8 +12,6 @@ import { Alert, Card } from "@/components/ui/display";
 
 /** Only allow same-origin relative redirects after sign-in. */
 const safeNext = (next) => safeRedirectPath(next, typeof window === "undefined" ? undefined : window.location.origin);
-
-const ROLE_LABELS = { student: "Student", tutor: "Tutor", checker: "Content Checker", admin: "Administrator" };
 
 export function LoginForm() {
   const router = useRouter();
@@ -100,19 +98,6 @@ export function LoginForm() {
         </Link>
       </p>
 
-      {API_MODE === "mock" && (
-        <div className="mt-6 border-t border-line pt-5">
-          <p className="text-caption-md font-semibold tracking-wide text-muted uppercase">Demo accounts</p>
-          <p className="mt-1 text-caption-md text-muted">Sign in with one click to explore each role. Sample data only.</p>
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {api.auth.listDemoUsers().map((u) => (
-              <Button key={u.id} variant="secondary" size="sm" onClick={() => finish(u)}>
-                {u.roles.includes("tutor") ? "Tutor (+ Student)" : ROLE_LABELS[u.roles[0]]}
-              </Button>
-            ))}
-          </div>
-        </div>
-      )}
     </Card>
   );
 }

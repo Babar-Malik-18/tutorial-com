@@ -73,18 +73,13 @@
 }
 
 /*
- * Laptop screens (1024–1535px wide, e.g. 1366×768 or 1920×1080 at 125% scaling) get a slightly denser layout: spacing and
- * headings shrink about 8%, so pages fit at 100% zoom without the browser zoomed out. Body text stays at its normal size.
+ * Desktop and laptop screens (1024px and wider) use a 90% root size: every rem-based token (text, spacing, header,
+ * sidebar) shrinks to what the page looked like at 90% browser zoom, which reads better at 100%. It is a percentage, so a
+ * reader who raises the browser font size still gets larger text. Phones and tablets keep the full size.
  */
-@media (min-width: 1024px) and (max-width: 1535px) {
-  :root {
-    --spacing: 0.23rem;
-    --spacing-sidebar: 14rem;
-    --text-display: 1.75rem;
-    --text-display--line-height: 2.25rem;
-    --text-headline-lg: 1.375rem;
-    --text-headline-lg--line-height: 1.875rem;
-    --text-headline-md: 1.1875rem;
+@media (min-width: 1024px) {
+  html {
+    font-size: 90%;
   }
 }
 

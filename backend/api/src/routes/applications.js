@@ -5,7 +5,7 @@ import { ApiError } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
-import { CATEGORY_IDS } from "../lib/constants.js";
+import { CATEGORY_IDS, TUTOR_CRITERIA_IDS } from "../lib/constants.js";
 
 const httpsUrl = (v) => {
   try {
@@ -20,9 +20,14 @@ const applyBody = z.object({
   qualifications: z.string().trim().min(10, "Describe your qualifications or experience (at least 10 characters).").max(1000, "Keep qualifications under 1000 characters."),
   sampleUrl: z.string().trim().refine((v) => !v || httpsUrl(v), "Enter a valid link starting with https://.").nullish(),
 });
-const decisionBody = z.object({ decision: z.enum(["Approve", "Reject"], "Choose a decision."), note: z.string().trim().max(1000).optional() });
+const decisionBody = z.object({
+  decision: z.enum(["Approve", "Reject"], "Choose a decision."),
+  note: z.string().trim().max(1000).optional(),
+  criteriaMet: z.array(z.enum(TUTOR_CRITERIA_IDS)).max(TUTOR_CRITERIA_IDS.length).default([]),
+});
 
-const view = (a, user) => ({
+/** The applicant's view leaves out the Admin's checklist; the Admin's view (admin: true) includes it. */
+const view = (a, user, { admin = false } = {}) => ({
   id: String(a._id),
   userId: String(a.userId),
   applicantName: user?.name ?? "",
@@ -35,6 +40,7 @@ const view = (a, user) => ({
   submittedAt: a.createdAt.toISOString(),
   decidedAt: a.decidedAt ? a.decidedAt.toISOString() : null,
   note: a.note ?? null,
+  ...(admin && { criteriaMet: [...(a.criteriaMet ?? [])] }),
 });
 
 /** Tutor applications (D4, M1-FE-4): anyone signed in may apply; only an Admin decides. */
@@ -48,7 +54,7 @@ export function applicationsRouter({ config }) {
       const admin = req.user.roles.includes("admin");
       const { items: apps, meta } = await paginate(TutorApplication, admin ? {} : { userId: req.user._id }, { createdAt: -1 }, req.query, { defaultLimit: 500 });
       const users = new Map((await User.find({ _id: { $in: apps.map((a) => a.userId) } })).map((u) => [String(u._id), u]));
-      ok(res, { items: apps.map((a) => view(a, users.get(String(a.userId)))) }, 200, meta);
+      ok(res, { items: apps.map((a) => view(a, users.get(String(a.userId)), { admin })) }, 200, meta);
     }),
   );
 
@@ -71,10 +77,12 @@ export function applicationsRouter({ config }) {
     requireRole("admin"),
     requireCsrf,
     handler(async (req, res) => {
-      const { decision, note = "" } = parse(decisionBody, req.body);
+      const { decision, note = "", criteriaMet } = parse(decisionBody, req.body);
+      const met = [...new Set(criteriaMet)];
+      if (decision === "Approve" && met.length < TUTOR_CRITERIA_IDS.length) throw new ApiError(400, "VALIDATION_ERROR", "Confirm every approval criterion before approving.", { criteriaMet: "Confirm every approval criterion before approving." });
       if (decision === "Reject" && note.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
       const found = /^[a-f0-9]{24}$/.test(req.params.id)
-        ? await TutorApplication.findOneAndUpdate({ _id: req.params.id, status: "Pending" }, { status: decision === "Approve" ? "Approved" : "Rejected", decidedAt: new Date(), note: note || null }, { returnDocument: "after" })
+        ? await TutorApplication.findOneAndUpdate({ _id: req.params.id, status: "Pending" }, { status: decision === "Approve" ? "Approved" : "Rejected", decidedAt: new Date(), note: note || null, criteriaMet: met }, { returnDocument: "after" })
         : null;
       if (!found) {
         const exists = /^[a-f0-9]{24}$/.test(req.params.id) && (await TutorApplication.exists({ _id: req.params.id }));
@@ -93,7 +101,7 @@ export function applicationsRouter({ config }) {
         href: "/become-tutor",
       });
       await recordActivity(found.userId, decision === "Approve" ? "Tutor application approved" : "Tutor application rejected");
-      ok(res, view(found, applicant));
+      ok(res, view(found, applicant, { admin: true }));
     }),
   );
 

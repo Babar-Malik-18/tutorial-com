@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { activity, askTutor, auth, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
 import { writeKey } from "@/lib/storage/localStore";
 import { readKey } from "@/lib/storage/localStore";
+import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
 
 const state = (userId) => readKey(`tutorial-com:learning:${userId}`, { enrollments: {}, payments: [] });
 
@@ -226,7 +227,10 @@ describe("mock Tutor application workflow (D4)", () => {
 
   it("grants the Tutor role beside Student on approval", async () => {
     const app = await tutorApplications.submit(student, input);
-    await tutorApplications.decide(app.id, { decision: "Approve" });
+    // Approval needs every Admin criterion confirmed (D4).
+    await expect(tutorApplications.decide(app.id, { decision: "Approve" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: TUTOR_CRITERIA_IDS.slice(1) })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: TUTOR_CRITERIA_IDS });
     expect(auth.findUser("u-student")).toMatchObject({ roles: ["student", "tutor"], tutorId: "t-u-student" });
     await expect(tutorApplications.decide(app.id, { decision: "Reject", note: "Changed my mind later." })).rejects.toMatchObject({ code: "INVALID_STATE" });
   });
@@ -315,7 +319,7 @@ describe("mock profile, settings, privacy, notifications and activity (M2, M9)",
     const student = { id: "u-student", name: "Demo Student", email: "student@demo.tutorial.com", roles: ["student"] };
     const app = await tutorApplications.submit(student, { bio: "I have taught Python to undergraduates for five years.", languages: ["python"], qualifications: "MSc Computer Science", sampleUrl: "" });
     expect(notifications.list("u-admin")[0].title).toMatch(/New Tutor application/);
-    await tutorApplications.decide(app.id, { decision: "Approve" });
+    await tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: TUTOR_CRITERIA_IDS });
     expect(notifications.list("u-student")[0]).toMatchObject({ category: "account", title: "Your Tutor application was approved" });
   });
 
