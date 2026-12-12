@@ -5,6 +5,7 @@ import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import { errorHandler, notFound, ok } from "./lib/http.js";
 import { createDevMailer } from "./lib/mailer.js";
+import { setNotificationMailer } from "./lib/notify.js";
 import { createLanguageService } from "./lib/language.js";
 import { createSubtitleWorker } from "./lib/subtitleJobs.js";
 import { createStorage } from "./lib/storage.js";
@@ -36,6 +37,11 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1/profile/picture", express.json({ limit: "2mb" })); // pictures are the one larger body (M2-FE-5)
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  // Important notifications are also emailed (M9-FE-3). Set per request, so each app (tests make several) uses its own mailer.
+  app.use((_req, _res, next) => {
+    setNotificationMailer(mailer);
+    next();
+  });
   // Repeat the CSRF token so a frontend on another site can send it back (it cannot read this site's cookies).
   app.use((req, res, next) => {
     const token = req.cookies?.[CSRF_COOKIE];

@@ -9,7 +9,7 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
-import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf } from "../lib/auth.js";
+import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf, suspendedError } from "../lib/auth.js";
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -165,6 +165,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
         throw generic;
       }
       if (!user.emailVerified) throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+      if (user.suspendedAt) throw suspendedError(); // only after the right password, so it reveals nothing to a guesser
       user.failedLogins = 0;
       user.lockedUntil = null;
       await user.save();
@@ -191,6 +192,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const created = !user;
       if (user?.googleId && user.googleId !== profile.googleId) throw new ApiError(409, "GOOGLE_MISMATCH", "This account is linked to a different Google account. Sign in with your password instead.");
       if (user?.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-in attempts. Try again in 15 minutes.");
+      if (user?.suspendedAt) throw suspendedError();
       if (user) {
         const linking = !user.googleId;
         // An unverified account may have been registered by someone else with this address before its owner arrived
@@ -234,6 +236,10 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       }
       const user = await User.findById(session.userId);
       if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
+      if (user.suspendedAt) {
+        clearSession(res);
+        throw suspendedError();
+      }
       if ((session.sessionVersion ?? 0) !== (user.sessionVersion ?? 0)) {
         clearSession(res); // begun before a sign-out-everywhere or password change
         throw new ApiError(401, "UNAUTHENTICATED", "Your session has ended. Sign in again.");

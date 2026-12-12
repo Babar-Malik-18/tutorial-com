@@ -228,6 +228,14 @@ describe("Tutor analytics (M9-FE-2, M9-FE-5)", () => {
     expect(data.totals.averageWatchPercent).toBe(60);
     expect(data.viewsByDay.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), views: 2 });
     expect(data.totals).toMatchObject({ published: 1, views: 2, enrollments: 2, completions: 1, likes: 1, comments: 1 });
+    // A chosen range (7, 30 or 90 days) and one item; another range falls back to 30 days; someone else's item is refused.
+    const week = (await w.tutor.get(`/analytics/tutor?days=7&contentId=${id}`).expect(200)).body.data;
+    expect(week).toMatchObject({ range: 7, focus: id });
+    expect(week.viewsByDay).toHaveLength(7);
+    expect(week.viewsByDay.at(-1).views).toBe(2);
+    expect((await w.tutor.get("/analytics/tutor?days=12").expect(200)).body.data.viewsByDay).toHaveLength(30);
+    expect((await w.tutor.get("/analytics/tutor?days=90").expect(200)).body.data.viewsByDay).toHaveLength(90);
+    await w.tutor.get("/analytics/tutor?contentId=000000000000000000000000").expect(404);
 
     // Another Tutor sees only their own (empty) analytics.
     await makeUser("tutor2@example.com", ["student", "tutor"], { name: "Grace", tutorId: "t-grace" });

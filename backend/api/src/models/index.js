@@ -16,6 +16,8 @@ const userSchema = new Schema(
     googleId: { type: String, default: null, index: { unique: true, partialFilterExpression: { googleId: { $type: "string" } } } }, // linked Google account (sign in with Google)
     failedLogins: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
+    suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
+    suspendReason: { type: String, default: "", maxlength: 300 },
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
@@ -25,7 +27,7 @@ const userSchema = new Schema(
     picture: { type: String, default: null },
     preferences: { language: { type: String, default: "en" }, categories: { type: [String], default: [] } },
     privacy: { profileVisible: { type: Boolean, default: true }, showLearning: { type: Boolean, default: false } },
-    notificationPrefs: { content: { type: Boolean, default: true }, account: { type: Boolean, default: true }, course: { type: Boolean, default: true } },
+    notificationPrefs: { content: { type: Boolean, default: true }, account: { type: Boolean, default: true }, course: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
   },
   { timestamps: true },
 );

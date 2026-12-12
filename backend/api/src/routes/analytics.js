@@ -2,6 +2,7 @@ import { Router } from "express";
 import { ChatMessage, Comment, Content, Enrollment, Like, ViewEvent, WatchProgress } from "../models/index.js";
 import { authenticate, requireRole } from "../lib/auth.js";
 import { handler, ok } from "../lib/http.js";
+import { ApiError } from "../lib/errors.js";
 
 /**
  * Tutor analytics (M9-FE-2). Every figure is counted from stored records, only for the signed-in Tutor's own published content,
@@ -13,19 +14,20 @@ import { handler, ok } from "../lib/http.js";
  */
 const lessonIdsOf = (c) => (c.type === "Video" ? [String(c._id)] : (c.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => l.id)));
 
-export const DAYS = 30;
+export const DAYS = 30; // the default range
+export const RANGES = [7, 30, 90]; // the ranges a Tutor can choose for views per day
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayOf = (date) => date.toISOString().slice(0, 10);
 
-/** The last DAYS UTC days, oldest first, each with its count of views (0 when none). */
-async function viewsByDay(ownerId, now = new Date()) {
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (DAYS - 1) * DAY_MS);
+/** The last `days` UTC days, oldest first, each with its count of views (0 when none); one content item, or all of the owner's. */
+async function viewsByDay(ownerId, { days = DAYS, contentId = null } = {}, now = new Date()) {
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (days - 1) * DAY_MS);
   const counted = await ViewEvent.aggregate([
-    { $match: { ownerId, at: { $gte: start } } },
+    { $match: { ownerId, at: { $gte: start }, ...(contentId && { contentId }) } },
     { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$at" } }, n: { $sum: 1 } } },
   ]);
   const byDay = new Map(counted.map((r) => [r._id, r.n]));
-  return Array.from({ length: DAYS }, (_, i) => {
+  return Array.from({ length: days }, (_, i) => {
     const day = dayOf(new Date(start.getTime() + i * DAY_MS));
     return { day, views: byDay.get(day) ?? 0 };
   });
@@ -41,17 +43,22 @@ export function analyticsRouter({ config }) {
     authenticate(config),
     requireRole("tutor"),
     handler(async (req, res) => {
+      // ?days=7|30|90 picks the range of views per day; ?contentId= narrows it to one of the Tutor's published items.
+      const days = RANGES.includes(Number(req.query.days)) ? Number(req.query.days) : DAYS;
+      const contentId = typeof req.query.contentId === "string" && req.query.contentId ? req.query.contentId : null;
       const items = await Content.find({ ownerId: req.user._id, status: "Published" }).sort({ publishedAt: -1, updatedAt: -1 }).lean();
       const ids = items.map((c) => String(c._id));
+      const focus = contentId ? items.find((c) => String(c._id) === contentId) : null;
+      if (contentId && !focus) throw new ApiError(404, "NOT_FOUND", "This content is not one of your published items.");
       const lessonOwner = new Map(items.flatMap((c) => lessonIdsOf(c).map((l) => [l, String(c._id)])));
 
-      const [likes, questions, commentsByLesson, enrollments, watched, days] = await Promise.all([
+      const [likes, questions, commentsByLesson, enrollments, watched, viewDays] = await Promise.all([
         countBy(Like, { courseId: { $in: ids } }, "courseId"),
         countBy(ChatMessage, { courseId: { $in: ids }, role: "user" }, "courseId"),
         countBy(Comment, { lessonId: { $in: [...lessonOwner.keys()] } }, "lessonId"),
         Enrollment.find({ courseId: { $in: items.filter((c) => c.type === "Course").map((c) => c._id) } }).select("courseId completedLessonIds").lean(),
         WatchProgress.aggregate([{ $match: { contentId: { $in: items.map((c) => c._id) } } }, { $group: { _id: "$contentId", sum: { $sum: "$fraction" }, n: { $sum: 1 } } }]),
-        viewsByDay(req.user._id),
+        viewsByDay(req.user._id, { days, contentId: focus?._id ?? null }),
       ]);
       const watch = new Map(watched.map((w) => [String(w._id), w]));
       const percentOf = (w) => (w?.n ? Math.round((w.sum / w.n) * 100) : null); // null when nobody has watched yet, which is not 0%
@@ -77,7 +84,9 @@ export function analyticsRouter({ config }) {
       const allWatch = watched.reduce((t, w) => ({ sum: t.sum + w.sum, n: t.n + w.n }), { sum: 0, n: 0 });
       ok(res, {
         items: rows,
-        viewsByDay: days,
+        viewsByDay: viewDays,
+        range: days,
+        focus: focus ? String(focus._id) : null,
         totals: { averageWatchPercent: percentOf(allWatch), published: rows.length, views: sum("views"), enrollments: sum("enrollments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions") },
       });
     }),

@@ -227,6 +227,48 @@ describe("role-based access (M1-FE-4, NFR-13)", () => {
   });
 });
 
+describe("account suspension (K07)", () => {
+  it("an Admin suspends with a reason: sessions end, sign-in is refused, the user is emailed; reactivating restores access", async () => {
+    await registerAndVerify("learner@example.com", "Learner");
+    const learner = await signedIn("learner@example.com");
+    await User.create({ name: "Admin", email: "boss@example.com", passwordHash: await hashPassword(PASSWORD), roles: ["admin"], emailVerified: true });
+    const admin = await signedIn("boss@example.com");
+    const id = String((await User.findOne({ email: "learner@example.com" }))._id);
+    const adminId = String((await User.findOne({ email: "boss@example.com" }))._id);
+    const post = (path, body = {}) => admin.agent.post(`/api/v1/admin/users/${path}`).set("x-csrf-token", admin.csrf).send(body);
+
+    await admin.agent.post(`/api/v1/admin/users/${id}/suspend`).send({ reason: "Spam comments" }).expect(403); // CSRF needed
+    expect((await post(`${id}/suspend`, { reason: "no" }).expect(400)).body.error.code).toBe("VALIDATION_ERROR");
+    await post(`${adminId}/suspend`, { reason: "Locking myself out" }).expect(403); // Admin accounts are never suspended here
+    const done = (await post(`${id}/suspend`, { reason: "Spam comments on lessons" }).expect(200)).body.data.user;
+    expect(done).toMatchObject({ email: "learner@example.com", suspendReason: "Spam comments on lessons" });
+    expect(done.suspendedAt).toBeTruthy();
+    await post(`${id}/suspend`, { reason: "Again and again" }).expect(409);
+
+    expect((await learner.agent.get("/api/v1/auth/me").expect(401)).body.error.code).toBe("UNAUTHENTICATED"); // signed out at once
+    expect((await request(app).post("/api/v1/auth/login").send({ email: "learner@example.com", password: PASSWORD }).expect(403)).body.error.code).toBe("ACCOUNT_SUSPENDED");
+    await request(app).post("/api/v1/auth/login").send({ email: "learner@example.com", password: "Wrong#Pass999" }).expect(401); // a guesser learns nothing
+    expect(mailer.outbox.find((m) => m.kind === "notification" && m.to === "learner@example.com")).toMatchObject({ title: "Your Tutorial.com account was suspended", body: "Spam comments on lessons" });
+    const listed = (await admin.agent.get("/api/v1/admin/users").expect(200)).body.data.users.find((u) => u.id === id);
+    expect(listed.suspendReason).toBe("Spam comments on lessons");
+
+    await post(`${id}/reactivate`).expect(200);
+    await post(`${id}/reactivate`).expect(409);
+    await request(app).post("/api/v1/auth/login").send({ email: "learner@example.com", password: PASSWORD }).expect(200);
+  });
+});
+
+describe("notification emails (M9-FE-3)", () => {
+  it("renders a notification email that links only inside the site", async () => {
+    const { renderMessage } = await import("../src/lib/mailer.js");
+    const inside = renderMessage({ kind: "notification", title: "Your course was published", body: "Well done", href: "/studio" }, "https://web.example.com");
+    expect(inside.subject).toBe("Tutorial.com: Your course was published");
+    expect(inside.text).toContain("https://web.example.com/studio");
+    const outside = renderMessage({ kind: "notification", title: "Hi", href: "//evil.example/x" }, "https://web.example.com");
+    expect(outside.html).not.toContain("evil.example");
+  });
+});
+
 describe("change password while signed in (M2-FE-4)", () => {
   const NEW_PASSWORD = "Another#Pass456";
   it("needs sign-in and CSRF, checks the current password, and applies the password rules", async () => {

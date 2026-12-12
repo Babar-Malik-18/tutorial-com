@@ -99,6 +99,7 @@ export function applicationsRouter({ config }) {
         title: decision === "Approve" ? "Your Tutor application was approved" : "Your Tutor application was not approved",
         body: decision === "Approve" ? "You can now switch to Tutor mode." : note,
         href: "/become-tutor",
+        email: true,
       });
       await recordActivity(found.userId, decision === "Approve" ? "Tutor application approved" : "Tutor application rejected");
       ok(res, view(found, applicant, { admin: true }));
