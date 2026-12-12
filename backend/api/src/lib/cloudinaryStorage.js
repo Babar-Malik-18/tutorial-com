@@ -53,7 +53,7 @@ export function createCloudinaryStorage({ cloudName, apiKey, apiSecret, folder =
   const storageError = (error) => {
     const message = String(error?.message ?? "");
     if (/too large|file size/i.test(message)) return new ApiError(413, "FILE_TOO_LARGE", "That file is larger than the allowed size.");
-    if (error?.http_code === 400) return new ApiError(400, "INVALID_FILE", "That file could not be stored. Check that it is a valid video or subtitle file.");
+    if (error?.http_code === 400) return new ApiError(400, "INVALID_FILE", "That file could not be stored. Check that it is a valid video, subtitle or image file.");
     return new ApiError(502, "STORAGE_UNAVAILABLE", "File storage is not available right now. Try again later.");
   };
   const uploadFile = (file, options) =>
