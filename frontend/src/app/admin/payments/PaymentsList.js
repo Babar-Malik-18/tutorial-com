@@ -16,12 +16,12 @@ export function PaymentsList() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Payments" description="Recorded course payment transactions and their status." />
       {api.payments.available === false ? (
-        <Alert tone="info" title="Payments are not connected yet" className="mb-6">
-          No payment provider is configured, so no payment has been made and none is listed. Nothing here is sample data. Refunds, cancellations and the provider are undecided (SRS TBD-03).
+        <Alert tone="info" title="Card payments are not switched on yet" className="mb-6">
+          No payment provider is connected, so no payments have been taken. Course payments appear here as soon as payments are switched on.
         </Alert>
       ) : (
-        <Alert tone="warning" title="Demo feature, read-only" className="mb-6">
-          Sandbox card payments from this browser plus labeled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
+        <Alert tone="info" title="Demo payments" className="mb-6">
+          Sandbox card payments made in this demo plus labeled sample rows. No real money moves.
         </Alert>
       )}
       <DataTable

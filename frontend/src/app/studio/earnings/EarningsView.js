@@ -1,6 +1,6 @@
 "use client";
 
-
+import Link from "next/link";
 import { Banknote, Eye, TrendingUp, Wallet } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -40,19 +40,19 @@ export function EarningsView() {
           </Button>
         }
       />
-      <MockNotice>Earnings count confirmed payments for your own courses only, at the provisional {policy.tutorShareBp / 100}% tutor share.</MockNotice>
+      <MockNotice>Earnings count confirmed payments for your own courses, at your {policy.tutorShareBp / 100}% share.</MockNotice>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard icon={Eye} label="Total views" value={formatCount(totalViews)} />
-        <KpiCard icon={TrendingUp} label="Total earned" value={show(earnings.earnedMinor)} hint="Provisional" />
+        <KpiCard icon={TrendingUp} label="Total earned" value={show(earnings.earnedMinor)} hint={`Your ${policy.tutorShareBp / 100}% share of confirmed payments`} />
         <KpiCard icon={Banknote} label="Requested or paid out" value={show(earnings.reservedMinor)} hint="Pending and approved requests" />
-        <KpiCard icon={Wallet} label="Available balance" value={show(earnings.availableMinor)} hint="Provisional" />
+        <KpiCard icon={Wallet} label="Available balance" value={show(earnings.availableMinor)} hint="Ready to withdraw" />
       </div>
 
       <Card className="mt-6 p-5 sm:p-6" id="monetization">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-headline-sm">
-            Monetization eligibility <Badge tone="warning">Provisional</Badge>
+            Monetization eligibility <Badge tone={eligible ? "success" : "info"}>{eligible ? "Eligible" : "Not yet eligible"}</Badge>
           </h2>
           <span className="text-body-md text-muted">
             {formatCount(Math.min(totalViews, policy.thresholdViews))} / {formatCount(policy.thresholdViews)} views
@@ -60,7 +60,10 @@ export function EarningsView() {
         </div>
         <ProgressBar className="mt-3" value={pct} label="Monetization eligibility" />
         <p className="mt-2 text-caption-md text-muted">
-          {eligible ? "You meet the provisional view threshold." : "You have not reached the provisional view threshold yet."} Which views qualify, over what period, and the anti-abuse rules are not decided.
+          {eligible ? "You meet the view threshold, so your courses earn." : "Reach the view threshold to start earning."}{" "}
+          <Link href="/studio/monetization" className="font-medium text-primary hover:underline">
+            See how monetization works
+          </Link>
         </p>
       </Card>
 

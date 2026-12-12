@@ -16,10 +16,12 @@ import {
   User,
   Users,
   Wallet,
-  BarChart3,
   Banknote,
   Library,
   ListVideo, ThumbsUp,
+  Clapperboard,
+  GraduationCap,
+  CircleDollarSign,
 } from "lucide-react";
 
 /**
@@ -53,6 +55,12 @@ export const navigation = {
       private: true,
       items: [{ label: "AskTutor AI Chat", href: "/asktutor", icon: MessageSquareText }],
     },
+    {
+      title: "Teach",
+      private: true,
+      // Open to everyone signed in: a Tutor goes to the studio, a Student sees how to apply (RequireRole).
+      items: [{ label: "Tutor Studio", href: "/studio", icon: Clapperboard }],
+    },
   ],
   tutor: [
     {
@@ -65,7 +73,7 @@ export const navigation = {
     {
       title: "Monetization",
       items: [
-        { label: "Monetization", href: "/studio/earnings#monetization", icon: BarChart3 },
+        { label: "Monetization", href: "/studio/monetization", icon: CircleDollarSign },
         { label: "Earnings", href: "/studio/earnings", icon: Wallet },
         { label: "Withdrawals", href: "/studio/withdrawals", icon: Banknote },
       ],
@@ -85,9 +93,9 @@ export const navigation = {
     {
       items: [
         { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-        { label: "Content Approvals", href: "/admin#approvals", icon: ShieldCheck },
+        { label: "Content Approvals", href: "/admin/approvals", icon: ShieldCheck },
         { label: "All Content", href: "/admin/content", icon: FileText },
-        { label: "Tutor Applications", href: "/admin#applications", icon: Users },
+        { label: "Tutor Applications", href: "/admin/applications", icon: GraduationCap },
         { label: "Users", href: "/admin/users", icon: Users },
       ],
     },

@@ -5,9 +5,9 @@ import { signIn } from "./helpers";
 const START = {
   guest: ["/", "/explore", "/login", "/signup", "/courses/complete-python-masterclass"],
   student: ["/", "/dashboard", "/my-courses", "/profile", "/settings/profile", "/history", "/liked", "/playlists", "/asktutor", "/become-tutor", "/notifications"],
-  tutor: ["/studio", "/studio/content", "/studio/earnings", "/studio/withdrawals", "/studio/new"],
+  tutor: ["/studio", "/studio/monetization", "/studio/content", "/studio/earnings", "/studio/withdrawals", "/studio/new"],
   checker: ["/checker", "/checker/queue", "/checker/history", "/checker/criteria"],
-  admin: ["/admin", "/admin/content", "/admin/users", "/admin/payments", "/admin/withdrawals", "/admin/settings"],
+  admin: ["/admin", "/admin/approvals", "/admin/applications", "/admin/content", "/admin/users", "/admin/payments", "/admin/withdrawals", "/admin/settings"],
 };
 
 for (const [role, starts] of Object.entries(START)) {

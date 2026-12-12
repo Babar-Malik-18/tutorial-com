@@ -1,39 +1,66 @@
-import { Alert, Card, PageHeader } from "@/components/ui/display";
+import { CheckCircle2, ClipboardCheck } from "lucide-react";
+import { Card, PageHeader } from "@/components/ui/display";
+import { Button } from "@/components/ui/Button";
+import { REVIEW_CRITERIA } from "@/lib/reviewCriteria";
 
-/** The eight criteria proposed in the SRS (Content Review Criteria). Wording follows the SRS. */
-const CRITERIA = [
-  ["Relevance", "The content must relate to the relevant programming subject and stated learning objectives."],
-  ["Technical accuracy", "Programming concepts, examples, and code should be technically correct to the extent verifiable by the reviewer."],
-  ["Clarity", "Explanations and lesson structure should be sufficiently clear for the intended learner."],
-  ["Audio and video quality", "Audio should be understandable and important visual material, including code, should be legible."],
-  ["Originality and rights", "Content should not contain identified plagiarism or unauthorized material that violates applicable rights or policy."],
-  ["Privacy and safety", "Content should not expose personal or confidential information or contain prohibited material."],
-  ["Metadata accuracy", "Course title, description, category, and lesson order should reasonably represent the submitted content."],
-  ["Documented decision", "The checker should record a recommendation and comments, and the system should preserve the review status."],
-];
-
+/** The review standard every submission is checked against (J04, BR-04). The same list is the checklist on the review form. */
 export function ReviewCriteria() {
   return (
-    <div className="mx-auto max-w-5xl">
-      <PageHeader title="Review criteria" description="What to consider when you review submitted content." />
-      <Alert tone="warning" title="Proposed, pending supervisor approval" className="mb-6">
-        These criteria are proposed in the SRS (TBD-09). The supervisor has not yet confirmed the checklist, whether each item is mandatory, weighted or advisory, or who has final publication authority. For now, use them as guidance: the review form records your recommendation and comments only.
-      </Alert>
-      <Card as="section" aria-label="Proposed review criteria" className="p-2">
-        <ol className="divide-y divide-line">
-          {CRITERIA.map(([title, text], i) => (
-            <li key={title} className="flex gap-4 p-4">
-              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-body-md font-semibold text-primary">
-                {i + 1}
-              </span>
-              <div>
-                <h2 className="text-body-lg font-semibold text-ink">{title}</h2>
-                <p className="mt-0.5 text-body-md text-muted">{text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+    <div className="mx-auto max-w-6xl">
+      <PageHeader
+        title="Review criteria"
+        description="The standard every submission is checked against before it reaches students."
+        actions={
+          <Button href="/checker/queue">
+            <ClipboardCheck className="size-4" aria-hidden="true" /> Open review queue
+          </Button>
+        }
+      />
+
+      <Card className="mb-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+        <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+          <ClipboardCheck className="size-6" aria-hidden="true" />
+        </div>
+        <div className="flex-1">
+          <h2 className="text-body-lg font-semibold text-ink">How a review works</h2>
+          <ol className="mt-2 grid gap-2 text-body-md text-body sm:grid-cols-3">
+            <li><span className="font-semibold text-ink">1. Watch</span> the full submission in the review page.</li>
+            <li><span className="font-semibold text-ink">2. Check</span> it against each criterion below.</li>
+            <li><span className="font-semibold text-ink">3. Recommend</span> approval or rejection with comments. The administrator makes the final decision.</li>
+          </ol>
+        </div>
       </Card>
+
+      <ol className="grid gap-4 md:grid-cols-2" aria-label="Review criteria">
+        {REVIEW_CRITERIA.map((c, i) => {
+          const Icon = c.icon;
+          return (
+            <li key={c.id}>
+              <Card className="h-full p-5">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-primary-soft text-primary">
+                    <Icon className="size-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-caption-md font-semibold text-muted">Criterion {i + 1}</p>
+                    <h2 className="text-body-lg font-semibold text-ink">{c.title}</h2>
+                  </div>
+                </div>
+                <p className="mt-3 text-body-md text-body">{c.text}</p>
+                <ul className="mt-3 flex flex-col gap-1.5">
+                  {c.checks.map((check) => (
+                    <li key={check} className="flex items-start gap-2 text-body-md text-muted">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success-fg" aria-hidden="true" />
+                      {check}
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="mt-6 text-caption-md text-muted">To recommend approval, confirm every criterion on the review form. If any criterion is not met, recommend rejection and explain what the tutor should change.</p>
     </div>
   );
 }

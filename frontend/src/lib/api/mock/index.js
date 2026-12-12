@@ -323,7 +323,7 @@ export const tutorApplications = {
     };
     writeKey(APPS_KEY, [application, ...readKey(APPS_KEY, EMPTY_LIST)]);
     account.activity.record(user.id, "Submitted a Tutor application");
-    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin#applications" });
+    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin/applications" });
     return application;
   },
   /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
@@ -514,7 +514,7 @@ export const review = {
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
       notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
-      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin#approvals" });
+      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
     }
     return record;
   },
@@ -573,7 +573,7 @@ export const review = {
       checkerComments: input.comments.trim(),
       reviewedAt: new Date().toISOString(),
     });
-    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
   },
   /** Edit published content (M3-FE-8): the open revision, or a new Draft copy. The published version stays live meanwhile. */
   async revise(tutorId, submissionId) {

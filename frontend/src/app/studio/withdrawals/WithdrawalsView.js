@@ -52,14 +52,14 @@ export function WithdrawalsView() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Withdrawals" description="Request a withdrawal and follow its status." />
-      <MockNotice>Approval records an Administrator&apos;s decision only. No payout is made by this demo.</MockNotice>
+      <MockNotice>An administrator reviews each request. Approval records the decision; the payout itself is made outside the platform.</MockNotice>
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-headline-sm">Request a withdrawal</h2>
         <p className="mt-1 text-body-md text-muted">
-          Available balance: <strong className="text-ink">{earnings.available ? (earnings.availableMinor ? formatPrice(earnings.availableMinor) : "$0.00") : "Unavailable"}</strong>. Minimum {min} (provisional).
+          Available balance: <strong className="text-ink">{earnings.available ? (earnings.availableMinor ? formatPrice(earnings.availableMinor) : "$0.00") : "Unavailable"}</strong>. Minimum {min}.
         </p>
-        {!eligible && <Alert tone="warning" className="mt-3">You are not eligible to withdraw yet. The provisional view threshold has not been reached.</Alert>}
+        {!eligible && <Alert tone="warning" className="mt-3">Withdrawals open once you reach the monetization view threshold. See your progress on the Monetization page.</Alert>}
         {notice && (
           <Alert tone={notice.tone} className="mt-3">
             {notice.text}

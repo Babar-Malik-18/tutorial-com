@@ -7,8 +7,8 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, RadioCards, TextAreaField } from "@/components/ui/Field";
 import { TUTOR_CRITERIA, TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
-import { Modal } from "@/components/ui/interactive";
-import { Alert, Badge } from "@/components/ui/display";
+import { Modal, Tabs } from "@/components/ui/interactive";
+import { Alert, Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 
 const NONE = [];
@@ -23,7 +23,9 @@ export function TutorApplications() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
-  const pending = applications.filter((a) => a.status === "Pending").length;
+  const [tab, setTab] = useState("Pending");
+  const countOf = (status) => applications.filter((a) => status === "All" || a.status === status).length;
+  const shown = applications.filter((a) => tab === "All" || a.status === tab);
 
   const confirm = async () => {
     if (!form.decision) return setError("Choose a decision.");
@@ -42,43 +44,44 @@ export function TutorApplications() {
   };
 
   return (
-    <section aria-labelledby="applications">
-      <h2 id="applications" className="mt-10 mb-3 scroll-mt-24 text-headline-sm">
-        Tutor applications {pending > 0 && <Badge tone="warning">{pending} pending</Badge>}
-      </h2>
+    <div className="mx-auto max-w-7xl">
+      <PageHeader title="Tutor applications" description="Students who want to teach. Approving an application gives them the Tutor role and access to the Tutor Studio." />
       {notice && (
         <Alert tone="success" className="mb-3">
           {notice}
         </Alert>
       )}
-      <DataTable
-        caption="Tutor applications"
-        rows={applications}
-        empty="No Tutor applications yet."
-        columns={[
-          { key: "name", header: "Applicant", render: (a) => <span className="font-medium text-ink">{a.applicantName}</span> },
-          { key: "languages", header: "Teaches", render: (a) => a.languages.map((id) => categories.find((c) => c.id === id)?.name).join(", ") },
-          { key: "submittedAt", header: "Applied", render: (a) => formatDate(a.submittedAt) },
-          { key: "status", header: "Status", render: (a) => <Badge tone={TONES[a.status]}>{a.status}</Badge> },
-          {
-            key: "action",
-            header: <span className="sr-only">Action</span>,
-            render: (a) => (
-              <Button
-                size="sm"
-                variant={a.status === "Pending" ? "primary" : "ghost"}
-                onClick={() => {
-                  setOpen(a);
-                  setForm({ decision: "", note: "", criteriaMet: [] });
-                  setError(null);
-                }}
-              >
-                {a.status === "Pending" ? "Review" : "View"}
-              </Button>
-            ),
-          },
-        ]}
-      />
+      <Tabs label="Application status" value={tab} onChange={setTab} tabs={["Pending", "Approved", "Rejected", "All"].map((id) => ({ id, label: id, count: countOf(id) }))} className="mb-4" />
+      <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        <DataTable
+          caption="Tutor applications"
+          rows={shown}
+          empty={tab === "Pending" ? "No applications are waiting for a decision." : "No applications here."}
+          columns={[
+            { key: "name", header: "Applicant", render: (a) => <span className="font-medium text-ink">{a.applicantName}</span> },
+            { key: "languages", header: "Teaches", render: (a) => a.languages.map((id) => categories.find((c) => c.id === id)?.name).join(", ") },
+            { key: "submittedAt", header: "Applied", render: (a) => formatDate(a.submittedAt) },
+            { key: "status", header: "Status", render: (a) => <Badge tone={TONES[a.status]}>{a.status}</Badge> },
+            {
+              key: "action",
+              header: <span className="sr-only">Action</span>,
+              render: (a) => (
+                <Button
+                  size="sm"
+                  variant={a.status === "Pending" ? "primary" : "ghost"}
+                  onClick={() => {
+                    setOpen(a);
+                    setForm({ decision: "", note: "", criteriaMet: [] });
+                    setError(null);
+                  }}
+                >
+                  {a.status === "Pending" ? "Review" : "View"}
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </div>
       <Modal
         open={Boolean(open)}
         onClose={() => setOpen(null)}
@@ -168,6 +171,6 @@ export function TutorApplications() {
           </div>
         )}
       </Modal>
-    </section>
+    </div>
   );
 }

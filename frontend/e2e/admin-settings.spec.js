@@ -6,7 +6,7 @@ test.describe("System settings and review criteria (K12, J04)", () => {
     const errors = watchErrors(page);
     await signIn(page, "admin");
     await page.goto("/admin/settings");
-    await expect(page.getByText("Pending supervisor approval").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Monetization policy" })).toBeVisible();
     await page.getByLabel("Tutor share (%)").fill("150");
     await page.getByRole("button", { name: "Save policy" }).click();
     await expect(page.getByText("Enter a whole percentage between 0 and 100.")).toBeVisible();
@@ -28,19 +28,19 @@ test.describe("System settings and review criteria (K12, J04)", () => {
     await signIn(page, "admin");
     await page.goto("/admin/settings");
     await expect(page.getByLabel("Tutor share (%)")).toHaveValue("60");
-    await page.getByRole("button", { name: "Restore provisional values" }).click();
+    await page.getByRole("button", { name: "Restore defaults" }).click();
     await expect(page.getByLabel("Tutor share (%)")).toHaveValue("70");
-    await expect(page.getByText("Restored the provisional values.")).toBeVisible();
+    await expect(page.getByText("Restored the default terms.")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test("Checker sees the proposed review criteria, labeled as pending approval; other roles are refused", async ({ page }) => {
+  test("Checker sees the review criteria; other roles are refused", async ({ page }) => {
     await signIn(page, "checker");
     await page.goto("/checker/criteria");
     await expect(page.getByRole("heading", { name: "Review criteria" })).toBeVisible();
-    await expect(page.getByText("Proposed, pending supervisor approval")).toBeVisible();
+    await expect(page.getByText("Pending supervisor approval")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Technical accuracy" })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "Documented decision" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Privacy and safety" })).toBeVisible();
     await page.goto("/admin/settings");
     await expect(page.getByText("You don't have access to this area")).toBeVisible();
   });

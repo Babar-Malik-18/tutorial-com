@@ -67,7 +67,7 @@ export function applicationsRouter({ config }) {
       if (await TutorApplication.exists({ userId: req.user._id, status: "Pending" })) throw new ApiError(409, "INVALID_STATE", "You already have an application waiting for review.");
       const app = await TutorApplication.create({ userId: req.user._id, bio: input.bio, languages: input.languages, qualifications: input.qualifications, sampleUrl: input.sampleUrl || null });
       await recordActivity(req.user._id, "Submitted a Tutor application");
-      await notify((await User.find({ roles: "admin" }).select("_id")).map((u) => u._id), { category: "account", title: `New Tutor application from ${req.user.name}`, href: "/admin#applications" });
+      await notify((await User.find({ roles: "admin" }).select("_id")).map((u) => u._id), { category: "account", title: `New Tutor application from ${req.user.name}`, href: "/admin/applications" });
       ok(res, view(app, req.user), 201);
     }),
   );

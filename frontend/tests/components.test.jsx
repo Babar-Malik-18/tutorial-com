@@ -8,6 +8,7 @@ import { ProgressBar } from "@/components/ui/display";
 import { CourseCard } from "@/components/course/CourseCard";
 import { catalog } from "@/lib/api/mock";
 import { ViewsChart } from "@/components/studio/ViewsChart";
+import { DataTable } from "@/components/ui/Table";
 
 describe("Button", () => {
   it("calls onClick and is disabled while loading", async () => {
@@ -66,5 +67,26 @@ describe("ViewsChart (M9-FE-2)", () => {
     await userEvent.hover(last);
     expect(screen.getByRole("status")).toHaveTextContent("3 views");
     expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+});
+
+describe("DataTable paging", () => {
+  const rows = Array.from({ length: 23 }, (_, i) => ({ id: `r${i + 1}`, name: `Row ${i + 1}` }));
+  const columns = [{ key: "name", header: "Name" }];
+
+  it("shows ten rows a page, moves between pages, and hides the controls when everything fits", async () => {
+    const { rerender } = render(<DataTable caption="Things" rows={rows} columns={columns} />);
+    expect(screen.getAllByRole("row")).toHaveLength(11); // header + 10
+    expect(screen.getByText("1–10")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("Row 23")).toBeInTheDocument();
+    expect(screen.getByText("Page 3 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
+    rerender(<DataTable caption="Things" rows={rows.slice(0, 12)} columns={columns} />); // the list shrank: stay on a real page
+    expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
+    rerender(<DataTable caption="Things" rows={rows.slice(0, 4)} columns={columns} />);
+    expect(screen.queryByRole("navigation", { name: "Things pages" })).not.toBeInTheDocument();
   });
 });

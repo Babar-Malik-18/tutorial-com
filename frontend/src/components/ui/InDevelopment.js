@@ -9,7 +9,7 @@ export function InDevelopment({ feature, className }) {
     <p role="note" className={cn("flex items-start gap-2 rounded-control border border-line bg-neutral-bg px-3 py-2 text-caption-md text-body", className)}>
       <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span>
-        <strong className="font-semibold text-body">In development:</strong> {FEATURES[feature]}
+        <strong className="font-semibold text-body">Demo data:</strong> {FEATURES[feature]}
       </span>
     </p>
   );

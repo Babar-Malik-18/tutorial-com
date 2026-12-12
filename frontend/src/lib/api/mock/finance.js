@@ -76,11 +76,11 @@ export function createFinanceApi({ allUsers, readPayments, listTutorCourses, adm
       if (reference.length < REFERENCE_MIN || reference.length > REFERENCE_MAX) errors.payoutReference = `Enter a payout reference of ${REFERENCE_MIN} to ${REFERENCE_MAX} characters.`;
       const courses = listTutorCourses(user.tutorId);
       if (!isEligible(courses.reduce((sum, c) => sum + c.views, 0))) {
-        throw new ApiError("NOT_ELIGIBLE", "You are not eligible to withdraw yet. The view threshold (provisional) has not been reached.");
+        throw new ApiError("NOT_ELIGIBLE", "Withdrawals open once you reach the monetization view threshold.");
       }
       const earnings = computeEarnings({ payments: payments.listForTutor(user.tutorId), withdrawals: withdrawals.listMine(user.tutorId), courses });
       if (!Number.isInteger(amountMinor) || amountMinor <= 0) errors.amount = "Enter a valid amount.";
-      else if (amountMinor < getPolicy().minWithdrawalMinor) errors.amount = "The amount is below the minimum withdrawal (provisional, pending supervisor approval).";
+      else if (amountMinor < getPolicy().minWithdrawalMinor) errors.amount = "The amount is below the minimum withdrawal.";
       else if (amountMinor > earnings.availableMinor) errors.amount = "The amount is more than your available balance.";
       if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", errors);
 

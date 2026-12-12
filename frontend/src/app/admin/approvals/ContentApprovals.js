@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, ClipboardList, Gavel, Inbox, Rocket, Undo2, UserRoundCog } from "lucide-react";
+import { Rocket, Undo2, UserRoundCog } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
@@ -9,9 +9,8 @@ import { REVIEW_COMMENT_MAX, validateDecision } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { RadioCards, SelectField, TextAreaField } from "@/components/ui/Field";
 import { Modal, Tabs } from "@/components/ui/interactive";
-import { Alert, Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
+import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
-import { TutorApplications } from "./TutorApplications";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 
 const TABS = [
@@ -31,11 +30,13 @@ const DECISIONS = {
 const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
-export function AdminDashboard() {
+/** Content approvals (K02, K03, K04): forward submissions to a Checker, then decide on the recommendation (M3-FE-2, M3-FE-5). */
+export function ContentApprovals() {
   useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
-  const [tab, setTab] = useState("Submitted");
+  // Open on the stage that needs the Admin: a decision first, then forwarding.
+  const [tab, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin") ? "AwaitingAdmin" : "Submitted"));
   const [forwarding, setForwarding] = useState(null);
   const [pickedChecker, setCheckerId] = useState("");
   const checkerId = pickedChecker || checkers[0]?.id || ""; // the list can still be loading when the API supplies it
@@ -121,17 +122,7 @@ export function AdminDashboard() {
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Admin dashboard" description="Manage the content review workflow across the platform." />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={BookOpen} label="Published content" value={count("Published")} />
-        <KpiCard icon={Inbox} label="Awaiting forwarding" value={count("Submitted")} />
-        <KpiCard icon={ClipboardList} label="With checkers" value={count("WithChecker")} />
-        <KpiCard icon={Gavel} label="Decisions needed" value={count("AwaitingAdmin")} />
-      </div>
-
-      <h2 id="approvals" className="mt-8 mb-3 scroll-mt-24 text-headline-sm">
-        Content approvals
-      </h2>
+      <PageHeader title="Content approvals" description="Forward new submissions to a Content Checker, then publish, return or reassign them once reviewed." />
       {notice && (
         <Alert tone={notice.tone} className="mb-3">
           {notice.text}
@@ -220,7 +211,6 @@ export function AdminDashboard() {
         )}
       </Modal>
 
-      <TutorApplications />
     </div>
   );
 }

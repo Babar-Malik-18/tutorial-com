@@ -21,7 +21,7 @@ async function submitVideo(page, title) {
 
 async function forward(page, title, checkerName = "Demo Content Checker") {
   await signIn(page, "admin");
-  await page.goto("/admin");
+  await page.goto("/admin/approvals");
   await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
   await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: checkerName });
@@ -35,6 +35,7 @@ async function checkerReview(page, title, recommendation, comments) {
   await page.goto("/checker/queue");
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Review" }).click();
   await page.getByLabel(recommendation).check();
+  if (String(recommendation).includes("approval")) await page.getByRole("button", { name: "Mark all as met" }).click(); // every criterion confirmed
   await page.getByLabel(/Comments for the administrator/).fill(comments);
   await page.getByRole("button", { name: "Send to administrator" }).click();
   await expect(page.getByText("Your recommendation was sent to the administrator.")).toBeVisible();
@@ -121,7 +122,7 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     await forward(page, title);
     await checkerReview(page, title, /^Recommend approval/, "Accurate and well structured for learners.");
     await signIn(page, "admin");
-    await page.goto("/admin");
+    await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
     await page.getByLabel(/^Publish/).check();
@@ -141,7 +142,7 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     await forward(page, title);
     await checkerReview(page, title, /^Recommend rejection/, "The audio is unclear in the second half.");
     await signIn(page, "admin");
-    await page.goto("/admin");
+    await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
     await page.getByLabel(/^Return to tutor/).check();

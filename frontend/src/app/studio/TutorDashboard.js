@@ -15,7 +15,7 @@ import { ViewsChart } from "@/components/studio/ViewsChart";
 
 export function TutorDashboard() {
   const { user, activeMode, switchMode } = useSession();
-  const MONETIZATION_THRESHOLD_VIEWS = usePolicy().thresholdViews; // provisional until the supervisor approves (D18); the Admin can edit it (K12)
+  const MONETIZATION_THRESHOLD_VIEWS = usePolicy().thresholdViews; // set by the Admin (K12, D18)
 
   // Entering the studio puts the tutor in Tutor mode (M9-FE-4).
   useEffect(() => {
@@ -101,7 +101,7 @@ export function TutorDashboard() {
       <Card className="mt-6 p-5 sm:p-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-headline-sm">
-            Monetization eligibility <Badge tone="warning">Provisional</Badge>
+            Monetization eligibility {ready && <Badge tone={eligible ? "success" : "info"}>{eligible ? "Eligible" : "Not yet eligible"}</Badge>}
           </h2>
           <span className="text-body-md text-muted">
             {formatCount(Math.min(totalViews, MONETIZATION_THRESHOLD_VIEWS))} / {formatCount(MONETIZATION_THRESHOLD_VIEWS)} qualified views
@@ -109,7 +109,7 @@ export function TutorDashboard() {
         </div>
         <ProgressBar className="mt-3" value={(Math.min(totalViews, MONETIZATION_THRESHOLD_VIEWS) / MONETIZATION_THRESHOLD_VIEWS) * 100} label="Monetization eligibility" />
         <p className="mt-2 text-caption-md text-muted">
-          {!ready ? "Eligibility is shown once your analytics load." : eligible ? "You meet the view threshold for course and view-based earnings." : "Keep publishing to reach the view threshold."} The threshold is the SRS example value (BR-15) and is awaiting supervisor confirmation.
+          {!ready ? "Eligibility is shown once your analytics load." : eligible ? "You meet the view threshold for course and view-based earnings." : "Keep publishing to reach the view threshold."}
         </p>
       </Card>
 

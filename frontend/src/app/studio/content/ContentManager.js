@@ -82,7 +82,7 @@ export function ContentManager() {
 
       <h2 className="mt-8 mb-1 text-headline-sm">Submissions</h2>
       <p className="mb-3 text-body-md text-muted">
-        Drafts and returned content can be edited. Content under review or published cannot be edited yet: the re-review policy is awaiting supervisor approval.
+        Drafts and returned content can be edited. Published content can be edited too: your changes are reviewed before they replace the live version. Content under review can be edited once the review finishes.
       </p>
       <DataTable
         caption="Your submissions"

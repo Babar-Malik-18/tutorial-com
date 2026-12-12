@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { useAllUsers } from "@/lib/hooks";
-import { Alert, Badge, PageHeader } from "@/components/ui/display";
+import { Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/interactive";
@@ -18,14 +18,14 @@ export function UsersList() {
   const [selected, setSelected] = useState(null);
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Users" description="Accounts and their roles." />
-      <Alert tone="info" title="Read-only" className="mb-6">
-        This list is read-only. Account actions such as suspending or removing users are not defined in the approved requirements yet. Tutor applications are reviewed on the{" "}
-        <Link href="/admin#applications" className="font-medium text-primary hover:underline">
-          dashboard
+      <PageHeader title="Users" description="Every account on the platform and its roles." />
+      <p className="mb-4 text-body-md text-muted">
+        Students become Tutors through{" "}
+        <Link href="/admin/applications" className="font-medium text-primary hover:underline">
+          Tutor applications
         </Link>
-        .
-      </Alert>
+        . Administrator and Content Checker accounts are created by the platform owner on the server, so they can never be granted from a browser.
+      </p>
       <DataTable
         caption="Users"
         rows={users}

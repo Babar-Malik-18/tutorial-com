@@ -314,7 +314,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
     >
       {demoMode ? (
         <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 bg-gradient-to-br from-ink to-navy px-6 text-center">
-          <p className="rounded-full bg-white/10 px-3 py-1 text-caption-md text-white/80">Demo playback: no video file is connected yet (TBD-04)</p>
+          <p className="rounded-full bg-white/10 px-3 py-1 text-caption-md text-white/80">Sample lesson: video files are not included in this demo</p>
           <p className="text-headline-sm">{title}</p>
         </div>
       ) : (

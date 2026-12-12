@@ -238,7 +238,7 @@ export function contentRouter({ config }) {
     await c.save();
     if (input.submit) {
       await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
-      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin#approvals" });
+      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
       await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
     }
     ok(res, submissionOf(c), existing ? 200 : 201);
@@ -346,7 +346,7 @@ export function contentRouter({ config }) {
         { returnDocument: "after" },
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
-      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
       ok(res, submissionOf(updated));
     }),
   );

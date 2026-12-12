@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, Settings, User, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Clapperboard, GraduationCap, LogOut, Menu, Plus, Search, Settings, Upload, User, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
 import { Avatar, Badge } from "@/components/ui/display";
@@ -23,7 +23,7 @@ function matches(pathname, path) {
 
 /**
  * The one link that is current: the page link with the longest path that contains the current page, so the area's dashboard
- * is not also lit on its sub-pages. In-page anchors (/admin#approvals) are shortcuts, never the current page.
+ * is not also lit on its sub-pages. In-page anchors (#section) are shortcuts, never the current page.
  */
 function currentHref(items, pathname) {
   return items
@@ -101,13 +101,8 @@ function SidebarNav({ area, pathname, onNavigate }) {
 
 const NO_PROFILE = {};
 
-function UserMenu() {
-  const { user, activeMode, switchMode, hasRole } = useSession();
-  const router = useRouter();
-  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
+/** Closes a popup menu on an outside click or Escape. */
+function useDismiss(open, setOpen, ref) {
   useEffect(() => {
     if (!open) return;
     const onPointer = (e) => {
@@ -120,7 +115,60 @@ function UserMenu() {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, setOpen, ref]);
+}
+
+const CREATE_OPTIONS = [
+  { href: "/studio/new?type=video", icon: Upload, label: "Upload a video", text: "One standalone lesson" },
+  { href: "/studio/new?type=course", icon: BookOpen, label: "Create a course", text: "Sections of lessons" },
+  { href: "/studio", icon: Clapperboard, label: "Open Tutor Studio", text: "Dashboard, content and earnings" },
+];
+
+/** The header "Create" menu for Tutors (H01): each choice opens its form directly, in Tutor mode. */
+function CreateMenu() {
+  const { switchMode } = useSession();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useDismiss(open, setOpen, ref);
+  return (
+    <div className="relative hidden sm:block" ref={ref}>
+      <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu">
+        <Plus className="size-4" aria-hidden="true" />
+        Create
+      </Button>
+      {open && (
+        <div role="menu" aria-label="Create" className="absolute right-0 z-50 mt-2 w-72 rounded-card border border-line bg-surface p-2 shadow-overlay">
+          {CREATE_OPTIONS.map(({ href, icon: Icon, label, text }) => (
+            <Link
+              key={href}
+              href={href}
+              role="menuitem"
+              onClick={() => {
+                switchMode("tutor");
+                setOpen(false);
+              }}
+              className="flex items-start gap-3 rounded-control px-3 py-2.5 hover:bg-neutral-bg"
+            >
+              <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+              <span>
+                <span className="block text-body-md font-medium text-ink">{label}</span>
+                <span className="block text-caption-md text-muted">{text}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserMenu() {
+  const { user, activeMode, switchMode, hasRole } = useSession();
+  const router = useRouter();
+  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useDismiss(open, setOpen, ref);
 
   // Signing out is confirmed on its own page (A08, M1-FE-5).
   const onSignOut = () => {
@@ -244,12 +292,7 @@ export function AppShell({ area, children }) {
               <Search className="size-5" aria-hidden="true" />
             </Link>
           )}
-          {area === "student" && hasRole("tutor") && (
-            <Button href="/studio" variant="secondary" size="sm" className="hidden sm:inline-flex">
-              <Plus className="size-4" aria-hidden="true" />
-              Create
-            </Button>
-          )}
+          {ready && user && hasRole("tutor") && (area === "student" || area === "tutor") && <CreateMenu />}
           {ready && user && <NotificationBell />}
           {ready && user && <UserMenu />}
           {ready && !user && (

@@ -2,7 +2,7 @@ import { ReviewCriteria } from "./ReviewCriteria";
 
 export const metadata = { title: "Review criteria" };
 
-/** Review criteria (J04, BR-04, TBD-09): the SRS's proposed criteria, shown for reference only until the supervisor approves them. */
+/** Review criteria (J04, BR-04): the standard every submission is checked against. */
 export default function ReviewCriteriaPage() {
   return <ReviewCriteria />;
 }
