@@ -187,11 +187,18 @@ describe("tutor applications (M1-FE-4, D4)", () => {
     expect((await w.tutor2.get("/tutor-applications")).body.data.items).toHaveLength(0); // only your own
     await w.student.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(403);
     await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Reject", note: "short" }).expect(400);
-    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(200);
-    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(409); // already decided
+    // The Admin must confirm every approval criterion (D4); the applicant never sees the checklist.
+    const ALL = ["identity", "expertise", "experience", "sample", "communication", "conduct"];
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(400);
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL.slice(1) }).expect(400);
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: [...ALL, "made-up"] }).expect(400);
+    const decided = (await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL }).expect(200)).body.data;
+    expect(decided.criteriaMet).toEqual(ALL);
+    expect((await w.student.get("/tutor-applications")).body.data.items[0]).not.toHaveProperty("criteriaMet");
+    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL }).expect(409); // already decided
     const user = await User.findOne({ email: "student@example.com" });
     expect(user.roles).toEqual(expect.arrayContaining(["student", "tutor"]));
     expect(user.tutorId).toBe(`t-${user._id}`);
-    expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student" });
+    expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student", criteriaMet: ALL });
   });
 });

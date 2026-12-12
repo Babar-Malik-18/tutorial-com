@@ -123,6 +123,7 @@ const tutorApplicationSchema = new Schema(
     qualifications: { type: String, required: true },
     sampleUrl: { type: String, default: null },
     status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+    criteriaMet: { type: [String], default: [] }, // the Admin's checklist (TUTOR_CRITERIA); never shown to the applicant
     decidedAt: { type: Date, default: null },
     note: { type: String, default: null },
   },
