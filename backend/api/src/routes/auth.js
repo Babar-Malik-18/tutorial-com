@@ -77,7 +77,7 @@ async function consumeCode(latest, expectedHash) {
 }
 
 /** Auth endpoints (M1-FE-1/2/3/5/6). Email is only written to the dev mailer: no real email is sent. */
-export function authRouter({ config, mailer }) {
+export function authRouter({ config, mailer, google = { enabled: false } }) {
   const router = Router();
   const base = cookieBase(config);
   /** A mail failure must never change the response: otherwise it would reveal which emails are registered. */
@@ -170,6 +170,39 @@ export function authRouter({ config, mailer }) {
       await user.save();
       await startSession(res, user);
       ok(res, { user: publicUser(user) });
+    }),
+  );
+
+  /** Whether Google sign-in is set up, and what the web app needs to start it (the client id is public). */
+  router.get("/google/config", (req, res) => ok(res, google.enabled ? { enabled: true, clientId: google.clientId, redirectUri: google.redirectUri } : { enabled: false }));
+
+  /**
+   * Sign in with Google: the web app sends the one-time code and its PKCE verifier. A known Google account signs in; an
+   * existing account with the same (Google-verified) email is linked; otherwise a new Student account is created. Google has
+   * verified the address, so the account counts as verified. New accounts get a random password: "Forgot password" sets one.
+   */
+  router.post(
+    "/google",
+    handler(async (req, res) => {
+      if (!google.enabled) throw new ApiError(503, "GOOGLE_UNAVAILABLE", "Sign-in with Google is not set up on this server.");
+      const { code, verifier } = parse(z.object({ code: z.string().min(1).max(2048), verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, "Google sign-in did not complete. Please try again.") }), req.body);
+      const profile = await google.profileFromCode(code, verifier);
+      let user = (await User.findOne({ googleId: profile.googleId })) ?? (await User.findOne({ email: profile.email }));
+      const created = !user;
+      if (user?.googleId && user.googleId !== profile.googleId) throw new ApiError(409, "GOOGLE_MISMATCH", "This account is linked to a different Google account. Sign in with your password instead.");
+      if (user?.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-in attempts. Try again in 15 minutes.");
+      if (user) {
+        const linking = !user.googleId;
+        user.set({ googleId: profile.googleId, emailVerified: true, failedLogins: 0, lockedUntil: null });
+        await user.save();
+        if (linking) await recordActivity(user._id, "Linked a Google account for sign-in");
+      } else {
+        if (await emailReserved(profile.email)) throw new ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.");
+        user = await User.create({ name: profile.name, email: profile.email, googleId: profile.googleId, emailVerified: true, passwordHash: await hashPassword(randomToken()) });
+        await recordActivity(user._id, "Created an account with Google");
+      }
+      await startSession(res, user);
+      ok(res, { user: publicUser(user), created });
     }),
   );
 

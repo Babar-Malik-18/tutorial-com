@@ -55,6 +55,11 @@ services:
         sync: false
       - key: CLOUDINARY_API_SECRET
         sync: false
+      # Sign in with Google: set both, or leave both empty to hide the button.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
       # Cloudinary's free plan accepts videos up to about 100 MB.
       - key: UPLOAD_MAX_BYTES
         value: "104857600"

@@ -20,7 +20,7 @@ const NO_PROFILE = Object.freeze({ headline: "", bio: "", picture: null });
 
 /**
  * Modules wired to backend/api. Everything else falls back to the mock adapter until its API module exists, so the
- * app stays usable while the backend is built module by module (wired: catalogue M8, learning M5, engagement M4; still mock: payments and
+ * app stays usable while the backend is built module by module (wired: catalog M8, learning M5, engagement M4; still mock: payments and
  * withdrawals M10, subtitles M7, AskTutor M6).
  */
 const wired = {
@@ -76,6 +76,9 @@ const wired = {
     signsInOnVerify: false,
     listDemoUsers: () => [],
     login: async (credentials) => (await request("/auth/login", { method: "POST", body: credentials })).user,
+    /** Sign in with Google: whether it is set up, then the one-time code and PKCE verifier from /google-callback. */
+    googleConfig: () => request("/auth/google/config").catch(() => ({ enabled: false })),
+    signInWithGoogle: async ({ code, verifier }) => (await request("/auth/google", { method: "POST", body: { code, verifier } })).user,
     signup: async (data) => {
       const { email } = await request("/auth/register", { method: "POST", body: data });
       return { email, name: data.name.trim(), emailVerified: false, roles: ["student"] };

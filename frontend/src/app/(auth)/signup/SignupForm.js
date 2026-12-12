@@ -8,6 +8,7 @@ import { passwordStrength, validateSignup } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { cn } from "@/lib/cn";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 
@@ -98,6 +99,7 @@ export function SignupForm() {
           Create account
         </Button>
       </form>
+      <GoogleButton label="Sign up with Google" />
       <p className="mt-6 text-center text-body-md text-muted">
         Already have an account?{" "}
         <Link href="/login" className="font-semibold text-primary hover:underline">

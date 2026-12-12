@@ -9,6 +9,7 @@ import { validateLogin, safeRedirectPath } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 
 /** Only allow same-origin relative redirects after sign-in. */
 const safeNext = (next) => safeRedirectPath(next, typeof window === "undefined" ? undefined : window.location.origin);
@@ -91,6 +92,7 @@ export function LoginForm() {
           Sign in
         </Button>
       </form>
+      <GoogleButton next={next} />
       <p className="mt-6 text-center text-body-md text-muted">
         New to Tutorial.com?{" "}
         <Link href="/signup" className="font-semibold text-primary hover:underline">

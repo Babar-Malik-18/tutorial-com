@@ -12,6 +12,7 @@ import { createAiTutor } from "./lib/ai.js";
 import { adminRouter } from "./routes/admin.js";
 import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
+import { createGoogleAuth } from "./lib/google.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { contentRouter } from "./routes/content.js";
 import { learningRouter } from "./routes/learning.js";
@@ -25,7 +26,7 @@ import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
-export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), logger = console } = {}) {
+export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console } = {}) {
   const app = express();
   const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
   app.disable("x-powered-by");
@@ -57,11 +58,11 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
       ok(res, { messages: mailer.outbox.filter((m) => m.to === to).map(({ to: _to, ...m }) => ({ to, ...m })) });
     });
   }
-  // Public catalogue (no sign-in): its own, more generous limit, because every page view reads it.
+  // Public catalog (no sign-in): its own, more generous limit, because every page view reads it.
   const publicLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 100_000 : 1500, standardHeaders: true, legacyHeaders: false });
   app.use("/api/v1/catalog", publicLimiter);
   app.use("/api/v1", catalogRouter());
-  app.use("/api/v1/auth", limiter, authRouter({ config, mailer }));
+  app.use("/api/v1/auth", limiter, authRouter({ config, mailer, google }));
   app.use("/api/v1/admin", adminRouter({ config }));
   app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
 
