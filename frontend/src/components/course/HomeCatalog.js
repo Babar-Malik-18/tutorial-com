@@ -56,7 +56,7 @@ export function HomeCatalog() {
   const videos = useLatestVideos(8);
 
   if (!ready) {
-    if (error) return <Alert tone="danger" className="mt-10" title="The course catalogue could not be loaded">{error} It will retry automatically.</Alert>;
+    if (error) return <Alert tone="danger" className="mt-10" title="The course catalog could not be loaded">{error} It will retry automatically.</Alert>;
     return (
       <div className="mt-10" aria-busy="true">
         <Skeleton className="h-6 w-40" />
@@ -72,7 +72,7 @@ export function HomeCatalog() {
         <ContinueLearning />
         <LatestVideos videos={videos} />
         <div className="mt-10">
-          <EmptyState icon={BookOpen} title="No courses are published yet" description="Courses appear here once a Tutor submits them and an Administrator publishes them after review." action={<Button href="/explore" variant="secondary">Browse the catalogue</Button>} />
+          <EmptyState icon={BookOpen} title="No courses are published yet" description="Courses appear here once a Tutor submits them and an Administrator publishes them after review." action={<Button href="/explore" variant="secondary">Browse the catalog</Button>} />
         </div>
       </>
     );

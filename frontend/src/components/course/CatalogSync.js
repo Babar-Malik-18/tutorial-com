@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 
 const REFRESH_MS = 60_000;
 
-/** Loads the public catalogue (M8) when the app opens, then keeps it fresh on a timer and when the tab regains focus. */
+/** Loads the public catalog (M8) when the app opens, then keeps it fresh on a timer and when the tab regains focus. */
 export function CatalogSync() {
   useEffect(() => {
     api.catalog.load();

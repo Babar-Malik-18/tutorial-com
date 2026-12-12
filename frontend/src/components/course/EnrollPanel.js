@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Alert, Card, ProgressBar, Skeleton } from "@/components/ui/display";
 import { Curriculum } from "./Curriculum";
 
-/** Purchase/enrol card (D01, D02, D03), plus the curriculum, which depends on enrolment state. */
+/** Purchase/enroll card (D01, D02, D03), plus the curriculum, which depends on enrollment state. */
 export function CourseEnrollment({ course, children }) {
   const { ready, user, hasRole } = useSession();
   const learningState = useMyLearning(user?.id);
@@ -85,15 +85,15 @@ function EnrollCard({ course, user, canLearn, enrollment }) {
   } else if (!user) {
     action = (
       <Button size="lg" href={`/login?next=${encodeURIComponent(`/courses/${course.id}`)}`}>
-        Sign in to {isFree ? "enrol" : "buy"}
+        Sign in to {isFree ? "enroll" : "buy"}
       </Button>
     );
   } else if (!canLearn) {
-    action = <Alert tone="info">Course enrolment is available to student accounts.</Alert>;
+    action = <Alert tone="info">Course enrollment is available to student accounts.</Alert>;
   } else if (isFree) {
     action = (
       <Button size="lg" loading={busy} onClick={enrollFree}>
-        Enrol for free
+        Enroll for free
       </Button>
     );
   } else {

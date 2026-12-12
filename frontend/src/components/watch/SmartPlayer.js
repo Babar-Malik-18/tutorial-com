@@ -75,12 +75,12 @@ function useDemoClock(duration) {
  * - subtitles drawn over the video, in a chosen size, optionally with a second language underneath;
  * - click words in a subtitle to pick a phrase and ask AskTutor about it, or ask about the whole line;
  * - the real player resumes where the learner stopped last time.
- * Without `src` it runs as the demo player (mock mode), which is labelled as such.
+ * Without `src` it runs as the demo player (mock mode), which is labeled as such.
  */
 const FAILURE_MESSAGES = {
   404: "This video file is no longer available. The Tutor needs to upload it again.",
   401: "Your sign-in has expired. Sign in again to watch this video.",
-  403: "Enrol in this course to watch this lesson.",
+  403: "Enroll in this course to watch this lesson.",
   default: "This video could not be played. Check your connection and try again.",
 };
 

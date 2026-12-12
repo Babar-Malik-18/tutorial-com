@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Enrolment, progress and engagement over a fake fetch (M5-FE-1…3, M4-FE-2…4): the server answers, the cache mirrors it. */
+/** Enrollment, progress and engagement over a fake fetch (M5-FE-1…3, M4-FE-2…4): the server answers, the cache mirrors it. */
 const json = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 const okBody = (data) => json(200, { success: true, data });
 let calls;
@@ -29,12 +29,12 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("http learning", () => {
-  it("is empty before anything is loaded, and has no sample enrolments", () => {
+  it("is empty before anything is loaded, and has no sample enrollments", () => {
     expect(learning.getMyLearning("u1")).toEqual({ enrollments: {}, payments: [] });
     expect(learning.getMyLearning(undefined)).toEqual({ enrollments: {}, payments: [] });
   });
 
-  it("enrols through the API and mirrors the server's answer", async () => {
+  it("enrolls through the API and mirrors the server's answer", async () => {
     route({ "POST /learning/enroll": () => json(201, { success: true, data: enrollment() }), "GET /notifications": () => okBody({ items: [] }), "GET /activity": () => okBody({ items: [] }), "GET /catalog/courses/c1": () => okBody({ id: "c1", title: "C", sections: [] }) });
     await learning.enroll("u1", "c1");
     expect(calls[0]).toMatchObject({ method: "POST", path: "/learning/enroll", body: { courseId: "c1" } });

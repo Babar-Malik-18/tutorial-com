@@ -1,4 +1,4 @@
-/** Programming categories only (CON-11). Kept in step with the web catalogue. */
+/** Programming categories only (CON-11). Kept in step with the web catalog. */
 export const CATEGORY_IDS = ["python", "javascript", "java", "cpp", "csharp", "php"];
 export const CATEGORY_NAMES = { python: "Python", javascript: "JavaScript", java: "Java", cpp: "C++", csharp: "C#", php: "PHP" };
 /** Subtitle and AskTutor languages (working assumption D8); "off" turns subtitles off. */

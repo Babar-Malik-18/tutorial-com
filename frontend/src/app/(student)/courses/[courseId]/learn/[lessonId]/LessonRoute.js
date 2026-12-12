@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { CoursePlayer } from "./CoursePlayer";
 
-/** Resolves the course from the live catalogue, then plays the lesson (D07). */
+/** Resolves the course from the live catalog, then plays the lesson (D07). */
 export function LessonRoute({ courseId, lessonId }) {
   const { course, status, error } = useCourse(courseId);
   if (!course) {

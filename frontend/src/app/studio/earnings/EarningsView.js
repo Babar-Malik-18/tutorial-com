@@ -16,7 +16,7 @@ const money = (minor) => formatPrice(minor) === "Free" ? "$0.00" : formatPrice(m
 
 /** Tutor monetization overview, earnings and payment history (I01, I02; M10-FE-5/6/7). Own records only. */
 export function EarningsView() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);

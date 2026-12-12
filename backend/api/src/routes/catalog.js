@@ -6,12 +6,12 @@ import { handler, ok, pageQuery, parse } from "../lib/http.js";
 import { CATEGORY_IDS, CATEGORY_NAMES, LEVELS } from "../lib/constants.js";
 
 /**
- * Public catalogue (M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6, M5-FE-1): published content only, no sign-in needed.
+ * Public catalog (M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6, M5-FE-1): published content only, no sign-in needed.
  * Nothing private leaves here: no owner id, reviewer comments, admin notes or e-mail addresses (NFR-11, NFR-16).
- * Counters (views, enrolments) are real and start at zero. Trending is a provisional ranking of them (BR-14 weights are
- * not approved): views + 3 x enrolments, newest first among equals.
+ * Counters (views, enrollments) are real and start at zero. Trending is a provisional ranking of them (BR-14 weights are
+ * not approved): views + 3 x enrollments, newest first among equals.
  */
-const FETCH_CAP = 2000; // search runs in memory over published items; an indexed text search replaces it if the catalogue outgrows this
+const FETCH_CAP = 2000; // search runs in memory over published items; an indexed text search replaces it if the catalog outgrows this
 const isId = (v) => typeof v === "string" && /^[a-f0-9]{24}$/.test(v);
 const trendingScore = (c) => (c.views ?? 0) + 3 * (c.enrolledCount ?? 0);
 const when = (c) => (c.publishedAt ?? c.updatedAt)?.toISOString?.() ?? null;

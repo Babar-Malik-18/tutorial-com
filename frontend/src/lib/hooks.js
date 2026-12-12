@@ -43,7 +43,7 @@ export function usePlayerPrefs() {
 
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 
-/** The signed-in user's enrolments and payments (M5). */
+/** The signed-in user's enrollments and payments (M5). */
 export function useMyLearning(userId) {
   return useSyncExternalStore(
     api.subscribe,
@@ -77,8 +77,8 @@ export const useAllPayments = (actor) => useApiList(() => api.payments.listAll(a
 export const useAllUsers = (actor) => useApiList(() => api.users.list(actor));
 
 /**
- * The public catalogue (M8). Call it in any client component that reads api.catalog, so it re-renders when the
- * catalogue loads or changes. Returns { ready, error }; in mock mode the fixture catalogue is always ready.
+ * The public catalog (M8). Call it in any client component that reads api.catalog, so it re-renders when the
+ * catalog loads or changes. Returns { ready, error }; in mock mode the fixture catalog is always ready.
  */
 export const useCatalog = () => useSyncExternalStore(api.catalog.subscribe, api.catalog.getSnapshot, api.catalog.getServerSnapshot);
 
@@ -89,10 +89,10 @@ export function useCourse(courseId) {
     api.catalog.ensureCourse(courseId);
   }, [courseId]);
   const state = api.catalog.courseState(courseId);
-  // With the real API, the list holds course summaries without a curriculum. Screens that need lessons (the enrolment panel,
+  // With the real API, the list holds course summaries without a curriculum. Screens that need lessons (the enrollment panel,
   // the player, checkout) must wait for the detail, never run on the summary.
   const course = api.catalog.isAsync && state !== "ready" ? null : api.catalog.getCourse(courseId);
-  // a course that is not in the loaded catalogue cannot be "ready"
+  // a course that is not in the loaded catalog cannot be "ready"
   return { course, status: state === "ready" && !course ? "loading" : state, error: catalog.error };
 }
 
@@ -117,7 +117,7 @@ export function useEnrolledCourses(userId) {
 const PAGE_SIZE = 24;
 /**
  * Search results for the Explore page (M8-FE-1, M8-FE-4, M8-FE-6). With the real API the search runs on the server;
- * the fixture catalogue answers synchronously. Returns { courses, videos, total, loading, error, more }.
+ * the fixture catalog answers synchronously. Returns { courses, videos, total, loading, error, more }.
  */
 export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
   const asyncMode = api.catalog.isAsync;

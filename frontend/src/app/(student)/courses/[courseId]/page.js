@@ -13,7 +13,7 @@ export async function generateMetadata({ params }) {
   return { title: course?.title ?? "Course", description: course?.subtitle };
 }
 
-/** Course detail, paid and free (D01, D02): SRS M5-FE-1, M10-FE-1, M8-FE-5. Rendered by the client so it can read the live catalogue. */
+/** Course detail, paid and free (D01, D02): SRS M5-FE-1, M10-FE-1, M8-FE-5. Rendered by the client so it can read the live catalog. */
 export default async function CourseDetailPage({ params }) {
   const { courseId } = await params;
   return <CourseDetail courseId={courseId} />;

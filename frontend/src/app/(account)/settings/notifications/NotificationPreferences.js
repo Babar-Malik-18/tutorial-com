@@ -9,7 +9,7 @@ import { SettingsForm } from "../SettingsForm";
 const CATEGORIES = [
   { id: "content", label: "Content status updates", hint: "Submissions, reviews, assignments and publication decisions." },
   { id: "account", label: "Account updates", hint: "For example, the outcome of a Tutor application." },
-  { id: "course", label: "Course updates", hint: "For example, enrolment confirmations." },
+  { id: "course", label: "Course updates", hint: "For example, enrollment confirmations." },
 ];
 
 export function NotificationPreferences() {

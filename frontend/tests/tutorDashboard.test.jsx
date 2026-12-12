@@ -13,10 +13,10 @@ describe("Tutor analytics dashboard (M9-FE-2)", () => {
   it("shows the server's figures per item, and an unrecorded figure is not shown as zero", async () => {
     vi.spyOn(api.analytics, "tutor").mockResolvedValue({
       items: [
-        { id: "c1", type: "Course", title: "Python Basics", lessonCount: 3, views: 1200, enrolments: 4, completions: 1, averageProgress: 50, likes: 7, comments: 2, askTutorQuestions: 5 },
+        { id: "c1", type: "Course", title: "Python Basics", lessonCount: 3, views: 1200, enrollments: 4, completions: 1, averageProgress: 50, likes: 7, comments: 2, askTutorQuestions: 5 },
         { id: "v1", type: "Video", title: "Loops in 5 minutes", lessonCount: 1, views: 30, likes: null, comments: 0, askTutorQuestions: 0 },
       ],
-      totals: { published: 2, views: 1230, enrolments: 4, completions: null, likes: 7, comments: 2, askTutorQuestions: 5 },
+      totals: { published: 2, views: 1230, enrollments: 4, completions: null, likes: 7, comments: 2, askTutorQuestions: 5 },
     });
     render(<TutorDashboard />);
     expect(await screen.findByText("Python Basics")).toBeInTheDocument();

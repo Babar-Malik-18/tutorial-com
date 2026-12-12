@@ -9,7 +9,7 @@ It adds:
 
 Content goes through a review workflow before it is published. Tutors can earn from their content.
 
-This is a Final Year Project for the BS Software Engineering programme at Air University, Islamabad.
+This is a Final Year Project for the BS Software Engineering program at Air University, Islamabad.
 
 | | |
 |---|---|
@@ -30,7 +30,7 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 | Area | Status |
 |---|---|
 | Frontend (all four role areas) | ✅ Built |
-| Backend: auth, profile, content and review, catalogue, enrolment and progress, engagement, notifications, dashboards | ✅ Built on MongoDB Atlas |
+| Backend: auth, profile, content and review, catalog, enrollment and progress, engagement, notifications, dashboards | ✅ Built on MongoDB Atlas |
 | AskTutor AI (M6), subtitle translation and automatic subtitles from audio (M7) | ✅ Built (Gemini, Flask + faster-whisper) |
 | Real email (verification, reset, email change) | ✅ Gmail relay over HTTPS |
 | Payments and Tutor withdrawals (M10) | 🚧 Sandbox screens only; Stripe test mode pending |
@@ -77,7 +77,7 @@ The SRS defines 11 modules:
 | M2 | Profile |
 | M3 | Content upload and review workflow |
 | M4 | Video watching and interaction |
-| M5 | Course enrolment and **progress tracking** |
+| M5 | Course enrollment and **progress tracking** |
 | M6 | AskTutor AI |
 | M7 | Multilingual subtitles |
 | M8 | Search and recommendations |
@@ -146,6 +146,6 @@ These are working technical decisions. Where the SRS needs amending, supervisor 
 
 ---
 
-## Licence
+## License
 
 This is an academic project, and all rights are reserved by the project team. It is not licensed for redistribution.

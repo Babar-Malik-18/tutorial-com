@@ -3,7 +3,7 @@ import { httpCatalog } from "./catalog";
 import { cacheKey, putCache, refresh, request } from "./remote";
 
 /**
- * Enrolment and progress (M5-FE-1…3) on the server. The signed-in user's enrolments are mirrored into the local cache
+ * Enrollment and progress (M5-FE-1…3) on the server. The signed-in user's enrollments are mirrored into the local cache
  * so screens can read them synchronously; every write goes to the API first and the cache is updated from its answer.
  * Paid courses cannot be enrolled here: purchase needs a payment provider, which is not configured (M10).
  */

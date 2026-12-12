@@ -19,7 +19,7 @@ const DEFAULT_DURATION_SEC = 600; // only the demo player uses this; the real pl
 export function VideoPlayer({ videoId }) {
   const { ready, user } = useSession();
   const catalog = useCatalog();
-  // The review workflow knows the Tutor's own and assigned content; every published video is also in the public catalogue.
+  // The review workflow knows the Tutor's own and assigned content; every published video is also in the public catalog.
   const submissions = useSubmissions();
   const served = api.catalog.listVideos?.(); // the public list with the real API; undefined in the demo
   const found = submissions.find((s) => s.id === videoId && s.type === "Video" && s.status === "Published") ?? api.catalog.getVideo(videoId);

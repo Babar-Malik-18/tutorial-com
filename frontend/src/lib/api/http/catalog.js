@@ -3,9 +3,9 @@ import { ApiError } from "../errors";
 import { request } from "./remote";
 
 /**
- * Public catalogue (M8, M5-FE-1) read from backend/api: published courses and videos only. It is public data, so it lives
+ * Public catalog (M8, M5-FE-1) read from backend/api: published courses and videos only. It is public data, so it lives
  * in memory rather than in the per-user localStorage mirror. Components subscribe with useCatalog(); nothing here falls
- * back to sample data: a failed load is reported as an error, and an empty catalogue stays empty.
+ * back to sample data: a failed load is reported as an error, and an empty catalog stays empty.
  */
 const LIST_LIMIT = 100;
 const EMPTY = Object.freeze({ ready: false, error: null, courses: [], total: 0, videos: [], details: {}, states: {} });
@@ -62,7 +62,7 @@ export const httpCatalog = {
       ]);
       update({ ready: true, error: null, courses: courses.data.items.map(toCourse), total: courses.meta?.total ?? courses.data.items.length, videos: videos.data.items });
     } catch (error) {
-      update({ error: error instanceof ApiError ? error.message : "The catalogue could not be loaded." });
+      update({ error: error instanceof ApiError ? error.message : "The catalog could not be loaded." });
     }
   },
   /** Fetches one course with its curriculum. A 404 means it is not published (or was removed). */

@@ -82,7 +82,7 @@ export function CourseDetail({ courseId }) {
         </ul>
       </section>
 
-      <InDevelopment feature="catalogue" className="mt-4" />
+      <InDevelopment feature="catalog" className="mt-4" />
 
       <div className="mt-6">
         <CourseEnrollment course={course}>

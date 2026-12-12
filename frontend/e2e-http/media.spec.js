@@ -78,7 +78,7 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test("a course lesson plays after enrolment, and a stranger cannot stream it", async ({ page, request }) => {
+test("a course lesson plays after enrollment, and a stranger cannot stream it", async ({ page, request }) => {
   const errors = watchErrors(page);
   const courseId = await publishContent(courseBody("Media Course Python"));
   const lessons = (await (await request.get(`http://localhost:4000/api/v1/catalog/courses/${courseId}`)).json()).data.sections[0].lessons;
@@ -87,7 +87,7 @@ test("a course lesson plays after enrolment, and a stranger cannot stream it", a
 
   await signIn(page, "student");
   await page.goto(`/courses/${courseId}`);
-  await page.getByRole("button", { name: "Enrol for free" }).click();
+  await page.getByRole("button", { name: "Enroll for free" }).click();
   await expect(page.getByText("You're enrolled!")).toBeVisible();
   await page.goto(`/courses/${courseId}/learn/${lessons[1].id}`);
   await loaded(page);

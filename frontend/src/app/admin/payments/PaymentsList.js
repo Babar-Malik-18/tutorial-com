@@ -9,7 +9,7 @@ import { DataTable } from "@/components/ui/Table";
 
 /** Admin payments list, read-only (K08, M10-FE-2). Refunds and other actions are not defined, so none are offered. */
 export function PaymentsList() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const payments = useAllPayments(user);
   return (
@@ -21,7 +21,7 @@ export function PaymentsList() {
         </Alert>
       ) : (
         <Alert tone="warning" title="Demo feature, read-only" className="mb-6">
-          Sandbox card payments from this browser plus labelled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
+          Sandbox card payments from this browser plus labeled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
         </Alert>
       )}
       <DataTable

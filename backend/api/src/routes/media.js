@@ -9,7 +9,7 @@ import { PREF_LANGUAGES } from "../lib/constants.js";
 /**
  * Video and subtitle upload and playback (M3-FE-1, M4-FE-1, M7-FE-4; D11 working assumptions). Only Tutors upload. A file is checked by its
  * real bytes, not only its declared type, and can be played only by people who may see the content that uses it:
- * its owner, an Admin, the assigned Checker, or anyone signed in for published content (a paid course's lessons also need enrolment or a free preview).
+ * its owner, an Admin, the assigned Checker, or anyone signed in for published content (a paid course's lessons also need enrollment or a free preview).
  */
 const VIDEO_TYPES = { "video/mp4": "mp4", "video/webm": "webm" };
 export const SUBTITLE_MAX_BYTES = 512 * 1024;
@@ -53,7 +53,7 @@ async function requireAccess(user, upload) {
   let refusal = new ApiError(404, "NOT_FOUND", "That file is not available.");
   for (const holder of holders) {
     if (await holderAllows(user, upload, holder)) return;
-    if (holder.status === "Published" && holder.type === "Course") refusal = forbidden("Enrol in this course to watch this lesson.");
+    if (holder.status === "Published" && holder.type === "Course") refusal = forbidden("Enroll in this course to watch this lesson.");
   }
   throw refusal;
 }
@@ -122,7 +122,7 @@ export function mediaRouter({ config, storage }) {
   );
 
   /**
-   * A published video's or course's thumbnail, for anyone (the catalogue is public, M8-FE-1). Unpublished thumbnails are
+   * A published video's or course's thumbnail, for anyone (the catalog is public, M8-FE-1). Unpublished thumbnails are
    * only served through /media to people who may see the draft.
    */
   router.get(

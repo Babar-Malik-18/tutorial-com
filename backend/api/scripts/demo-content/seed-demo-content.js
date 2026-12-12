@@ -6,7 +6,7 @@ import { SLIDE_SEC, course, lessons } from "./lessons.js";
 /**
  * Publishes the demo lessons made by make-media.mjs through the real workflow, over the API: the Tutor uploads the files and
  * submits, the Admin forwards to the Checker, the Checker recommends approval, and the Admin publishes (D3). Nothing is
- * written to the database directly, and view and enrolment counters start at zero. Content the Tutor already has with the
+ * written to the database directly, and view and enrollment counters start at zero. Content the Tutor already has with the
  * same title is skipped, so running it twice publishes nothing new.
  *
  * Usage, from backend/api, with the API running (the accounts and password come from the environment and are never printed):

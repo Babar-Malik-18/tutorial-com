@@ -64,7 +64,7 @@ async function publish(w, body, tutor = w.tutor) {
   return sub.id;
 }
 
-describe("public catalogue (M8-FE-1/3/4/6, M5-FE-1)", () => {
+describe("public catalog (M8-FE-1/3/4/6, M5-FE-1)", () => {
   it("lists only published courses and needs no sign-in", async () => {
     const w = await world();
     expect((await anon.get("/catalog/courses").expect(200)).body.data.items).toEqual([]);
@@ -152,7 +152,7 @@ describe("public catalogue (M8-FE-1/3/4/6, M5-FE-1)", () => {
     expect(await titles("sort=newest")).toEqual(["Python Beta", "Alpha"]);
     expect(await titles("sort=most-viewed")).toEqual(["Alpha", "Python Beta"]);
     expect(await titles("q=python")).toEqual(["Python Beta", "Alpha"]); // a title match outranks a description match
-    expect(await titles("")).toEqual(["Alpha", "Python Beta"]); // no query: trending (views and enrolments)
+    expect(await titles("")).toEqual(["Alpha", "Python Beta"]); // no query: trending (views and enrollments)
     const trending = (await anon.get("/catalog/courses").expect(200)).body.data.items;
     expect(trending[0].trendingScore).toBe(500);
   });

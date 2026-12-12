@@ -64,11 +64,11 @@ export async function resolveLesson(lessonId, courseId) {
   return { content, lesson };
 }
 
-/** Videos are public; a course lesson needs enrolment, or to be a free preview, or to be the Tutor's own (M4-FE-1). */
+/** Videos are public; a course lesson needs enrollment, or to be a free preview, or to be the Tutor's own (M4-FE-1). */
 export async function requireWatchable(user, { content, lesson }) {
   if (content.type === "Video" || lesson.isFreePreview || String(content.ownerId) === String(user._id)) return;
   if (await Enrollment.exists({ userId: user._id, courseId: content._id })) return;
-  throw forbidden("Enrol in this course to use this lesson.");
+  throw forbidden("Enroll in this course to use this lesson.");
 }
 
 /** Returns the user's playlists, creating "Watch later" the first time. */
@@ -83,7 +83,7 @@ export function learningRouter({ config }) {
   const auth = authenticate(config);
   router.use(["/learning", "/engage"], auth);
 
-  /* ───────── M5: enrolment and progress ───────── */
+  /* ───────── M5: enrollment and progress ───────── */
 
   router.get(
     "/learning",
@@ -102,7 +102,7 @@ export function learningRouter({ config }) {
       if (!course) throw new ApiError(404, "NOT_FOUND", "That course could not be found.");
       if (course.priceMinor > 0) throw new ApiError(402, "PAYMENT_REQUIRED", "This course requires purchase.");
       const result = await Enrollment.updateOne({ userId: req.user._id, courseId: course._id }, { $setOnInsert: { enrolledAt: new Date(), completedLessonIds: [], lastLessonId: null } }, { upsert: true });
-      const isNew = result.upsertedCount > 0; // the unique (user, course) index makes concurrent enrolments safe
+      const isNew = result.upsertedCount > 0; // the unique (user, course) index makes concurrent enrollments safe
       const row = await Enrollment.findOne({ userId: req.user._id, courseId: course._id });
       if (isNew) {
         await Content.updateOne({ _id: course._id }, { $inc: { enrolledCount: 1 } });

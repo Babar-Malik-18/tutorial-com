@@ -90,7 +90,7 @@ describe("http adapter (M1, M2, M3 wiring)", () => {
 
   it("falls back to the mock adapter for modules the API does not have yet", () => {
     expect(typeof httpApi.learning.enroll).toBe("function"); // learning (M5) is still the browser-local mock
-    expect(httpApi.catalog.isAsync).toBe(true); // the catalogue is not: it reads the API and never the fixtures
+    expect(httpApi.catalog.isAsync).toBe(true); // the catalog is not: it reads the API and never the fixtures
     expect(httpApi.catalog.listCourseIds()).toEqual([]);
   });
 });

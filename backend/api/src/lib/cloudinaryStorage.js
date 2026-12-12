@@ -10,7 +10,7 @@ import { ApiError } from "./errors.js";
 /**
  * Cloudinary file storage (SI-06, D11): the same interface as the local disk storage in storage.js, so nothing else changes.
  * Files are stored as *authenticated* assets: they have no public URL. The API still streams every file itself after its own
- * access checks (enrolment, ownership), and fetches from Cloudinary with short signed URLs that never reach the browser.
+ * access checks (enrollment, ownership), and fetches from Cloudinary with short signed URLs that never reach the browser.
  * Videos are "video" assets and thumbnails "image" assets (public id without the extension); subtitles are "raw" assets (public id with ".vtt").
  */
 const { v2: cloudinary } = cloudinaryPackage;

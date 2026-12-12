@@ -1,6 +1,6 @@
 /**
  * Thumbnails made in the browser (M3-FE-1): frames from the chosen video, or an uploaded picture, are drawn onto a 16:9
- * canvas (centre-cropped) and saved as JPEG. Re-encoding also drops the photo's hidden metadata (camera, location).
+ * canvas (center-cropped) and saved as JPEG. Re-encoding also drops the photo's hidden metadata (camera, location).
  * Nothing here runs on the server; it needs a real browser (canvas and video), so callers check `canMakeThumbnails()`.
  */
 export const THUMBNAIL_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -18,7 +18,7 @@ export function canMakeThumbnails() {
   }
 }
 
-/** Draws `source` (a video or image element) centre-cropped into width×height and returns a JPEG blob. */
+/** Draws `source` (a video or image element) center-cropped into width×height and returns a JPEG blob. */
 function toBlob(source, sourceWidth, sourceHeight, width = WIDTH, height = HEIGHT, quality = 0.85) {
   const canvas = document.createElement("canvas");
   canvas.width = width;

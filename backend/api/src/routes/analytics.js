@@ -8,8 +8,8 @@ import { handler, ok } from "../lib/http.js";
  * so one Tutor can never read another's numbers. What the platform does not record (revenue) is not reported.
  * Views per day: counted views (once per viewer per 24 h) over the last 30 days, in UTC days. Average watch: the mean share of
  * a lesson's length that viewers actually played, over every viewer and lesson recorded for the content.
- * Completion (M9-FE-5, DOC-07 5.1.1): an enrolment is complete when every lesson of the course is in completedLessonIds;
- * average progress = completed lessons / lessons x 100, averaged over enrolments.
+ * Completion (M9-FE-5, DOC-07 5.1.1): an enrollment is complete when every lesson of the course is in completedLessonIds;
+ * average progress = completed lessons / lessons x 100, averaged over enrollments.
  */
 const lessonIdsOf = (c) => (c.type === "Video" ? [String(c._id)] : (c.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => l.id)));
 
@@ -45,7 +45,7 @@ export function analyticsRouter({ config }) {
       const ids = items.map((c) => String(c._id));
       const lessonOwner = new Map(items.flatMap((c) => lessonIdsOf(c).map((l) => [l, String(c._id)])));
 
-      const [likes, questions, commentsByLesson, enrolments, watched, days] = await Promise.all([
+      const [likes, questions, commentsByLesson, enrollments, watched, days] = await Promise.all([
         countBy(Like, { courseId: { $in: ids } }, "courseId"),
         countBy(ChatMessage, { courseId: { $in: ids }, role: "user" }, "courseId"),
         countBy(Comment, { lessonId: { $in: [...lessonOwner.keys()] } }, "lessonId"),
@@ -63,11 +63,11 @@ export function analyticsRouter({ config }) {
         const lessons = lessonIdsOf(c);
         const row = { id, type: c.type, title: c.title, lessonCount: lessons.length, views: c.views ?? 0, averageWatchPercent: percentOf(watch.get(id)), likes: likes.get(id) ?? 0, comments: comments.get(id) ?? 0, askTutorQuestions: questions.get(id) ?? 0 };
         if (c.type !== "Course") return row;
-        const mine = enrolments.filter((e) => String(e.courseId) === id);
+        const mine = enrollments.filter((e) => String(e.courseId) === id);
         const progress = mine.map((e) => (lessons.length ? lessons.filter((l) => e.completedLessonIds.includes(l)).length / lessons.length : 0));
         return {
           ...row,
-          enrolments: mine.length,
+          enrollments: mine.length,
           completions: progress.filter((p) => p === 1).length,
           // null when nobody is enrolled: there is no progress to average, which is not the same as 0%.
           averageProgress: progress.length ? Math.round((progress.reduce((a, b) => a + b, 0) / progress.length) * 100) : null,
@@ -78,7 +78,7 @@ export function analyticsRouter({ config }) {
       ok(res, {
         items: rows,
         viewsByDay: days,
-        totals: { averageWatchPercent: percentOf(allWatch), published: rows.length, views: sum("views"), enrolments: sum("enrolments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions") },
+        totals: { averageWatchPercent: percentOf(allWatch), published: rows.length, views: sum("views"), enrollments: sum("enrollments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions") },
       });
     }),
   );

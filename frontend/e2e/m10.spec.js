@@ -30,7 +30,7 @@ test.describe("M10 access control", () => {
 });
 
 test.describe("Tutor earnings and withdrawals", () => {
-  test("earnings page is labelled provisional and lists only the tutor's payments", async ({ page }) => {
+  test("earnings page is labeled provisional and lists only the tutor's payments", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page, "tutor");
     await page.goto("/studio/earnings");

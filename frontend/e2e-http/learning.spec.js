@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "../e2e/helpers";
 import { apiAs, courseBody, publishContent } from "./support";
 
-/** Enrolment, progress and engagement are stored on the server (M5-FE-1…3, M4-FE-2…4): a brand-new browser sees them after signing in. */
+/** Enrollment, progress and engagement are stored on the server (M5-FE-1…3, M4-FE-2…4): a brand-new browser sees them after signing in. */
 test.describe.configure({ mode: "serial" });
 
 test.describe("learning and engagement use the real API", () => {
@@ -11,12 +11,12 @@ test.describe("learning and engagement use the real API", () => {
     courseId = await publishContent(courseBody("Learning Flow Python"));
   });
 
-  test("a student enrols, completes a lesson, likes, comments and saves it; all of it is on the server", async ({ page, browser }) => {
+  test("a student enrolls, completes a lesson, likes, comments and saves it; all of it is on the server", async ({ page, browser }) => {
     const errors = watchErrors(page);
     await signIn(page, "student");
     await page.goto(`/courses/${courseId}`);
     await expect(page.getByRole("heading", { name: "Learning Flow Python", level: 1 })).toBeVisible();
-    await page.getByRole("button", { name: "Enrol for free" }).click();
+    await page.getByRole("button", { name: "Enroll for free" }).click();
     await expect(page.getByText("You're enrolled!")).toBeVisible();
     await expect(page.getByText("0 of 2 lessons completed")).toBeVisible();
 
@@ -72,7 +72,7 @@ test.describe("learning and engagement use the real API", () => {
     await signOut(page);
   });
 
-  test("a paid course cannot be bought: the checkout says payments are not enabled and enrols nothing", async ({ page }) => {
+  test("a paid course cannot be bought: the checkout says payments are not enabled and enrolls nothing", async ({ page }) => {
     const paidId = await publishContent(courseBody("Learning Flow Paid", { priceMinor: 1999 }));
     await signIn(page, "student");
     await page.goto(`/checkout/${paidId}`);

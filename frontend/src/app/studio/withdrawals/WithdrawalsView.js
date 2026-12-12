@@ -15,7 +15,7 @@ import { WithdrawalBadge } from "@/components/finance/WithdrawalBadge";
 
 /** Tutor withdrawal request form and status list (I03, I04; M10-FE-8). No money moves. */
 export function WithdrawalsView() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const policy = usePolicy();
   const payments = useTutorPayments(user.tutorId);

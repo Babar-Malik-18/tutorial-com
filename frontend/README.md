@@ -36,13 +36,13 @@ src/
   components/
     ui/               Button, fields, Card, Badge, StatusPill, ProgressBar, Tabs, Modal, DataTable...
     layout/           AppShell (one shell for all roles), navigation config, RequireRole guard
-    course/           CourseCard, Curriculum, enrolment panel, Continue learning
+    course/           CourseCard, Curriculum, enrollment panel, Continue learning
   lib/
     api/              service adapter: `api` = mock or http (NEXT_PUBLIC_API_MODE)
     hooks.js          client hooks over the adapter (useMyLearning, useSubmissions...)
     session/          demo session provider
     format.js, progress.js, validation.js
-  mocks/data/         fixtures (catalogue, demo users, review submissions)
+  mocks/data/         fixtures (catalog, demo users, review submissions)
 tests/                Vitest tests
 ```
 

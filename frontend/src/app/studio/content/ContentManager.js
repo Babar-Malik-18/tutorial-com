@@ -14,7 +14,7 @@ import { DataTable } from "@/components/ui/Table";
 
 /** Tutor content manager: own published courses and every submission, with edit and remove (M3-FE-6/8/10). Own records only. */
 export function ContentManager() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const published = api.catalog.listByTutor(user.tutorId);
   const items = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Removed");

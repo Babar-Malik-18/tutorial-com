@@ -35,7 +35,7 @@ export function MyCourses() {
         <EmptyState
           icon={BookOpen}
           title="You haven't enrolled in any courses yet"
-          description="Browse verified programming courses and enrol to start tracking your progress."
+          description="Browse verified programming courses and enroll to start tracking your progress."
           action={<Button href="/explore">Explore courses</Button>}
         />
       ) : (

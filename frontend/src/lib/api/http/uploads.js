@@ -71,7 +71,7 @@ export const httpUploads = {
   },
   /** A thumbnail image (already a 16:9 JPEG made in the browser, see lib/image.js). */
   uploadThumbnail: (blob, name = "thumbnail.jpg") => putFile("/uploads/thumbnail", blob, { "x-file-name": encodeURIComponent(name) }, null, { contentType: blob.type || "image/jpeg" }),
-  /** Where an item's thumbnail loads from: public for published catalogue items, signed-in (/media) for drafts. Null when it has none. */
+  /** Where an item's thumbnail loads from: public for published catalog items, signed-in (/media) for drafts. Null when it has none. */
   thumbnailSrc(item) {
     if (!item) return null;
     if (item.thumbnail?.url) return item.thumbnail.url;

@@ -43,7 +43,7 @@ export const submissionOf = (c) => ({
   removalReason: c.removalReason ?? null,
 });
 
-/** Gives every section and lesson an id and the fields the catalogue shows. Only ids the server already issued for this content (`known`)
+/** Gives every section and lesson an id and the fields the catalog shows. Only ids the server already issued for this content (`known`)
  * are kept; any other id is replaced, so a client can never claim an id that belongs to another course's lesson. */
 export const withStableIds = (sections = [], known = new Set()) =>
   sections.map((s) => ({
@@ -67,7 +67,7 @@ const contentBody = z.object({
   submit: z.boolean().default(false),
 });
 
-/** What a revision may change; everything else (id, counters, enrolments, likes, comments) stays with the original. */
+/** What a revision may change; everything else (id, counters, enrollments, likes, comments) stays with the original. */
 const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
 
 const idsOf = (sections = []) => new Set(sections.flatMap((s) => [s?.id, ...(s?.lessons ?? []).map((l) => l?.id)]).filter(Boolean));

@@ -5,7 +5,7 @@ import { apiAs, withFiles } from "./support";
 const course = (title, over = {}) => ({
   type: "Course",
   title,
-  description: "A real course created through the API for the catalogue end-to-end test.",
+  description: "A real course created through the API for the catalog end-to-end test.",
   categoryId: "python",
   level: "Beginner",
   priceMinor: 0,
@@ -13,7 +13,7 @@ const course = (title, over = {}) => ({
   ...over,
 });
 
-test.describe("the catalogue comes from the real API (M8, M5-FE-1)", () => {
+test.describe("the catalog comes from the real API (M8, M5-FE-1)", () => {
   let ids;
   test.beforeAll(async () => {
     const tutor = await apiAs("tutor");
@@ -29,18 +29,18 @@ test.describe("the catalogue comes from the real API (M8, M5-FE-1)", () => {
       return sub.id;
     };
     ids = {
-      free: await publish(course("Catalogue Python Basics")),
-      paid: await publish(course("Catalogue Advanced Java", { categoryId: "java", level: "Advanced", priceMinor: 2999 })),
-      draft: (await tutor.post("/content", course("Catalogue Hidden Draft"))).id,
+      free: await publish(course("Catalog Python Basics")),
+      paid: await publish(course("Catalog Advanced Java", { categoryId: "java", level: "Advanced", priceMinor: 2999 })),
+      draft: (await tutor.post("/content", course("Catalog Hidden Draft"))).id,
     };
   });
 
   test("Explore lists only published courses, with no sample data, and works without signing in", async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto("/explore");
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Advanced Java" })).toBeVisible();
-    await expect(page.getByText("Catalogue Hidden Draft")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
+    await expect(page.getByText("Catalog Hidden Draft")).toHaveCount(0);
     await expect(page.getByText("Complete Python Masterclass for Beginners")).toHaveCount(0); // the demo fixtures are never shown
     await expect(page.getByText("These courses are sample data")).toHaveCount(0);
     expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
@@ -50,25 +50,25 @@ test.describe("the catalogue comes from the real API (M8, M5-FE-1)", () => {
     await page.goto("/explore");
     await page.getByLabel("Search by keyword").fill("advanced java");
     await page.locator("#main").getByRole("button", { name: "Search", exact: true }).click();
-    await expect(page.getByRole("link", { name: "Catalogue Advanced Java" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toHaveCount(0);
     await page.goto("/explore?q=zzzznothing");
     await expect(page.getByText("No courses match your search")).toBeVisible();
     await page.goto("/explore?category=python");
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Advanced Java" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toHaveCount(0);
     await page.goto("/explore?price=paid");
-    await expect(page.getByRole("link", { name: "Catalogue Advanced Java" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" })).toHaveCount(0);
-    await page.goto("/explore?level=Beginner&q=catalogue");
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Advanced Java" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toHaveCount(0);
+    await page.goto("/explore?level=Beginner&q=catalog");
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toHaveCount(0);
   });
 
   test("a course page loads from a direct link and shows the real curriculum, tutor and price", async ({ page }) => {
     const errors = watchErrors(page);
     await page.goto(`/courses/${ids.paid}`);
-    await expect(page.getByRole("heading", { name: "Catalogue Advanced Java", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Catalog Advanced Java", level: 1 })).toBeVisible();
     await expect(page.getByText("Getting started").first()).toBeVisible();
     await expect(page.getByText("Welcome to the course").first()).toBeVisible();
     await expect(page.getByText("$29.99").first()).toBeVisible();
@@ -83,7 +83,7 @@ test.describe("the catalogue comes from the real API (M8, M5-FE-1)", () => {
   test("Home shows the published courses and no longer says they are samples", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Trending now" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Catalogue Python Basics" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Python Basics" }).first()).toBeVisible();
     await expect(page.getByText("These courses are sample data")).toHaveCount(0);
   });
 });

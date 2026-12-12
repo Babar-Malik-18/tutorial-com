@@ -32,7 +32,7 @@ const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
 export function AdminDashboard() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
   const [tab, setTab] = useState("Submitted");

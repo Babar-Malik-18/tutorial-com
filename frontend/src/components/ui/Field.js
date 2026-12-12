@@ -38,7 +38,7 @@ function describedBy(id, error, hint) {
   return undefined;
 }
 
-/** Labelled text input with hint/error text. type="password" gets a show/hide toggle. */
+/** Labeled text input with hint/error text. type="password" gets a show/hide toggle. */
 export function TextField({ label, hint, error, required, className, type = "text", id: idProp, ...props }) {
   const autoId = useId();
   const id = idProp ?? autoId;
@@ -71,7 +71,7 @@ export function TextField({ label, hint, error, required, className, type = "tex
   );
 }
 
-/** Labelled multi-line text input; shows a live character count when maxLength is set. */
+/** Labeled multi-line text input; shows a live character count when maxLength is set. */
 export function TextAreaField({ label, hint, error, required, className, rows = 5, id: idProp, value, maxLength, ...props }) {
   const autoId = useId();
   const id = idProp ?? autoId;

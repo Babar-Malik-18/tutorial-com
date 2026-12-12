@@ -75,7 +75,7 @@ Keep commits small and focused, and reference the requirement ID where one appli
 - [ ] Role-based access is enforced on the server, not only hidden in the UI
 
 **Quality**
-- [ ] Accessible: labels, keyboard focus, `aria` attributes, colour contrast (NFR-06)
+- [ ] Accessible: labels, keyboard focus, `aria` attributes, color contrast (NFR-06)
 - [ ] Responsive at 360 px and 1440 px
 - [ ] Tests added or updated
 

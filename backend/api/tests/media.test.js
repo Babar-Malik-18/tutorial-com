@@ -144,7 +144,7 @@ describe("playback (M4-FE-1)", () => {
     expect(listed).toMatchObject({ videoId: up.uploadId, subtitleTracks: [] });
   });
 
-  it("a course lesson needs enrolment unless it is a free preview", async () => {
+  it("a course lesson needs enrollment unless it is a free preview", async () => {
     const w = await world();
     const pub = await publish(w, course);
     const detail = (await request(app).get(`/api/v1/catalog/courses/${pub.id}`).expect(200)).body.data;
@@ -276,7 +276,7 @@ describe("thumbnails (M3-FE-1, M8-FE-1)", () => {
     expect((await putThumb(w.tutor, "image/png", PNG).expect(201)).body.data.mimeType).toBe("image/png");
   });
 
-  it("is private until published, then public in the catalogue; another Tutor's image cannot be attached", async () => {
+  it("is private until published, then public in the catalog; another Tutor's image cannot be attached", async () => {
     const w = await world();
     const thumb = (await putThumb(w.tutor, "image/jpeg", JPEG).expect(201)).body.data;
     const other = (await putThumb(w.tutor2, "image/jpeg", JPEG).expect(201)).body.data;

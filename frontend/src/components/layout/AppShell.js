@@ -84,7 +84,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
       {guest && area === "student" && (
         <div className="rounded-card border border-line bg-neutral-bg p-3">
           <p className="text-body-md font-semibold text-ink">Learn with an account</p>
-          <p className="mt-1 text-caption-md text-muted">Sign in to enrol, track your progress, save playlists and ask AskTutor about lessons.</p>
+          <p className="mt-1 text-caption-md text-muted">Sign in to enroll, track your progress, save playlists and ask AskTutor about lessons.</p>
           <div className="mt-3 flex flex-col gap-2">
             <Button href="/signup" size="sm" onClick={onNavigate}>
               Create a free account

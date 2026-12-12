@@ -65,7 +65,7 @@ export function SubmissionWizard() {
 function CreateMenu() {
   const options = [
     { href: "/studio/new?type=video", icon: UploadCloud, title: "Upload a video", text: "Submit a single recorded video with its details for review." },
-    { href: "/studio/new?type=course", icon: Library, title: "Create a course", text: "Organise lessons into sections and submit the course for review." },
+    { href: "/studio/new?type=course", icon: Library, title: "Create a course", text: "Organize lessons into sections and submit the course for review." },
   ];
   return (
     <div className="mx-auto max-w-3xl">

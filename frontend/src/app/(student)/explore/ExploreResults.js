@@ -42,7 +42,7 @@ export function ExploreResults() {
     sort: params.get("sort") ?? "relevance",
   };
   const needle = filters.q.trim().toLowerCase();
-  // Demo catalogue only: published standalone videos from the browser-local review workflow. With the real API both
+  // Demo catalog only: published standalone videos from the browser-local review workflow. With the real API both
   // courses and videos come from the server-side search (M8-FE-1).
   const submissions = useSubmissions();
   const fixtureVideos = useMemo(

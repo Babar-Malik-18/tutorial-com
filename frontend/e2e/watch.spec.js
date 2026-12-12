@@ -4,11 +4,11 @@ import { signIn, watchErrors } from "./helpers";
 const COURSE = "/courses/modern-javascript-deep-dive";
 
 test.describe("Student watch experience (M4, M5, M6, M7)", () => {
-  test("enrol, play, switch subtitles, ask AskTutor, complete lessons, and keep progress after reload", async ({ page }) => {
+  test("enroll, play, switch subtitles, ask AskTutor, complete lessons, and keep progress after reload", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page, "student");
     await page.goto(COURSE);
-    await page.getByRole("button", { name: "Enrol for free" }).click();
+    await page.getByRole("button", { name: "Enroll for free" }).click();
     await expect(page.getByText("You're enrolled!")).toBeVisible();
     await page.getByRole("link", { name: /Start|Continue|Resume/ }).first().click();
     await expect(page).toHaveURL(/\/learn\//);
@@ -55,10 +55,10 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a paid course is locked until the sandbox payment succeeds; a declined card enrols nothing", async ({ page }) => {
+  test("a paid course is locked until the sandbox payment succeeds; a declined card enrolls nothing", async ({ page }) => {
     await signIn(page, "student");
     await page.goto("/courses/complete-python-masterclass/learn/complete-python-masterclass-s2-l1");
-    await expect(page.getByText("Enrol to watch this lesson")).toBeVisible();
+    await expect(page.getByText("Enroll to watch this lesson")).toBeVisible();
     await page.goto("/checkout/complete-python-masterclass");
     const pay = async (card) => {
       await page.getByLabel(/Name on card/).fill("Demo Student");

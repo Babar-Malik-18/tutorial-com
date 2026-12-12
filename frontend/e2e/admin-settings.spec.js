@@ -34,7 +34,7 @@ test.describe("System settings and review criteria (K12, J04)", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Checker sees the proposed review criteria, labelled as pending approval; other roles are refused", async ({ page }) => {
+  test("Checker sees the proposed review criteria, labeled as pending approval; other roles are refused", async ({ page }) => {
     await signIn(page, "checker");
     await page.goto("/checker/criteria");
     await expect(page.getByRole("heading", { name: "Review criteria" })).toBeVisible();

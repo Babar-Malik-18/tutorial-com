@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** The public catalogue over a fake fetch (M8, M5-FE-1): real data only, explicit errors, no sample fallback. */
+/** The public catalog over a fake fetch (M8, M5-FE-1): real data only, explicit errors, no sample fallback. */
 const json = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 const course = (id, over = {}) => ({ id, title: `Course ${id}`, subtitle: "s", description: "d", categoryId: "python", level: "Beginner", tutorId: "t1", tutor: { id: "t1", name: "Alan Smith", headline: "h", bio: "b" }, priceMinor: 0, views: 0, enrolledCount: 0, trendingScore: 0, updatedAt: "2026-01-01T00:00:00.000Z", lessonCount: 1, durationSec: 0, status: "Published", ...over });
 let calls;
@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("http catalogue", () => {
+describe("http catalog", () => {
   it("starts empty: there are no sample courses before the API answers", () => {
     expect(catalog.getSnapshot()).toMatchObject({ ready: false, error: null });
     expect(catalog.listCourseIds()).toEqual([]);
@@ -53,7 +53,7 @@ describe("http catalogue", () => {
     expect(catalog.getSnapshot().error).toMatch(/Could not reach the server/);
   });
 
-  it("notifies subscribers only when the catalogue actually changes", async () => {
+  it("notifies subscribers only when the catalog actually changes", async () => {
     route({ "/catalog/courses?": () => json(200, { success: true, data: { items: [course("a")] }, meta: { total: 1 } }), "/catalog/videos?": () => json(200, { success: true, data: { items: [] }, meta: { total: 0 } }) });
     const listener = vi.fn();
     const stop = catalog.subscribe(listener);

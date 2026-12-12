@@ -13,7 +13,7 @@ import { lessonHref } from "@/lib/progress";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 
 export function StudentDashboard() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const recent = useStoredValue(api.engage.history.key(user.id), []).slice(0, 5);
 
@@ -38,7 +38,7 @@ export function StudentDashboard() {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState className="mt-6" icon={BookOpen} title="Start your first course" description="Enrol in a course to see your progress and completion statistics here." action={<Button href="/explore">Explore courses</Button>} />
+        <EmptyState className="mt-6" icon={BookOpen} title="Start your first course" description="Enroll in a course to see your progress and completion statistics here." action={<Button href="/explore">Explore courses</Button>} />
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="p-5 sm:p-6">

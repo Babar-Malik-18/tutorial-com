@@ -4,7 +4,7 @@ import { uploads as mockUploads } from "@/lib/api/mock";
 import { canMakeThumbnails } from "@/lib/image";
 
 describe("thumbnail sources (M3-FE-1, M8-FE-1)", () => {
-  it("published catalogue items load publicly; drafts load through the signed-in media route", () => {
+  it("published catalog items load publicly; drafts load through the signed-in media route", () => {
     expect(httpUploads.thumbnailSrc({ thumbnailId: "a".repeat(24) })).toMatch(/\/thumbnails\/a{24}$/);
     expect(httpUploads.thumbnailSrc({ thumbnail: { uploadId: "b".repeat(24) }, status: "Published" })).toMatch(/\/thumbnails\/b{24}$/);
     expect(httpUploads.thumbnailSrc({ thumbnail: { uploadId: "c".repeat(24) }, status: "Draft" })).toMatch(/\/media\/c{24}$/);

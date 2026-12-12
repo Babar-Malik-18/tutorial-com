@@ -14,7 +14,7 @@ function niceMax(max) {
 }
 
 /**
- * Views per day for the last 30 days (M9-FE-2): one series, so one colour and no legend. Each day is a bar anchored to the
+ * Views per day for the last 30 days (M9-FE-2): one series, so one color and no legend. Each day is a bar anchored to the
  * baseline; hovering or focusing a day shows its date and count, and the same figures are available as a table.
  */
 export function ViewsChart({ days }) {

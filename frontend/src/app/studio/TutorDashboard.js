@@ -80,7 +80,7 @@ export function TutorDashboard() {
       )}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard icon={BookOpen} label="Published content" value={figure(totals?.published)} />
-        <KpiCard icon={Users} label="Enrolled students" value={figure(totals?.enrolments)} />
+        <KpiCard icon={Users} label="Enrolled students" value={figure(totals?.enrollments)} />
         <KpiCard icon={Eye} label="Total views" value={figure(totals?.views)} hint="Counted once per student and lesson per day" />
         <KpiCard icon={CheckCircle2} label="Course completions" value={figure(totals?.completions)} />
       </div>
@@ -133,7 +133,7 @@ export function TutorDashboard() {
             { key: "type", header: "Type" },
             { key: "views", header: "Views", render: (c) => cell(c.views) },
             { key: "watched", header: "Avg. watched", render: (c) => (c.averageWatchPercent === null || c.averageWatchPercent === undefined ? <span className="text-muted">—</span> : `${c.averageWatchPercent}%`) },
-            { key: "students", header: "Students", render: (c) => (c.type === "Course" ? cell(c.enrolments) : <span className="text-muted">—</span>) },
+            { key: "students", header: "Students", render: (c) => (c.type === "Course" ? cell(c.enrollments) : <span className="text-muted">—</span>) },
             { key: "completion", header: "Avg. progress", render: (c) => (c.type !== "Course" ? <span className="text-muted">—</span> : c.averageProgress === null ? <span className="text-muted">No students yet</span> : `${c.averageProgress}%`) },
             { key: "completions", header: "Completed", render: (c) => (c.type === "Course" ? cell(c.completions) : <span className="text-muted">—</span>) },
             { key: "likes", header: "Likes", render: (c) => cell(c.likes) },
