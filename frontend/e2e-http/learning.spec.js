@@ -34,7 +34,9 @@ test.describe("learning and engagement use the real API", () => {
     await expect(page.getByRole("button", { name: /^Liked · 1$/ })).toBeVisible();
     await page.getByLabel("Add a comment").fill("Great first lesson");
     await page.getByRole("button", { name: "Post comment" }).click();
-    await expect(page.getByText("Great first lesson")).toBeVisible();
+    // The posted comment, not the text box (which may still hold the words for a moment after posting).
+    await expect(page.getByRole("paragraph").filter({ hasText: "Great first lesson" })).toBeVisible();
+    await expect(page.getByLabel("Add a comment")).toHaveValue("");
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Saved to your playlist.")).toBeVisible();
