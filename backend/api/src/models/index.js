@@ -13,6 +13,7 @@ const userSchema = new Schema(
     roles: { type: [{ type: String, enum: ROLES }], default: ["student"] },
     tutorId: { type: String, default: null },
     emailVerified: { type: Boolean, default: false },
+    googleId: { type: String, default: null, index: { unique: true, partialFilterExpression: { googleId: { $type: "string" } } } }, // linked Google account (sign in with Google)
     failedLogins: { type: Number, default: 0 },
     lockedUntil: { type: Date, default: null },
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
@@ -77,7 +78,7 @@ const contentSchema = new Schema(
     file: { type: Schema.Types.Mixed, default: null },
     thumbnail: { type: Schema.Types.Mixed, default: null }, // { uploadId, mimeType }: the image the Tutor chose or uploaded
     // An edit of published content (M3-FE-8): a copy that goes through review while the original stays live.
-    // Publishing it applies its changes to the original (same id, views, likes, comments and enrolments) and deletes the copy.
+    // Publishing it applies its changes to the original (same id, views, likes, comments and enrollments) and deletes the copy.
     revisionOf: { type: Schema.Types.ObjectId, ref: "Content", default: null, index: true },
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
@@ -101,7 +102,7 @@ const contentSchema = new Schema(
   },
   { timestamps: true },
 );
-// Public catalogue reads (M8): published content by type, category and recency.
+// Public catalog reads (M8): published content by type, category and recency.
 contentSchema.index({ status: 1, type: 1, categoryId: 1, publishedAt: -1 });
 
 const notificationSchema = new Schema(
@@ -135,7 +136,7 @@ const tutorApplicationSchema = new Schema(
 );
 
 
-/** A student's enrolment in a course and their progress (M5-FE-1…3). One per user and course. */
+/** A student's enrollment in a course and their progress (M5-FE-1…3). One per user and course. */
 const enrollmentSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -220,8 +221,10 @@ export const Enrollment = mongoose.models.Enrollment ?? mongoose.model("Enrollme
 const chatMessageSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, required: true },
-    courseId: { type: String, required: true },
-    lessonId: { type: String, required: true },
+    // A lesson chat has courseId and lessonId; a general chat (not about one lesson) has threadId instead.
+    courseId: { type: String, default: null },
+    lessonId: { type: String, default: null },
+    threadId: { type: Schema.Types.ObjectId, default: null },
     role: { type: String, enum: ["user", "assistant"], required: true },
     text: { type: String, required: true },
     phrase: { type: String, default: null },
@@ -231,7 +234,12 @@ const chatMessageSchema = new Schema(
   { timestamps: true },
 );
 chatMessageSchema.index({ userId: 1, lessonId: 1, createdAt: 1 });
+chatMessageSchema.index({ userId: 1, threadId: 1, createdAt: 1 });
 export const ChatMessage = mongoose.models.ChatMessage ?? mongoose.model("ChatMessage", chatMessageSchema);
+/** A general AskTutor chat (M6): questions not tied to one lesson, such as what to learn next. Titled from its first question. */
+const chatThreadSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, title: { type: String, required: true, maxlength: 80 } }, { timestamps: true });
+chatThreadSchema.index({ userId: 1, updatedAt: -1 });
+export const ChatThread = mongoose.models.ChatThread ?? mongoose.model("ChatThread", chatThreadSchema);
 
 /** When a view was last counted for a user and lesson. Kept apart from History so that clearing or pruning history cannot reset the 24-hour window. */
 const viewMarkSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, lessonId: { type: String, required: true }, countedAt: { type: Date, required: true } });

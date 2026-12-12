@@ -10,13 +10,14 @@ import { Button } from "@/components/ui/Button";
 import { Alert, Card } from "@/components/ui/display";
 import { Tabs } from "@/components/ui/interactive";
 import { SmartPlayer } from "@/components/watch/SmartPlayer";
+import { ChatText } from "@/components/asktutor/ChatText";
 
 const ASK_LIMIT = 500;
 
 /**
  * Watch experience (C01–C04, E01): the smart player, with a study panel beside it (on large screens) holding the
  * transcript, AskTutor and any page-specific tabs such as the course's lessons. With the real API the video streams
- * from the platform's storage and subtitles are the files the Tutor uploaded; in mock mode a clearly labelled demo
+ * from the platform's storage and subtitles are the files the Tutor uploaded; in mock mode a clearly labeled demo
  * player is used instead.
  *
  * Props: `info` renders under the player (title, actions); `children` renders below that (engagement, navigation);
@@ -332,7 +333,7 @@ function AskTutorPanel({ userId, lesson, courseId, phrase, onClearPhrase, active
             <li key={m.id} className={cn("max-w-[92%] rounded-card px-3 py-2 text-body-md", m.role === "user" ? "ms-auto bg-primary-soft" : "border border-line bg-surface")}>
               <p className="text-caption-md font-semibold text-muted">{m.role === "user" ? "You" : "AskTutor"}</p>
               {m.phrase && <p className="text-caption-md text-muted">About: “{m.phrase}”</p>}
-              <p className="whitespace-pre-line text-ink">{m.text}</p>
+              {m.role === "assistant" ? <ChatText text={m.text} /> : <p className="whitespace-pre-line text-ink">{m.text}</p>}
               {m.role === "assistant" && (
                 <div className="mt-1.5 flex items-center gap-1" role="group" aria-label="Rate this response">
                   <Button size="sm" variant={m.rating === "helpful" ? "primary" : "ghost"} aria-pressed={m.rating === "helpful"} onClick={() => rate(m.id, "helpful")}>

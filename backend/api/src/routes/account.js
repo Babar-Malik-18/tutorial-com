@@ -5,6 +5,7 @@ import {
   Activity,
   AuthToken,
   ChatMessage,
+  ChatThread,
   Comment,
   Content,
   Enrollment,
@@ -57,7 +58,7 @@ export function accountRouter({ config, storage }) {
         throw new ApiError(409, "HAS_CONTENT", "You have published or in-review content. Delete your drafts and ask an administrator to remove your published content first, so learners are not left with broken courses.");
       }
 
-      // Each enrolment lowers its course's counter only if this request is the one that deleted it, so a repeated request cannot
+      // Each enrollment lowers its course's counter only if this request is the one that deleted it, so a repeated request cannot
       // lower other Tutors' counts twice.
       for (const e of await Enrollment.find({ userId: user._id }).select("_id courseId").lean()) {
         const { deletedCount } = await Enrollment.deleteOne({ _id: e._id });
@@ -77,6 +78,7 @@ export function accountRouter({ config, storage }) {
         Comment.deleteMany(mine),
         Playlist.deleteMany(mine),
         ChatMessage.deleteMany(mine),
+        ChatThread.deleteMany(mine),
         ViewMark.deleteMany(mine),
         WatchProgress.deleteMany(mine),
         TranslationRun.deleteMany(mine),

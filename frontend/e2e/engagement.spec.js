@@ -48,8 +48,16 @@ test("student engagement: history, like, comment, playlist, notes, and AskTutor 
   await page.getByLabel("New playlist name").fill("JS basics");
   await page.getByRole("button", { name: "Create playlist" }).click();
   await expect(page.getByRole("region", { name: "JS basics" })).toBeVisible();
+  // AskTutor keeps the lesson chat with its course, like a project folder, next to general chats.
   await page.goto("/asktutor");
-  await expect(page.getByText("What is a closure?")).toBeVisible();
+  const chats = page.getByRole("navigation", { name: "AskTutor chats" });
+  await chats.getByRole("group").getByRole("button").first().click();
+  await expect(page.getByRole("list", { name: "Messages" }).getByText("What is a closure?")).toBeVisible();
+  await page.getByRole("button", { name: "New chat" }).click();
+  await page.getByLabel("Your question").fill("Which course should I take to learn Python?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("list", { name: "Messages" }).getByRole("link").first()).toBeVisible(); // a suggested course, as a link
+  await expect(chats.getByRole("button", { name: "Which course should I take to learn Python?", exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 

@@ -23,7 +23,7 @@ const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
 const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null };
 
-/* ───────────── Catalogue (M8, M5-FE-1) ───────────── */
+/* ───────────── Catalog (M8, M5-FE-1) ───────────── */
 
 const SORTS = {
   relevance: (a, b) => b.trendingScore - a.trendingScore,
@@ -45,7 +45,7 @@ function matchesQuery(course, q) {
 const MOCK_CATALOG = Object.freeze({ ready: true, error: null });
 
 export const catalog = {
-  // The fixture catalogue is static: the subscription API exists so screens read both adapters the same way.
+  // The fixture catalog is static: the subscription API exists so screens read both adapters the same way.
   subscribe: () => () => {},
   getSnapshot: () => MOCK_CATALOG,
   getServerSnapshot: () => MOCK_CATALOG,
@@ -202,6 +202,11 @@ async function issueVerificationCode(user) {
 }
 
 export const auth = {
+  /** The demo has no server, so Google sign-in is not offered. */
+  googleConfig: async () => ({ enabled: false }),
+  signInWithGoogle: async () => {
+    throw new ApiError("GOOGLE_UNAVAILABLE", "Sign-in with Google needs the real server.");
+  },
   signsInOnVerify: true, // the mock verifies and signs in at once; the real API asks for the password once
   listDemoUsers: () => demoUsers,
   usersKey: USERS_KEY,
@@ -350,7 +355,7 @@ export const tutorApplications = {
   },
 };
 
-/* ───────────── Learning: enrolment and progress (M5) ───────────── */
+/* ───────────── Learning: enrollment and progress (M5) ───────────── */
 
 function readLearning(userId) {
   return readKey(learningKey(userId), EMPTY_LEARNING);
@@ -367,11 +372,11 @@ function updateEnrollment(userId, courseId, updater) {
 }
 
 export const learning = {
-  /** Snapshot of a user's enrolments and payments (stable reference until it changes). */
+  /** Snapshot of a user's enrollments and payments (stable reference until it changes). */
   getMyLearning(userId) {
     return userId ? readLearning(userId) : EMPTY_LEARNING;
   },
-  /** Free-course enrolment (M5-FE-1). Paid courses enrol through payments.checkout. */
+  /** Free-course enrollment (M5-FE-1). Paid courses enroll through payments.checkout. */
   async enroll(userId, courseId) {
     await wait();
     const course = catalog.getCourse(courseId);
@@ -660,12 +665,13 @@ export const preferences = {
 
 export const ASK_MAX_LENGTH = 500;
 const chatKey = (userId, lessonId) => `tutorial-com:asktutor:${userId}:${lessonId}`;
+const THREADS_KEY = "tutorial-com:asktutor-threads";
 
 /** Mock AskTutor. Replies are canned and say so; no AI service is connected (M6, Phase 5). */
 export const askTutor = {
   mock: true,
   getHistory: (userId, lessonId) => readKey(chatKey(userId, lessonId), EMPTY_LIST),
-  /** Related courses suggested beside the chat (M6-FE-5, working assumption: same catalogue relevance as M8-FE-5). */
+  /** Related courses suggested beside the chat (M6-FE-5, working assumption: same catalog relevance as M8-FE-5). */
   recommend: (courseId) => (courseId ? catalog.listRelated(courseId, 2) : EMPTY_LIST),
   async ask(userId, lesson, { question, phrase, language = "en" }) {
     await wait(600);
@@ -686,6 +692,39 @@ export const askTutor = {
       { id: `m-${now}-q`, role: "user", text, phrase: phrase ?? null },
       { id: `m-${now}-a`, role: "assistant", text: taggedAnswer, rating: null },
     ]);
+  },
+  /** Demo general chats, kept in this browser. Sample answers link matching sample courses (M6-FE-5). */
+  threads: async () => readKey(THREADS_KEY, EMPTY_LIST),
+  async threadMessages(threadId) {
+    const thread = readKey(THREADS_KEY, EMPTY_LIST).find((t) => t.id === threadId);
+    if (!thread) throw new ApiError("NOT_FOUND", "That chat could not be found.");
+    return { thread, items: readKey(`${THREADS_KEY}:${threadId}`, EMPTY_LIST) };
+  },
+  async chat({ threadId = null, question, language = "en" }) {
+    await wait(600);
+    const text = question?.trim() ?? "";
+    if (!text) throw new ApiError("VALIDATION_ERROR", "Type a question first.");
+    if (text.length > ASK_MAX_LENGTH) throw new ApiError("VALIDATION_ERROR", `Keep your question under ${ASK_MAX_LENGTH} characters.`);
+    if (!SUBTITLE_LANGUAGES.some((l) => l.code === language)) throw new ApiError("UNSUPPORTED_LANGUAGE", "That reply language is not supported.");
+    const threads = readKey(THREADS_KEY, EMPTY_LIST);
+    let thread = threadId ? threads.find((t) => t.id === threadId) : null;
+    if (threadId && !thread) throw new ApiError("NOT_FOUND", "That chat could not be found.");
+    const now = Date.now();
+    thread = { ...(thread ?? { id: `t-${now.toString(36)}`, title: text.length > 60 ? `${text.slice(0, 57)}…` : text }), updatedAt: new Date(now).toISOString() };
+    const picks = catalog.listCourses({ q: text.split(/\s+/).find((w) => w.length > 3) ?? "" }).slice(0, 2);
+    const links = (picks.length ? picks : catalog.listTrending(2)).map((c) => `- [${c.title}](/courses/${c.id})`).join("\n");
+    const answer = `Sample reply: a real AI answer to your question will appear here once AskTutor is connected to an AI service.\n\nCourses on Tutorial.com you could try:\n${links}`;
+    const items = [
+      { id: `m-${now}-q`, role: "user", text },
+      { id: `m-${now}-a`, role: "assistant", text: answer, rating: null },
+    ];
+    writeKey(`${THREADS_KEY}:${thread.id}`, [...readKey(`${THREADS_KEY}:${thread.id}`, EMPTY_LIST), ...items]);
+    writeKey(THREADS_KEY, [thread, ...threads.filter((t) => t.id !== thread.id)]);
+    return { thread, items };
+  },
+  async deleteThread(threadId) {
+    writeKey(THREADS_KEY, readKey(THREADS_KEY, EMPTY_LIST).filter((t) => t.id !== threadId));
+    writeKey(`${THREADS_KEY}:${threadId}`, EMPTY_LIST);
   },
   /** Stores a rating for an AI response; unsupported values are rejected (M6-FE-7). */
   rate(userId, lessonId, messageId, rating) {
@@ -723,14 +762,14 @@ export const policy = {
 };
 
 /**
- * Tutor analytics (M9-FE-2). The demo has only the sample catalogue's views and enrolments; engagement it does not record is
+ * Tutor analytics (M9-FE-2). The demo has only the sample catalog's views and enrollments; engagement it does not record is
  * null, so the dashboard shows it as not recorded instead of a made-up zero.
  */
 export const analytics = {
   async tutor(tutorId) {
-    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrolments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
+    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
     const sum = (key) => items.reduce((total, r) => total + r[key], 0);
-    return { items, totals: { published: items.length, views: sum("views"), enrolments: sum("enrolments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
+    return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
   },
 };
 

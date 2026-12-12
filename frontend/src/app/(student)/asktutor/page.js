@@ -1,13 +1,13 @@
 import { RequireRole } from "@/components/layout/RequireRole";
-import { ChatHistory } from "./ChatHistory";
+import { AskTutorHub } from "./AskTutorHub";
 
-export const metadata = { title: "AskTutor chats" };
+export const metadata = { title: "AskTutor" };
 
-/** AskTutor chat history (E01, E02): SRS M6-FE-8. Own chats only. */
+/** AskTutor (E01, E02): general chats and lesson chats, SRS M6-FE-1…9. Own chats only. */
 export default function AskTutorPage() {
   return (
     <RequireRole roles={["student"]}>
-      <ChatHistory />
+      <AskTutorHub />
     </RequireRole>
   );
 }
