@@ -75,9 +75,9 @@ export const navigation = {
     {
       items: [
         { label: "Dashboard", href: "/checker", icon: LayoutDashboard },
-        { label: "Review Queue", href: "/checker#queue", icon: ClipboardList },
+        { label: "Review Queue", href: "/checker/queue", icon: ClipboardList },
         { label: "Review Criteria", href: "/checker/criteria", icon: ListChecks },
-        { label: "Reviewed History", href: "/checker#history", icon: ClipboardCheck },
+        { label: "Reviewed History", href: "/checker/history", icon: ClipboardCheck },
       ],
     },
   ],

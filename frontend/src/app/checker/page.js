@@ -1,6 +1,6 @@
 import { CheckerDashboard } from "./CheckerDashboard";
 
-/** Content Checker dashboard and review queue (J01, J02): SRS M3-FE-3, M9-FE-4. */
+/** Content Checker dashboard (J01): SRS M9-FE-4. The queue and history have their own pages. */
 export default function CheckerPage() {
   return <CheckerDashboard />;
 }

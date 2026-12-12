@@ -26,7 +26,7 @@ export function ContentReview({ submissionId }) {
   const [sent, setSent] = useState(false);
 
   const back = (
-    <Button href="/checker#queue" variant="ghost" size="sm">
+    <Button href="/checker/queue" variant="ghost" size="sm">
       <ArrowLeft className="size-4" aria-hidden="true" /> Back to queue
     </Button>
   );

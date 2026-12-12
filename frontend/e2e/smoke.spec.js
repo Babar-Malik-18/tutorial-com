@@ -5,7 +5,7 @@ const LEARN = "/courses/complete-python-masterclass/learn/complete-python-master
 const ROUTES = {
   student: ["/", "/explore", "/dashboard", "/my-courses", "/courses/complete-python-masterclass", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor"],
   tutor: ["/studio", "/studio/new", "/studio/earnings", "/studio/withdrawals"],
-  checker: ["/checker"],
+  checker: ["/checker", "/checker/queue", "/checker/history"],
   admin: ["/admin", "/admin/withdrawals", "/admin/payments", "/admin/users"],
 };
 
