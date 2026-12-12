@@ -43,9 +43,11 @@ The frontend and the API are on two different sites, so the API runs with `COOKI
 `TRUST_PROXY=1` makes the rate limits see each visitor's real address behind Render's proxy.
 
 ## Limits of the free plan
-- **Uploaded videos and subtitles are lost** on every redeploy or restart, because free services have no persistent disk. For a lasting demo, either:
-  - attach a paid disk to the API and mount it as `UPLOAD_DIR`, or
-  - move storage to a cloud bucket (D11).
+- **Uploaded files.** Free services have no persistent disk, so files kept on the API's disk are lost on every redeploy or restart.
+  - **Fix (free): Cloudinary.** On tutorial-com-api, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` (Cloudinary console → Settings → API Keys), then redeploy.
+  - Files are then stored on Cloudinary as private assets, and the API still checks access before streaming them. The logs say `File storage: Cloudinary (private assets).`
+  - The free plan accepts videos up to about 100 MB, so render.yaml sets `UPLOAD_MAX_BYTES=104857600`.
+  - Files uploaded before the switch stay on the old disk, so re-upload them.
 - **Sleeping services.** A free service sleeps after 15 idle minutes, and the first visit then takes about a minute. Automatic subtitles may also wait for the language service to wake.
 - **Memory.** The language service has 512 MB, so it uses the `tiny` speech model. It is less accurate than `base`, and long videos may still fail.
 - **Browser support.** Safari blocks cookies from other sites, so signing in there needs the frontend and the API on one site. A custom domain fixes this: for example `app.example.com` and `api.example.com`, with `COOKIE_SAMESITE=lax`. Chrome, Edge and Firefox work as configured.

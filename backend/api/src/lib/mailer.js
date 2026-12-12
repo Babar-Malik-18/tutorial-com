@@ -104,4 +104,29 @@ export function createSmtpMailer(config, transport = nodemailer.createTransport(
   };
 }
 
-export const createMailer = (config) => (config.SMTP_HOST ? createSmtpMailer(config) : createDevMailer());
+/**
+ * Email over HTTPS through a Google Apps Script web app (docs/email-relay/Code.gs) that sends from the owner's Gmail.
+ * Free hosting blocks outgoing SMTP ports, but not HTTPS. The script checks the shared secret; the reply is `{ ok: true }`.
+ * Apps Script answers a POST with a redirect to the result, which fetch follows.
+ */
+export function createRelayMailer(config, fetchImpl = fetch) {
+  return {
+    delivers: true,
+    async send(message) {
+      const { subject, text, html } = renderMessage(message, config.WEB_ORIGIN);
+      const res = await fetchImpl(config.MAIL_RELAY_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ secret: config.MAIL_RELAY_SECRET, to: message.to, subject, text, html }),
+        redirect: "follow",
+        signal: AbortSignal.timeout(20000),
+      });
+      const reply = await res.json().catch(() => null);
+      // Only the relay's short status goes into the error, never the request (it carries the secret and the code).
+      if (!res.ok || reply?.ok !== true) throw new Error(`Email relay refused the message (HTTP ${res.status}${reply?.error ? `, ${String(reply.error).slice(0, 60)}` : ""})`);
+    },
+  };
+}
+
+/** HTTPS relay first (works on free hosting), then SMTP, then the in-memory development mailer. */
+export const createMailer = (config) => (config.MAIL_RELAY_URL ? createRelayMailer(config) : config.SMTP_HOST ? createSmtpMailer(config) : createDevMailer());

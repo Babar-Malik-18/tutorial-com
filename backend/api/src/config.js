@@ -21,10 +21,19 @@ const schema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().optional(),
-  // Video and subtitle storage (SI-06, D11 working assumptions: MP4 or WebM, at most 500 MB and 60 minutes). Files are kept on this server's disk.
+  // Email over HTTPS (D12): a Google Apps Script web app that sends from the owner's Gmail (docs/email-relay). Used instead of SMTP
+  // when set, because free hosting (Render) blocks outgoing SMTP ports. The secret must match the one in the script.
+  MAIL_RELAY_URL: z.string().url().refine((u) => u.startsWith("https://"), "MAIL_RELAY_URL must use https").optional(),
+  MAIL_RELAY_SECRET: z.string().min(24, "MAIL_RELAY_SECRET must be at least 24 characters").optional(),
+  // Video and subtitle storage (SI-06, D11 working assumptions: MP4 or WebM, at most 100 MB, the Cloudinary free-plan video limit, and 60 minutes).
   UPLOAD_DIR: z.string().min(1).default("uploads"),
-  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(500 * 1024 * 1024),
+  UPLOAD_MAX_BYTES: z.coerce.number().int().positive().default(100 * 1024 * 1024),
   VIDEO_MAX_SECONDS: z.coerce.number().int().positive().default(3600),
+  // Cloudinary (D11). Set all three to keep files on Cloudinary as private assets instead of on this server's disk.
+  CLOUDINARY_CLOUD_NAME: z.string().min(1).optional(),
+  CLOUDINARY_API_KEY: z.string().min(1).optional(),
+  CLOUDINARY_API_SECRET: z.string().min(1).optional(),
+  CLOUDINARY_FOLDER: z.string().regex(/^[a-z0-9_-]+$/i, "CLOUDINARY_FOLDER may use letters, digits, - and _ only").default("tutorial-com"),
   // AskTutor (M6, D9). Gemini is used when GEMINI_API_KEY is set, else Claude when ANTHROPIC_API_KEY is set; with neither, AskTutor says it is not set up.
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
@@ -45,6 +54,8 @@ const schema = z.object({
 }).refine((v) => !v.SMTP_HOST || v.MAIL_FROM, { path: ["MAIL_FROM"], message: "MAIL_FROM is required when SMTP_HOST is set" })
   .refine((v) => !(v.DEV_MAILBOX && v.NODE_ENV === "production"), { path: ["DEV_MAILBOX"], message: "DEV_MAILBOX must not be enabled in production" })
   .refine((v) => !v.SMTP_USER === !v.SMTP_PASS, { path: ["SMTP_USER"], message: "SMTP_USER and SMTP_PASS must be set together" })
+  .refine((v) => !v.MAIL_RELAY_URL === !v.MAIL_RELAY_SECRET, { path: ["MAIL_RELAY_SECRET"], message: "MAIL_RELAY_URL and MAIL_RELAY_SECRET must be set together" })
+  .refine((v) => [v.CLOUDINARY_CLOUD_NAME, v.CLOUDINARY_API_KEY, v.CLOUDINARY_API_SECRET].filter(Boolean).length % 3 === 0, { path: ["CLOUDINARY_CLOUD_NAME"], message: "Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET together" })
   .refine((v) => !v.LANGUAGE_SERVICE_URL || v.LANGUAGE_SERVICE_KEY, { path: ["LANGUAGE_SERVICE_KEY"], message: "LANGUAGE_SERVICE_KEY is required when LANGUAGE_SERVICE_URL is set" });
 
 /** Validates the environment once at startup, so a bad deployment fails fast (M11). */
