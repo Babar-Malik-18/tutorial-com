@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { createStaffAccount } from "../src/bootstrap.js";
 import { loadConfig } from "../src/config.js";
-import { createDevMailer, createMailer, createSmtpMailer, renderMessage } from "../src/lib/mailer.js";
+import { createDevMailer, createMailer, createRelayMailer, createSmtpMailer, renderMessage } from "../src/lib/mailer.js";
 import { User } from "../src/models/index.js";
 
 const env = { NODE_ENV: "test", JWT_SECRET: "x".repeat(40) };
@@ -131,5 +131,40 @@ describe("OpenAPI document (docs/api/openapi.yaml)", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+});
+
+describe("email over the HTTPS relay (D12; free hosting blocks SMTP)", () => {
+  const relay = { ...env, MAIL_RELAY_URL: "https://script.google.com/macros/s/abc/exec", MAIL_RELAY_SECRET: "s".repeat(32) };
+
+  it("is preferred over SMTP when set, and its settings are validated", () => {
+    const mailer = createMailer(loadConfig({ ...relay, SMTP_HOST: "localhost", MAIL_FROM: "a@b.co" }));
+    expect(mailer.delivers).toBe(true);
+    expect(() => loadConfig({ ...env, MAIL_RELAY_URL: relay.MAIL_RELAY_URL })).toThrow(/together/);
+    expect(() => loadConfig({ ...relay, MAIL_RELAY_URL: "http://example.com/exec" })).toThrow(/https/);
+    expect(() => loadConfig({ ...relay, MAIL_RELAY_SECRET: "short" })).toThrow(/24 characters/);
+  });
+
+  it("posts the rendered message with the secret, and a refusal fails without revealing the request", async () => {
+    const calls = [];
+    const answer = { status: 200, body: { ok: true } };
+    const fakeFetch = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify(answer.body), { status: answer.status });
+    };
+    const mailer = createRelayMailer(loadConfig(relay), fakeFetch);
+    await mailer.send({ to: "learner@example.com", kind: "verify", code: "123456" });
+    expect(calls[0].url).toBe(relay.MAIL_RELAY_URL);
+    expect(calls[0].init.method).toBe("POST");
+    const body = JSON.parse(calls[0].init.body);
+    expect(body).toMatchObject({ secret: relay.MAIL_RELAY_SECRET, to: "learner@example.com", subject: "Your Tutorial.com verification code" });
+    expect(body.text).toContain("123456");
+    expect(body.html).toContain("123456");
+
+    answer.body = { ok: false, error: "forbidden" };
+    const error = await mailer.send({ to: "learner@example.com", kind: "verify", code: "654321" }).catch((e) => e);
+    expect(error.message).toMatch(/refused.*forbidden/);
+    expect(error.message).not.toContain(relay.MAIL_RELAY_SECRET);
+    expect(error.message).not.toContain("654321");
   });
 });

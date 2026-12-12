@@ -61,8 +61,8 @@ describe("http uploads", () => {
   });
 
   it("turns a server refusal into an error with the server's message", async () => {
-    FakeXhr.prototype.answers.push({ status: 413, body: { success: false, error: { code: "FILE_TOO_LARGE", message: "That file is larger than the 500 MB limit." } } });
-    await expect(httpUploads.upload(file("big.mp4", "video/mp4"))).rejects.toMatchObject({ code: "FILE_TOO_LARGE", message: "That file is larger than the 500 MB limit." });
+    FakeXhr.prototype.answers.push({ status: 413, body: { success: false, error: { code: "FILE_TOO_LARGE", message: "That file is larger than the 100 MB limit." } } });
+    await expect(httpUploads.upload(file("big.mp4", "video/mp4"))).rejects.toMatchObject({ code: "FILE_TOO_LARGE", message: "That file is larger than the 100 MB limit." });
   });
 
   it("uploads a subtitle with its language and builds the media address", async () => {

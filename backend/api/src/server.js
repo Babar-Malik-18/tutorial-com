@@ -7,11 +7,12 @@ const config = loadConfig();
 await mongoose.connect(config.MONGODB_URI);
 const mailer = createMailer(config);
 if (!mailer.delivers && config.NODE_ENV === "production") {
-  console.error("SMTP_HOST and MAIL_FROM are required in production: without email nobody can verify an account or reset a password.");
+  console.error("Email is required in production (MAIL_RELAY_URL and MAIL_RELAY_SECRET, or SMTP_HOST and MAIL_FROM): without it nobody can verify an account or reset a password.");
   process.exit(1);
 }
-if (!mailer.delivers) console.warn(config.DEV_MAILBOX ? "SMTP not configured: emails are kept in the loopback-only development mailbox." : "SMTP not configured: no email is sent and no development mailbox is exposed (set DEV_MAILBOX=true for local development).");
+if (!mailer.delivers) console.warn(config.DEV_MAILBOX ? "Email not configured: emails are kept in the loopback-only development mailbox." : "Email not configured: no email is sent and no development mailbox is exposed (set DEV_MAILBOX=true for local development).");
 const app = createApp({ config, mailer });
+if (mailer.delivers) console.log(config.MAIL_RELAY_URL ? "Email: Gmail relay over HTTPS." : "Email: SMTP.");
 console.log(config.CLOUDINARY_CLOUD_NAME ? "File storage: Cloudinary (private assets)." : "File storage: this server's disk (on free hosting, files are lost on restart).");
 const server = app.listen(config.PORT, () => console.log(`API listening on :${config.PORT}`));
 if (config.LANGUAGE_SERVICE_URL) await app.locals.subtitleWorker.recover(); // jobs cut off by a restart are marked failed; queued ones continue

@@ -149,7 +149,7 @@ export function validateDecision({ decision, note, checkerId } = {}, submission,
 /* ───────────── Tutor upload and course wizards (M3-FE-1, M3-FE-9, M3-FE-10) ───────────── */
 
 export const VIDEO_TYPES = ["video/mp4", "video/webm"];
-export const VIDEO_MAX_BYTES = 500 * 1024 * 1024; // working assumption D11: <= 500 MB
+export const VIDEO_MAX_BYTES = 100 * 1024 * 1024; // D11, lowered to Cloudinary free-plan video limit: <= 100 MB
 export const LEVELS = ["Beginner", "Intermediate", "Advanced"];
 export const MAX_PRICE_MINOR = 99999;
 
@@ -158,7 +158,7 @@ export function validateVideoFile(file) {
   if (!file || !file.name) return { file: "Choose a video file to upload." };
   if (!VIDEO_TYPES.includes(file.type)) return { file: "Unsupported format. Upload an MP4 or WebM video." };
   if (file.size <= 0) return { file: "The file is empty." };
-  if (file.size > VIDEO_MAX_BYTES) return { file: "The file is larger than the 500 MB limit." };
+  if (file.size > VIDEO_MAX_BYTES) return { file: "The file is larger than the 100 MB limit." };
   return {};
 }
 

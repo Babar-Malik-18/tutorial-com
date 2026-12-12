@@ -96,10 +96,10 @@ describe("safeRedirectPath (open-redirect guard)", () => {
 
 
 describe("upload and course validation (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
-  it("rejects unsupported formats, empty files and files over 500 MB", () => {
+  it("rejects unsupported formats, empty files and files over 100 MB", () => {
     expect(validateVideoFile({ name: "a.mp4", type: "video/mp4", size: 1000 })).toEqual({});
     expect(validateVideoFile({ name: "a.avi", type: "video/x-msvideo", size: 1000 }).file).toMatch(/Unsupported/);
-    expect(validateVideoFile({ name: "a.mp4", type: "video/mp4", size: 501 * 1024 * 1024 }).file).toMatch(/500 MB/);
+    expect(validateVideoFile({ name: "a.mp4", type: "video/mp4", size: 101 * 1024 * 1024 }).file).toMatch(/100 MB/);
     expect(validateVideoFile(null).file).toBeDefined();
   });
 

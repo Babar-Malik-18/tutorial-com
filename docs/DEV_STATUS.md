@@ -360,6 +360,15 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Checked live with the owner's account:** a byte-identical round trip for a 1 MB MP4, range reads, a subtitle round trip, no public URL, the 413 limit and clean-up. The self-test folder was confirmed empty afterwards. 6 unit tests are added (no network).
 - **Render:** render.yaml lists the three keys (`sync: false`, entered in the dashboard) and sets `UPLOAD_MAX_BYTES=104857600` (free-plan video limit). The frontend still shows the 500 MB limit (D11); the server refuses larger files with 413.
 
+### Email over HTTPS (2026-12-12, D12)
+- **Two blocks:** Brevo paused the owner's account (compliance review), and Render's free plan blocks outgoing SMTP (25, 465, 587) for every provider.
+- **Fix:** `createRelayMailer` posts each message over HTTPS to a Google Apps Script web app in the owner's Google account (`docs/email-relay/`). The script sends it from the owner's Gmail.
+  - It is used when `MAIL_RELAY_URL` and `MAIL_RELAY_SECRET` are set, and takes priority over SMTP.
+  - The secret sits in the script's properties, never in the repository.
+  - The limit is about 100 emails a day.
+- **Video limit:** lowered to 100 MB in the form, the server default and `.env.example` (Cloudinary free plan).
+- **Checked:** API 109/109, web 125/125, lint, build.
+
 ## Unfinished or blocked
 - **Not built in the backend:** M10 payments and withdrawals (they need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
