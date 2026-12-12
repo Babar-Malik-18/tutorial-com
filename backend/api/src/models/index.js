@@ -76,6 +76,9 @@ const contentSchema = new Schema(
     sections: { type: Schema.Types.Mixed, default: [] },
     file: { type: Schema.Types.Mixed, default: null },
     thumbnail: { type: Schema.Types.Mixed, default: null }, // { uploadId, mimeType }: the image the Tutor chose or uploaded
+    // An edit of published content (M3-FE-8): a copy that goes through review while the original stays live.
+    // Publishing it applies its changes to the original (same id, views, likes, comments and enrolments) and deletes the copy.
+    revisionOf: { type: Schema.Types.ObjectId, ref: "Content", default: null, index: true },
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },

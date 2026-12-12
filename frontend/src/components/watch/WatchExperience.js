@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/lib/api";
-import { usePlayerPrefs, useStoredValue } from "@/lib/hooks";
+import { useStoredValue } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
@@ -94,8 +94,8 @@ function LiveWatch({ userId, lesson, ...rest }) {
 }
 
 function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [] }) {
-  const [prefs, setPrefs] = usePlayerPrefs();
-  const theater = prefs.theater;
+  // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
+  const [theater, setTheater] = useState(false);
   const controller = useRef(null);
   const [time, setTime] = useState(0);
   const [phrase, setPhrase] = useState(null);
@@ -148,7 +148,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
           onTime={setTime}
           controllerRef={controller}
           theater={theater}
-          onTheater={(on) => setPrefs({ theater: on })}
+          onTheater={setTheater}
         />
         <p className="mt-2 text-caption-md text-muted">{note}</p>
       </div>

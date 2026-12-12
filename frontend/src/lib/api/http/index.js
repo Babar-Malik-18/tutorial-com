@@ -166,6 +166,12 @@ const wired = {
       await refresh.content();
       return saved;
     },
+    /** Edit published content (M3-FE-8): the open revision, or a new Draft copy; the live version stays until the edit is published. */
+    revise: async (_tutorId, id) => {
+      const revision = await request(`/content/${id}/revise`, { method: "POST", body: {} });
+      await refresh.content();
+      return revision;
+    },
     deleteDraft: async (_tutorId, id) => {
       await request(`/content/${id}`, { method: "DELETE", body: {} });
       await refresh.content();

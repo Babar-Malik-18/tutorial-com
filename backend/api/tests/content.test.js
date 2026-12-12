@@ -202,3 +202,59 @@ describe("tutor applications (M1-FE-4, D4)", () => {
     expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student", criteriaMet: ALL });
   });
 });
+
+describe("editing published content (M3-FE-8: edits go back to review, the live version stays)", () => {
+  const review = async (w, id) => {
+    await w.admin.post(`/reviews/${id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${id}/recommendation`, { recommendation: "Approve", comments: "Accurate and clear for learners." }).expect(200);
+    return w.admin.post(`/reviews/${id}/decision`, { decision: "Publish" }).expect(200);
+  };
+
+  it("a revision is reviewed while the original stays live, then applied to it in place", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const live = (await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data;
+    expect(live.title).toBe(video.title);
+
+    // Published content cannot be changed directly, by its owner or anyone else.
+    await w.tutor.put(`/content/${original.id}`, { ...video, title: "Changed directly" }).expect(403);
+    await w.tutor2.post(`/content/${original.id}/revise`).expect(403);
+
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    expect(rev).toMatchObject({ status: "Draft", revisionOf: original.id, title: video.title });
+    expect((await w.tutor.post(`/content/${original.id}/revise`).expect(200)).body.data.id).toBe(rev.id); // one open revision
+    await w.tutor.post(`/content/${rev.id}/revise`).expect(409); // a revision is not itself revised
+
+    const edited = await fill(w.tutor, { ...video, title: "Closures, revised", description: "Updated examples and a new recording." });
+    await w.tutor.put(`/content/${rev.id}`, { ...edited, submit: true }).expect(200);
+    // Still the old version for learners while the edit is in review.
+    expect((await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data.title).toBe(video.title);
+    const [first] = (await w.admin.get("/content").expect(200)).body.data.items.filter((c) => c.revisionOf === original.id);
+    expect(first.status).toBe("Submitted");
+
+    const applied = (await review(w, rev.id)).body.data;
+    expect(applied).toMatchObject({ id: original.id, status: "Published", title: "Closures, revised", revisionOf: null });
+    expect(applied.file.uploadId).toBe(edited.file.uploadId);
+    expect(await Content.exists({ _id: rev.id })).toBeNull(); // the copy is gone
+    const now = (await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data;
+    expect(now).toMatchObject({ id: original.id, title: "Closures, revised", videoId: edited.file.uploadId });
+    expect((await Notification.find({ title: /Your changes to “Closures, revised” were published/ })).length).toBe(1);
+  });
+
+  it("a returned revision leaves the live version untouched, and drafts are still edited directly", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    await w.tutor.put(`/content/${rev.id}`, { ...(await fill(w.tutor, { ...video, title: "A worse title" })), submit: true }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${rev.id}/recommendation`, { recommendation: "Reject", comments: "The new title is less clear than before." }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "Keep the original title, it was clearer." }).expect(200);
+    expect((await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data.title).toBe(video.title);
+    expect((await w.tutor.post(`/content/${original.id}/revise`).expect(200)).body.data).toMatchObject({ id: rev.id, status: "Rejected" }); // reopened for changes
+
+    const draft = (await w.tutor.post("/content", await fill(w.tutor, { ...video, title: "Just a draft" })).expect(201)).body.data;
+    await w.tutor.post(`/content/${draft.id}/revise`).expect(409);
+  });
+});

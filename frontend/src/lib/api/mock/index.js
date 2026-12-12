@@ -435,8 +435,8 @@ export const review = {
   async saveSubmission(tutorId, input, { submit = false } = {}) {
     await wait();
     const existing = input.id ? review.getSubmission(input.id) : null;
-    // Drafts and returned (Rejected) content can be edited. Edits to content under review or already published
-    // need the re-review policy, which the supervisor has not approved (M3-FE-8), so they are refused.
+    // Drafts and returned (Rejected) content can be edited. Published content is edited through a revision
+    // (review.revise), which goes back to review while the live version stays up (M3-FE-8).
     if (existing && (existing.tutorId !== tutorId || !["Draft", "Rejected"].includes(existing.status))) {
       throw new ApiError("FORBIDDEN", "Only your own drafts and returned content can be edited.");
     }
@@ -524,6 +524,18 @@ export const review = {
     });
     notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
   },
+  /** Edit published content (M3-FE-8): the open revision, or a new Draft copy. The published version stays live meanwhile. */
+  async revise(tutorId, submissionId) {
+    await wait();
+    const original = requireSubmission(submissionId);
+    if (original.tutorId !== tutorId) throw new ApiError("FORBIDDEN", "You can only edit your own content.");
+    if (original.status !== "Published" || original.revisionOf) throw new ApiError("INVALID_STATE", "Only published content is edited this way.");
+    const open = review.listSubmissions().find((s) => s.revisionOf === submissionId && s.status !== "Removed");
+    if (open) return open;
+    const copy = { ...original, ...EMPTY_SUBMISSION, id: `sub-${Date.now().toString(36)}`, status: "Draft", submittedAt: null, revisionOf: submissionId };
+    writeKey(CREATED_KEY, [copy, ...readKey(CREATED_KEY, EMPTY_LIST)]);
+    return copy;
+  },
   /**
    * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
    * "Publish" only after an Approve recommendation; "Return" sends it back to the tutor
@@ -537,6 +549,14 @@ export const review = {
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
     const decidedAt = new Date().toISOString();
     const tutorUser = tutorUserId(current.tutorId);
+    const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
+    if (original?.status === "Published") {
+      // An approved edit is applied to the live original, and the copy is dropped.
+      patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt });
+      writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
+      notify(tutorUser, { category: "content", title: `Your changes to “${current.title}” were published`, href: "/studio/content" });
+      return;
+    }
     if (input.decision === "Publish") {
       patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
@@ -551,6 +571,9 @@ export const review = {
     }
   },
 };
+
+/** What an edit of published content may change; the id and counters stay with the original. */
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
 
 function requireSubmission(submissionId) {
   const found = review.getSubmission(submissionId);

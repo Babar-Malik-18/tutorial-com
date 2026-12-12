@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Upload } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
+import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { Modal } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
 
@@ -20,6 +21,21 @@ export function ContentManager() {
   const [confirming, setConfirming] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [opening, setOpening] = useState(null);
+  const router = useRouter();
+
+  /** Published content is edited through a revision that goes back to review; the live version stays (M3-FE-8). */
+  const edit = async (s) => {
+    setOpening(s.id);
+    setNotice(null);
+    try {
+      const revision = await api.review.revise(user.tutorId, s.id);
+      router.push(`/studio/new?draft=${revision.id}`);
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+      setOpening(null);
+    }
+  };
 
   const remove = async () => {
     setBusy(true);
@@ -73,7 +89,16 @@ export function ContentManager() {
         rows={items}
         empty="You have no submissions yet."
         columns={[
-          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+          {
+            key: "title",
+            header: "Title",
+            render: (s) => (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-ink">{s.title}</span>
+                {s.revisionOf && <Badge tone="info">Edit of published</Badge>}
+              </span>
+            ),
+          },
           { key: "type", header: "Type" },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
           { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
@@ -85,6 +110,11 @@ export function ContentManager() {
                 {(s.status === "Draft" || s.status === "Rejected") && (
                   <Button size="sm" variant="secondary" href={`/studio/new?draft=${s.id}`}>
                     {s.status === "Rejected" ? "Revise" : "Edit"}
+                  </Button>
+                )}
+                {s.status === "Published" && (
+                  <Button size="sm" variant="secondary" loading={opening === s.id} aria-label={`Edit ${s.title}`} onClick={() => edit(s)}>
+                    Edit
                   </Button>
                 )}
                 {canRemove(s) && (

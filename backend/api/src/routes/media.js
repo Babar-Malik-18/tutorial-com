@@ -46,18 +46,27 @@ export const uploadView = (u) => ({ uploadId: String(u._id), kind: u.kind, name:
 async function requireAccess(user, upload) {
   if (String(upload.ownerId) === String(user._id) || user.roles.includes("admin")) return;
   const id = String(upload._id);
-  const holder = await Content.findOne({
+  // A file can be used by a live item and by its revision under review (M3-FE-8): access is granted if any holder allows it.
+  const holders = await Content.find({
     $or: [{ "file.uploadId": id }, { "thumbnail.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
   }).select("type status checkerId ownerId sections");
-  if (!holder) throw new ApiError(404, "NOT_FOUND", "That file is not available.");
-  if (user.roles.includes("checker") && holder.checkerId && String(holder.checkerId) === String(user._id) && ["WithChecker", "AwaitingAdmin", "Published"].includes(holder.status)) return;
-  if (holder.status !== "Published") throw new ApiError(404, "NOT_FOUND", "That file is not available.");
-  if (upload.kind === "thumbnail") return; // a published item's thumbnail is public (see /thumbnails)
-  if (holder.type === "Video") return; // published standalone videos are open to any signed-in user
+  let refusal = new ApiError(404, "NOT_FOUND", "That file is not available.");
+  for (const holder of holders) {
+    if (await holderAllows(user, upload, holder)) return;
+    if (holder.status === "Published" && holder.type === "Course") refusal = forbidden("Enrol in this course to watch this lesson.");
+  }
+  throw refusal;
+}
+
+async function holderAllows(user, upload, holder) {
+  const id = String(upload._id);
+  if (user.roles.includes("checker") && holder.checkerId && String(holder.checkerId) === String(user._id) && ["WithChecker", "AwaitingAdmin", "Published"].includes(holder.status)) return true;
+  if (holder.status !== "Published") return false;
+  if (upload.kind === "thumbnail") return true; // a published item's thumbnail is public (see /thumbnails)
+  if (holder.type === "Video") return true; // published standalone videos are open to any signed-in user
   const lesson = (holder.sections ?? []).flatMap((s) => s.lessons ?? []).find((l) => l.file?.uploadId === id || l.subtitles?.tracks?.some((t) => t.uploadId === id));
-  if (lesson?.isFreePreview) return;
-  if (await Enrollment.exists({ userId: user._id, courseId: holder._id })) return;
-  throw forbidden("Enrol in this course to watch this lesson.");
+  if (lesson?.isFreePreview) return true;
+  return Boolean(await Enrollment.exists({ userId: user._id, courseId: holder._id }));
 }
 
 export function mediaRouter({ config, storage }) {

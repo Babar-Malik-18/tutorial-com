@@ -26,6 +26,7 @@ export const submissionOf = (c) => ({
   sections: c.sections ?? [],
   file: c.file ?? null,
   thumbnail: c.thumbnail ?? null,
+  revisionOf: c.revisionOf ? String(c.revisionOf) : null,
   subtitles: c.subtitles ?? { mode: "none", fileName: null },
   notes: c.notes ?? null,
   durationSec: c.durationSec,
@@ -65,6 +66,9 @@ const contentBody = z.object({
   notes: z.object({ fileName: z.string().max(200) }).nullish(),
   submit: z.boolean().default(false),
 });
+
+/** What a revision may change; everything else (id, counters, enrolments, likes, comments) stays with the original. */
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
 
 const idsOf = (sections = []) => new Set(sections.flatMap((s) => [s?.id, ...(s?.lessons ?? []).map((l) => l?.id)]).filter(Boolean));
 
@@ -181,12 +185,12 @@ export function contentRouter({ config }) {
     }),
   );
 
-  /** Create (no :id) or revise. Only the owner may edit, and only drafts and returned content: editing content under
-   * review or published needs the re-review policy, which is not approved (M3-FE-8). */
+  /** Create (no :id) or edit. Only the owner may edit, and only drafts and returned content. Published content is edited
+   * through a revision (POST /content/:id/revise), which goes back to review (M3-FE-8, the owner's decision). */
   async function save(req, res, existing) {
     const input = parse(contentBody, req.body);
     if (existing && (!isOwner(req.user, existing) || !["Draft", "Rejected"].includes(existing.status))) {
-      throw forbidden("Only your own drafts and returned content can be edited.");
+      throw forbidden(existing.status === "Published" ? "Use Edit on published content: your changes go to review while it stays live." : "Only your own drafts and returned content can be edited.");
     }
     // Files are tied to the Tutor's own uploads (M3-FE-1, M3-FE-4); what is stored comes from the upload record.
     input.file = input.type === "Video" && input.file ? await ownVideo(req.user, input.file.uploadId, "file") : null;
@@ -242,6 +246,33 @@ export function contentRouter({ config }) {
 
   router.post("/content", tutorOnly, requireCsrf, handler((req, res) => save(req, res, null)));
   router.put("/content/:id", tutorOnly, requireCsrf, handler(async (req, res) => save(req, res, await load(req.params.id))));
+
+  /**
+   * Edit published content (M3-FE-8): returns the open revision, or starts one as an editable Draft copy. The published
+   * version stays live while the revision goes through the normal review; the Admin's Publish applies it.
+   */
+  router.post(
+    "/content/:id/revise",
+    tutorOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const original = await load(req.params.id);
+      if (!isOwner(req.user, original)) throw forbidden("You can only edit your own content.");
+      if (original.status !== "Published" || original.revisionOf) throw new ApiError(409, "INVALID_STATE", "Only published content is edited this way. Drafts and returned content can be edited directly.");
+      const open = await Content.findOne({ revisionOf: original._id, status: { $ne: "Removed" } });
+      if (open) return ok(res, submissionOf(open));
+      const copy = await Content.create({
+        ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, original[k]])),
+        type: original.type,
+        ownerId: original.ownerId,
+        tutorId: original.tutorId,
+        tutorName: req.user.name,
+        status: "Draft",
+        revisionOf: original._id,
+      });
+      ok(res, submissionOf(copy), 201);
+    }),
+  );
 
   /** Tutors delete their own drafts. Other removals (M3-FE-6) are recorded: a Tutor removes own draft/returned/published content;
    * an Admin removes any content and must give a reason. Content under review cannot be removed by its Tutor. */
@@ -334,6 +365,17 @@ export function contentRouter({ config }) {
       let patch;
       if (input.decision === "Publish") {
         if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
+        const original = c.revisionOf ? await Content.findById(c.revisionOf) : null;
+        if (original && original.status === "Published") {
+          // An approved edit: claim the revision once, apply it to the live original, and drop the copy.
+          const claimed = await Content.findOneAndDelete({ _id: c._id, status: "AwaitingAdmin" });
+          if (!claimed) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+          original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now });
+          await original.save();
+          await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content" });
+          await recordActivity(req.user._id, `Published changes to “${original.title}”`);
+          return ok(res, submissionOf(original));
+        }
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
         patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {

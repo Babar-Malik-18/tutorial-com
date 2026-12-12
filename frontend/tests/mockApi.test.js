@@ -68,6 +68,22 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "WithChecker", checkerId: "c-farah", recommendation: null });
   });
 
+  it("edits published content through a review, then applies it in place (M3-FE-8)", async () => {
+    await expect(review.revise("t-wei-zhang", "sub-107")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.revise("t-ananya-rao", "sub-106")).rejects.toMatchObject({ code: "INVALID_STATE" });
+    const copy = await review.revise("t-alan-smith", "sub-107");
+    expect(copy).toMatchObject({ status: "Draft", revisionOf: "sub-107" });
+    expect((await review.revise("t-alan-smith", "sub-107")).id).toBe(copy.id);
+    const sections = [{ id: "s1", title: "Basics", lessons: [{ id: "l1", title: "DataFrames" }] }];
+    await review.saveSubmission("t-alan-smith", { ...copy, title: "Pandas for Data Analysis", level: "Beginner", priceMinor: 0, sections }, { submit: true });
+    expect(status("sub-107")).toBe("Published");
+    await review.forwardToChecker(copy.id, "c-farah");
+    await review.submitRecommendation(copy.id, "c-farah", { recommendation: "Approve", comments: "The new title reads well." });
+    await review.decide(copy.id, { decision: "Publish" });
+    expect(review.getSubmission("sub-107")).toMatchObject({ status: "Published", title: "Pandas for Data Analysis" });
+    expect(review.getSubmission(copy.id)).toBeFalsy();
+  });
+
   it("forwards only newly submitted content", async () => {
     await expect(review.forwardToChecker("sub-104", "c-farah")).rejects.toMatchObject({ code: "INVALID_STATE" });
     await review.forwardToChecker("sub-101", "c-farah");

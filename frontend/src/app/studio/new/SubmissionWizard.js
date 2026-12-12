@@ -175,7 +175,7 @@ function Wizard({ initial }) {
         <EmptyState
           icon={CheckCircle2}
           title="Submitted for review"
-          description={`“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
+          description={done.revisionOf ? `Your changes to “${done.title}” are waiting for review. The published version stays live until an administrator publishes them.` : `“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
           action={<Button href="/studio">Back to dashboard</Button>}
         />
       </div>
@@ -184,7 +184,7 @@ function Wizard({ initial }) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.id ? "Editing a saved draft." : undefined} />
+      <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.revisionOf ? "Editing published content. It stays live while your changes are reviewed, and is updated once an administrator publishes them." : form.id ? "Editing a saved draft." : undefined} />
       {form.status === "Rejected" && (
         <Alert tone="warning" title="Returned with feedback" className="mb-4">
           {form.adminNote}
