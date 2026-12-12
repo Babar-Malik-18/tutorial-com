@@ -11,10 +11,10 @@ import { ApiError } from "./errors.js";
  * Cloudinary file storage (SI-06, D11): the same interface as the local disk storage in storage.js, so nothing else changes.
  * Files are stored as *authenticated* assets: they have no public URL. The API still streams every file itself after its own
  * access checks (enrolment, ownership), and fetches from Cloudinary with short signed URLs that never reach the browser.
- * Videos are "video" assets (public id without the extension); subtitles are "raw" assets (public id with ".vtt").
+ * Videos are "video" assets and thumbnails "image" assets (public id without the extension); subtitles are "raw" assets (public id with ".vtt").
  */
 const { v2: cloudinary } = cloudinaryPackage;
-const KEY = /^[a-f0-9-]{36}\.(mp4|webm|vtt)$/;
+const KEY = /^[a-f0-9-]{36}\.(mp4|webm|vtt|jpg|png|webp)$/;
 const CHUNK_BYTES = 20 * 1024 * 1024; // chunked upload: large videos go up in 20 MB parts
 const HEAD_BYTES = 64;
 const CACHE_LIMIT = 500;
@@ -41,7 +41,8 @@ export function createCloudinaryStorage({ cloudName, apiKey, apiSecret, folder =
   const assetOf = (key) => {
     if (!KEY.test(key)) throw new Error("Invalid storage key");
     const ext = key.slice(key.lastIndexOf(".") + 1);
-    return ext === "vtt" ? { resource_type: "raw", public_id: `${folder}/${key}` } : { resource_type: "video", public_id: `${folder}/${key.slice(0, -(ext.length + 1))}`, format: ext };
+    if (ext === "vtt") return { resource_type: "raw", public_id: `${folder}/${key}` };
+    return { resource_type: ["jpg", "png", "webp"].includes(ext) ? "image" : "video", public_id: `${folder}/${key.slice(0, -(ext.length + 1))}`, format: ext };
   };
   /** A signed delivery URL for the stored original. It is used only server-side. */
   const urlOf = (key) => {

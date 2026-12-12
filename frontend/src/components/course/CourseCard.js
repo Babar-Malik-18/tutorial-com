@@ -5,17 +5,23 @@ import { formatCount, formatDurationLong, formatPrice, pluralize } from "@/lib/f
 import { Avatar, ProgressBar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
-/** 16:9 pastel placeholder thumbnail (the mockup style); no external images. */
+/** The Tutor's thumbnail, or a 16:9 pastel placeholder in the category's colour (the mockup style). */
 export function CourseThumb({ course, className, children }) {
   const category = api.catalog.getCategory(course.categoryId);
+  const src = api.uploads.thumbnailSrc(course);
   return (
     <div className={cn("relative aspect-video overflow-hidden rounded-thumb", category?.tint ?? "bg-primary-soft", className)}>
-      <div className="absolute inset-0 flex items-center justify-center">
-        <span className="flex items-center gap-2 text-headline-sm text-ink/70">
-          <Code2 className="size-6" aria-hidden="true" />
-          {category?.name}
-        </span>
-      </div>
+      {src ? (
+        // eslint-disable-next-line @next/next/no-img-element -- served by the API (public for published content)
+        <img src={src} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="flex items-center gap-2 text-headline-sm text-ink/70">
+            <Code2 className="size-6" aria-hidden="true" />
+            {category?.name}
+          </span>
+        </div>
+      )}
       <span className="absolute top-2.5 left-2.5 rounded-md bg-primary px-2 py-0.5 text-caption-sm font-bold tracking-wide text-white uppercase">Full course</span>
       <span className="absolute right-2.5 bottom-2.5 rounded-md bg-ink/80 px-1.5 py-0.5 text-caption-md font-medium text-white">{formatDurationLong(course.durationSec)}</span>
       {children}

@@ -406,6 +406,13 @@ export const uploads = {
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", errors.file, errors);
     return { uploadId: `mock-${Date.now().toString(36)}`, name: file.name, sizeBytes: file.size, mimeType: file.type, storage: "mock" };
   },
+  /** The demo keeps a small copy of the thumbnail in this browser (as a data URL), since it has no file storage. */
+  async uploadThumbnail(blob) {
+    const { blobToDataUrl, imageToJpeg } = await import("@/lib/image");
+    const url = await blobToDataUrl(await imageToJpeg(blob, 480));
+    return { uploadId: `mock-thumb-${Date.now().toString(36)}`, url };
+  },
+  thumbnailSrc: (item) => item?.thumbnail?.url ?? null,
 };
 
 export const review = {

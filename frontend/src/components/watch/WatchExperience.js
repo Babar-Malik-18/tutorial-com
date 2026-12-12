@@ -136,6 +136,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
         <SmartPlayer
           title={lesson.title}
           src={src}
+          poster={lesson.poster}
           mediaId={lesson.videoId}
           emptyMessage={emptyMessage}
           durationHint={lesson.durationSec}

@@ -259,3 +259,44 @@ describe("subtitles (M7-FE-4, M7-FE-1)", () => {
     await fetchMedia(w.bob, en.uploadId).expect(200);
   });
 });
+
+describe("thumbnails (M3-FE-1, M8-FE-1)", () => {
+  const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60)]);
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(60)]);
+  const putThumb = (agent, type, body) => agent.put("/uploads/thumbnail").set("Content-Type", type).set("x-file-name", "cover.jpg").send(body);
+
+  it("only Tutors upload images, checked by type, real bytes and size", async () => {
+    const w = await world();
+    await putThumb(w.ann, "image/jpeg", JPEG).expect(403);
+    await putThumb(w.tutor, "image/gif", JPEG).expect(415);
+    await putThumb(w.tutor, "image/png", JPEG).expect(400); // declared PNG, really JPEG bytes
+    await putThumb(w.tutor, "image/jpeg", Buffer.alloc(2 * 1024 * 1024 + 1, 0xff)).expect(413);
+    const up = (await putThumb(w.tutor, "image/jpeg", JPEG).expect(201)).body.data;
+    expect(up).toMatchObject({ kind: "thumbnail", mimeType: "image/jpeg", sizeBytes: JPEG.length });
+    expect((await putThumb(w.tutor, "image/png", PNG).expect(201)).body.data.mimeType).toBe("image/png");
+  });
+
+  it("is private until published, then public in the catalogue; another Tutor's image cannot be attached", async () => {
+    const w = await world();
+    const thumb = (await putThumb(w.tutor, "image/jpeg", JPEG).expect(201)).body.data;
+    const other = (await putThumb(w.tutor2, "image/jpeg", JPEG).expect(201)).body.data;
+    await w.tutor.post("/content", { ...(await fill(w.tutor, video)), thumbnail: { uploadId: other.uploadId } }).expect(400);
+
+    const draft = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), thumbnail: { uploadId: thumb.uploadId } }).expect(201)).body.data;
+    expect(draft.thumbnail).toEqual({ uploadId: thumb.uploadId, mimeType: "image/jpeg" });
+    const anonymous = request(app);
+    await anonymous.get(`/api/v1/thumbnails/${thumb.uploadId}`).expect(404); // a draft's image is not public
+    expect((await fetchMedia(w.tutor, thumb.uploadId).expect(200)).body.equals(JPEG)).toBe(true); // the owner sees it
+    await fetchMedia(w.ann, thumb.uploadId).expect(404);
+
+    const sub = await publish(w, { ...video, title: "Thumbnail test video", thumbnail: { uploadId: thumb.uploadId } });
+    const img = await anonymous.get(`/api/v1/thumbnails/${thumb.uploadId}`).buffer(true).parse(raw).expect(200);
+    expect(img.headers["content-type"]).toBe("image/jpeg");
+    expect(img.headers["cache-control"]).toContain("public");
+    expect(img.body.equals(JPEG)).toBe(true);
+    const listed = (await anonymous.get("/api/v1/catalog/videos").expect(200)).body.data.items.find((v) => v.id === sub.id);
+    expect(listed.thumbnailId).toBe(thumb.uploadId);
+    await anonymous.get(`/api/v1/thumbnails/${other.uploadId}`).expect(404); // uploaded but not used by published content
+    await anonymous.get("/api/v1/thumbnails/not-an-id").expect(404);
+  });
+});

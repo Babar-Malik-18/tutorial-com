@@ -369,6 +369,21 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
 - **Video limit:** lowered to 100 MB in the form, the server default and `.env.example` (Cloudinary free plan).
 - **Checked:** API 109/109, web 125/125, lint, build.
 
+### Thumbnails, Latest videos, clearer player errors (2026-12-12)
+- **Thumbnails (M3-FE-1):** the upload wizard's Details step offers three frames taken from the chosen video in the browser, plus "Upload thumbnail" (JPG/PNG/WebP, up to 10 MB).
+  - Every image is re-encoded in the browser to a 1280×720 JPEG (centre-cropped, metadata stripped) and saved through `PUT /uploads/thumbnail` (at most 2 MB, checked by its real bytes).
+  - Courses take an uploaded picture.
+  - The content stores `thumbnail: { uploadId, mimeType }`, which must be the Tutor's own upload.
+- **Serving:** `GET /thumbnails/:id` is public only while the content is Published (cached for a day). Drafts load through `/media`, which applies the usual access rules. Catalogue items carry `thumbnailId`.
+- **UI:**
+  - Course cards, the new `VideoCard` (Explore and Home), and the player poster all show the thumbnail.
+  - The home page has a **Latest videos** row, shown even when no course is published.
+  - The demo mode keeps a small data-URL copy.
+- **Player errors:** the player now asks the server why a video failed: missing file (404), expired sign-in (401) or not enrolled (403).
+  - "Ethan in HUT" fails because its file was on Render's wiped disk, from before Cloudinary. The Tutor must upload it again.
+  - Editing published content (H11–H13) is still not built (re-review policy pending).
+- **Checked:** API 111/111, web 128/128, lint, build, mock e2e 47/47, real-API e2e 18/18 (including frame capture, the public thumbnail, the home card and the poster).
+
 ## Unfinished or blocked
 - **Not built in the backend:** M10 payments and withdrawals (they need Stripe test keys and supervisor decisions).
 - **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.

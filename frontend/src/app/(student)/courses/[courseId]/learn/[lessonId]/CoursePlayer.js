@@ -128,7 +128,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
       <WatchExperience
         key={lesson.id}
         userId={user.id}
-        lesson={lesson}
+        lesson={{ ...lesson, poster: api.uploads.thumbnailSrc(course) }}
         courseId={course.id}
         sideTabs={[{ id: "lessons", label: "Lessons", content: syllabus }]}
         info={

@@ -77,7 +77,24 @@ function useDemoClock(duration) {
  * - the real player resumes where the learner stopped last time.
  * Without `src` it runs as the demo player (mock mode), which is labelled as such.
  */
-export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, controllerRef, theater, onTheater, emptyMessage }) {
+const FAILURE_MESSAGES = {
+  404: "This video file is no longer available. The Tutor needs to upload it again.",
+  401: "Your sign-in has expired. Sign in again to watch this video.",
+  403: "Enrol in this course to watch this lesson.",
+  default: "This video could not be played. Check your connection and try again.",
+};
+
+/** The browser does not say why a video failed, so ask the server for the first byte and explain its answer. */
+async function explainFailure(src) {
+  try {
+    const res = await fetch(src, { credentials: "include", headers: { Range: "bytes=0-0" } });
+    return FAILURE_MESSAGES[res.status] ?? FAILURE_MESSAGES.default;
+  } catch {
+    return FAILURE_MESSAGES.default;
+  }
+}
+
+export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, controllerRef, theater, onTheater, emptyMessage }) {
   const [prefs, setPrefs] = usePlayerPrefs();
   const demoMode = !src && !emptyMessage;
   const demo = useDemoClock(durationHint);
@@ -288,6 +305,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
         <video
           ref={videoRef}
           src={src}
+          poster={poster || undefined}
           playsInline
           preload="metadata"
           aria-label={title}
@@ -303,7 +321,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
           onWaiting={() => setVideo((s) => ({ ...s, waiting: true }))}
           onPlaying={() => setVideo((s) => ({ ...s, waiting: false, playing: true }))}
           onCanPlay={() => setVideo((s) => ({ ...s, waiting: false }))}
-          onError={() => setFailed(true)}
+          onError={() => explainFailure(src).then(setFailed)}
         />
       )}
 
@@ -323,7 +341,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
       )}
       {failed && (
         <p role="alert" className="absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-control bg-danger-bg px-4 py-3 text-center text-body-md text-danger-fg">
-          This video could not be loaded. Check that you are signed in and, for a course lesson, enrolled.
+          {typeof failed === "string" ? failed : FAILURE_MESSAGES.default}
         </p>
       )}
       {resumed !== null && (

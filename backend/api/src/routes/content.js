@@ -25,6 +25,7 @@ export const submissionOf = (c) => ({
   priceMinor: c.priceMinor,
   sections: c.sections ?? [],
   file: c.file ?? null,
+  thumbnail: c.thumbnail ?? null,
   subtitles: c.subtitles ?? { mode: "none", fileName: null },
   notes: c.notes ?? null,
   durationSec: c.durationSec,
@@ -59,6 +60,7 @@ const contentBody = z.object({
   priceMinor: z.number().int().min(0).max(MAX_PRICE_MINOR).default(0),
   sections: z.array(z.any()).max(100).default([]),
   file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
+  thumbnail: z.object({ uploadId: z.string() }).passthrough().nullish(),
   subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish(), tracks: z.array(z.object({ uploadId: z.string() }).passthrough()).max(5).optional() }).nullish(),
   notes: z.object({ fileName: z.string().max(200) }).nullish(),
   submit: z.boolean().default(false),
@@ -75,6 +77,15 @@ async function ownVideo(user, uploadId, field) {
   const found = isId(uploadId) ? await Upload.findOne({ _id: uploadId, ownerId: user._id, kind: "video" }) : null;
   if (!found) throw new ApiError(400, "VALIDATION_ERROR", "That video upload could not be found. Upload it again.", { [field]: "That video upload could not be found. Upload it again." });
   return fileOf(found);
+}
+
+/** The caller's own thumbnail image for an id, or null when none was sent. */
+async function ownThumbnail(user, uploadId) {
+  if (uploadId === undefined || uploadId === null || uploadId === "") return null;
+  const found = isId(uploadId) ? await Upload.findOne({ _id: uploadId, ownerId: user._id, kind: "thumbnail" }) : null;
+  const message = "That thumbnail could not be found. Choose or upload it again.";
+  if (!found) throw new ApiError(400, "VALIDATION_ERROR", message, { thumbnail: message });
+  return { uploadId: String(found._id), mimeType: found.mimeType };
 }
 
 /** The caller's own subtitle uploads, as tracks. The language comes from the upload record, and each language appears once. */
@@ -179,6 +190,7 @@ export function contentRouter({ config }) {
     }
     // Files are tied to the Tutor's own uploads (M3-FE-1, M3-FE-4); what is stored comes from the upload record.
     input.file = input.type === "Video" && input.file ? await ownVideo(req.user, input.file.uploadId, "file") : null;
+    input.thumbnail = await ownThumbnail(req.user, input.thumbnail?.uploadId);
     if (input.subtitles?.mode === "auto") {
       throw new ApiError(400, "VALIDATION_ERROR", "Automatic subtitles are not available yet: no language service is configured. Upload WebVTT files instead.", { subtitles: "Automatic subtitles are not available yet. Upload WebVTT files instead." });
     }
@@ -210,6 +222,7 @@ export function contentRouter({ config }) {
       priceMinor: isCourse ? input.priceMinor : 0,
       sections: isCourse ? input.sections : [],
       file: isCourse ? null : (input.file ?? null),
+      thumbnail: input.thumbnail,
       subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null, tracks: [] }),
       notes: isCourse ? null : (input.notes ?? null),
       durationSec: isCourse ? 0 : (input.file?.durationSec ?? 0), // measured in the Tutor's browser when the file was chosen; no server-side video processing

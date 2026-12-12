@@ -2,8 +2,7 @@
 
 import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { PlayCircle, SearchX } from "lucide-react";
+import { SearchX } from "lucide-react";
 import { api } from "@/lib/api";
 import { useCatalogSearch, useSubmissions } from "@/lib/hooks";
 import { pluralize } from "@/lib/format";
@@ -12,6 +11,7 @@ import { SelectField } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
+import { VideoCard } from "@/components/course/VideoCard";
 
 const SORT_OPTIONS = [
   { value: "relevance", label: "Most relevant" },
@@ -147,19 +147,11 @@ export function ExploreResults() {
           <h2 id="explore-videos" className="mb-4 text-headline-md">
             Videos
           </h2>
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <CourseGrid>
             {videos.map((v) => (
-              <li key={v.id}>
-                <Link href={`/videos/${v.id}`} className="flex h-full items-start gap-3 rounded-card border border-line bg-surface p-4 hover:border-primary">
-                  <PlayCircle className="mt-0.5 size-6 shrink-0 text-primary" aria-hidden="true" />
-                  <span>
-                    <span className="block font-semibold text-ink">{v.title}</span>
-                    <span className="mt-0.5 line-clamp-2 block text-body-md text-muted">{v.description}</span>
-                  </span>
-                </Link>
-              </li>
+              <VideoCard key={v.id} video={v} />
             ))}
-          </ul>
+          </CourseGrid>
         </section>
       )}
     </div>

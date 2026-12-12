@@ -48,6 +48,7 @@ const courseSummary = (c, tutors) => ({
   currency: "USD",
   views: c.views ?? 0,
   enrolledCount: c.enrolledCount ?? 0,
+  thumbnailId: c.thumbnail?.uploadId ?? null, // served publicly at /thumbnails/:id once published
   trendingScore: trendingScore(c),
   updatedAt: when(c),
   lessonCount: lessonCountOf(c),
@@ -67,6 +68,7 @@ const videoSummary = (c, tutors) => ({
   tutorId: c.tutorId,
   tutor: tutorOf(tutors, c),
   views: c.views ?? 0,
+  thumbnailId: c.thumbnail?.uploadId ?? null,
   durationSec: c.durationSec ?? 0,
   videoId: c.file?.uploadId ?? null,
   subtitleTracks: tracksOf(c.subtitles),

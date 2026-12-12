@@ -9,6 +9,7 @@ import { useIsClient, useSubmissions } from "@/lib/hooks";
 import { formatPrice } from "@/lib/format";
 import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateAttachment, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
+import { ThumbnailPicker } from "@/components/studio/ThumbnailPicker";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
 import { Stepper } from "@/components/ui/Stepper";
@@ -18,7 +19,7 @@ const STEPS = {
   Course: ["Course details", "Curriculum", "Review and submit"],
 };
 
-const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, subtitles: { mode: "none", fileName: null }, notes: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
+const blank = (type) => ({ type, title: "", description: "", categoryId: "", level: "", priceText: "", file: null, thumbnail: null, subtitles: { mode: "none", fileName: null }, notes: null, sections: [{ title: "", lessons: [{ title: "" }] }] });
 
 const withoutUiState = ({ attachErrors: _ignored, ...rest }) => rest;
 
@@ -29,6 +30,7 @@ function fromDraft(draft) {
     level: draft.level ?? "",
     priceText: draft.priceMinor ? (draft.priceMinor / 100).toFixed(2) : "",
     file: draft.file ?? null,
+    thumbnail: draft.thumbnail ?? null,
     subtitles: draft.subtitles ?? { mode: "none", fileName: null },
     notes: draft.notes ?? null,
     sections: draft.sections?.length ? draft.sections : blank(draft.type).sections,
@@ -92,6 +94,7 @@ function Wizard({ initial }) {
   const [uploading, setUploading] = useState(null); // which upload is running: "video" or "lesson-<section>-<lesson>"
   const [progress, setProgress] = useState(0);
   const [done, setDone] = useState(null);
+  const [videoFile, setVideoFile] = useState(null); // the file chosen in this session, for thumbnail frames
   const steps = STEPS[form.type];
   const categories = api.catalog.listCategories();
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -108,6 +111,7 @@ function Wizard({ initial }) {
     setProgress(0);
     try {
       set({ file: await api.uploads.upload(file, { onProgress: setProgress }) });
+      setVideoFile(file);
     } catch (error) {
       setErrors({ file: error.message });
     } finally {
@@ -195,8 +199,8 @@ function Wizard({ initial }) {
         </Alert>
       )}
       <Card className="p-5">
-        {form.type === "Video" && step === 0 && <FileStep form={form} errors={errors} uploading={uploading === "video"} progress={progress} onFile={chooseFile} onRemove={() => set({ file: null })} />}
-        {((form.type === "Video" && step === 1) || (form.type === "Course" && step === 0)) && <DetailsStep form={form} errors={errors} set={set} categories={categories} />}
+        {form.type === "Video" && step === 0 && <FileStep form={form} errors={errors} uploading={uploading === "video"} progress={progress} onFile={chooseFile} onRemove={() => { set({ file: null }); setVideoFile(null); }} />}
+        {((form.type === "Video" && step === 1) || (form.type === "Course" && step === 0)) && <DetailsStep form={form} errors={errors} set={set} categories={categories} videoFile={videoFile} />}
         {form.type === "Course" && step === 1 && <CurriculumStep sections={form.sections} error={errors.sections} onChange={(sections) => set({ sections })} withFiles={needVideos} uploading={uploading} progress={progress} onUpload={chooseLessonFile} />}
         {step === 2 && <ReviewStep form={form} categories={categories} errors={errors} />}
       </Card>
@@ -275,7 +279,7 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
   );
 }
 
-function DetailsStep({ form, errors, set, categories }) {
+function DetailsStep({ form, errors, set, categories, videoFile }) {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-headline-sm">Details</h2>
@@ -289,6 +293,7 @@ function DetailsStep({ form, errors, set, categories }) {
         options={[{ value: "", label: "Select a language" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         error={errors.categoryId}
       />
+      <ThumbnailPicker videoFile={form.type === "Video" ? videoFile : null} value={form.thumbnail} onChange={(thumbnail) => set({ thumbnail })} error={errors.thumbnail} />
       {form.type === "Video" && <SubtitlesAndNotes form={form} errors={errors} set={set} />}
       {form.type === "Course" && (
         <div className="grid gap-4 sm:grid-cols-2">

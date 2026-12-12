@@ -75,6 +75,7 @@ const contentSchema = new Schema(
     priceMinor: { type: Number, default: 0 },
     sections: { type: Schema.Types.Mixed, default: [] },
     file: { type: Schema.Types.Mixed, default: null },
+    thumbnail: { type: Schema.Types.Mixed, default: null }, // { uploadId, mimeType }: the image the Tutor chose or uploaded
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
@@ -189,7 +190,7 @@ const settingSchema = new Schema({ key: { type: String, required: true, unique: 
 const uploadSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    kind: { type: String, enum: ["video", "subtitle"], required: true },
+    kind: { type: String, enum: ["video", "subtitle", "thumbnail"], required: true },
     name: { type: String, required: true, maxlength: 200 },
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, required: true, min: 0 },

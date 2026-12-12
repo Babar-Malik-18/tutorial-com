@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { api } from "@/lib/api";
-import { useCatalog } from "@/lib/hooks";
+import { useMemo } from "react";
+import { useCatalog, useSubmissions } from "@/lib/hooks";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "./CourseCard";
+import { VideoCard } from "./VideoCard";
 import { ContinueLearning } from "./ContinueLearning";
 
 function Section({ title, action, children }) {
@@ -21,11 +23,37 @@ function Section({ title, action, children }) {
   );
 }
 
-/** Home page course rows (B01): continue learning, trending and recommended (M8-FE-2, M8-FE-3, M8-FE-7). */
+const newestFirst = (a, b) => String(b.updatedAt ?? b.submittedAt ?? "").localeCompare(String(a.updatedAt ?? a.submittedAt ?? ""));
+
+/** The newest published standalone videos: from the API, or from this browser's review workflow in the demo. */
+function useLatestVideos(limit) {
+  const submissions = useSubmissions();
+  const served = api.catalog.listVideos?.(); // a stable snapshot array with the real API; undefined in the demo
+  return useMemo(() => {
+    const local = submissions.filter((s) => s.type === "Video" && s.status === "Published");
+    return (served?.length ? served : local).toSorted(newestFirst).slice(0, limit);
+  }, [served, submissions, limit]);
+}
+
+function LatestVideos({ videos }) {
+  if (videos.length === 0) return null;
+  return (
+    <Section title="Latest videos" action={<Link href="/explore?sort=newest" className="text-body-md font-semibold text-primary hover:underline">View all</Link>}>
+      <CourseGrid>
+        {videos.map((video) => (
+          <VideoCard key={video.id} video={video} />
+        ))}
+      </CourseGrid>
+    </Section>
+  );
+}
+
+/** Home page rows (B01): continue learning, trending, recommended and the latest videos (M8-FE-2, M8-FE-3, M8-FE-7). */
 export function HomeCatalog() {
   const { ready, error } = useCatalog();
   const trending = api.catalog.listTrending(4);
   const recommended = api.catalog.listRecommended(4);
+  const videos = useLatestVideos(8);
 
   if (!ready) {
     if (error) return <Alert tone="danger" className="mt-10" title="The course catalogue could not be loaded">{error} It will retry automatically.</Alert>;
@@ -42,6 +70,7 @@ export function HomeCatalog() {
     return (
       <>
         <ContinueLearning />
+        <LatestVideos videos={videos} />
         <div className="mt-10">
           <EmptyState icon={BookOpen} title="No courses are published yet" description="Courses appear here once a Tutor submits them and an Administrator publishes them after review." action={<Button href="/explore" variant="secondary">Browse the catalogue</Button>} />
         </div>
@@ -66,6 +95,7 @@ export function HomeCatalog() {
           ))}
         </CourseGrid>
       </Section>
+      <LatestVideos videos={videos} />
     </>
   );
 }

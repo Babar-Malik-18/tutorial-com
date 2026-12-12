@@ -31,6 +31,15 @@ const cleanName = (raw, fallback) => {
 /** MP4 files have "ftyp" at byte 4; WebM files start with the EBML header 1A 45 DF A3. */
 const looksLike = (mime, head) => (mime === "video/mp4" ? head.length >= 8 && head.subarray(4, 8).toString("latin1") === "ftyp" : head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3);
 
+/** Thumbnails (M3-FE-1): JPEG, PNG or WebP up to 2 MB, checked by their first bytes. The browser re-encodes chosen images to JPEG first. */
+const IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+export const THUMBNAIL_MAX_BYTES = 2 * 1024 * 1024;
+const looksLikeImage = (mime, head) => {
+  if (mime === "image/jpeg") return head.length >= 3 && head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  if (mime === "image/png") return head.length >= 8 && head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  return head.length >= 12 && head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
+};
+
 export const uploadView = (u) => ({ uploadId: String(u._id), kind: u.kind, name: u.name, mimeType: u.mimeType, sizeBytes: u.sizeBytes, durationSec: u.durationSec, language: u.language, storage: "local" });
 
 /** Who may fetch this upload. Returns true or throws 403/404. */
@@ -38,11 +47,12 @@ async function requireAccess(user, upload) {
   if (String(upload.ownerId) === String(user._id) || user.roles.includes("admin")) return;
   const id = String(upload._id);
   const holder = await Content.findOne({
-    $or: [{ "file.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
+    $or: [{ "file.uploadId": id }, { "thumbnail.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
   }).select("type status checkerId ownerId sections");
   if (!holder) throw new ApiError(404, "NOT_FOUND", "That file is not available.");
   if (user.roles.includes("checker") && holder.checkerId && String(holder.checkerId) === String(user._id) && ["WithChecker", "AwaitingAdmin", "Published"].includes(holder.status)) return;
   if (holder.status !== "Published") throw new ApiError(404, "NOT_FOUND", "That file is not available.");
+  if (upload.kind === "thumbnail") return; // a published item's thumbnail is public (see /thumbnails)
   if (holder.type === "Video") return; // published standalone videos are open to any signed-in user
   const lesson = (holder.sections ?? []).flatMap((s) => s.lessons ?? []).find((l) => l.file?.uploadId === id || l.subtitles?.tracks?.some((t) => t.uploadId === id));
   if (lesson?.isFreePreview) return;
@@ -57,7 +67,8 @@ export function mediaRouter({ config, storage }) {
   /** Reads the raw request body into storage. The body is the file itself (no multipart), so memory use stays flat for large videos. */
   async function receive(req, { kind, mimeTypes, maxBytes, ext }) {
     const mime = String(req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    if (!(mime in mimeTypes)) throw new ApiError(415, "UNSUPPORTED_TYPE", kind === "video" ? "Upload an MP4 or WebM video." : "Upload a WebVTT (.vtt) subtitle file.");
+    const expected = { video: "Upload an MP4 or WebM video.", subtitle: "Upload a WebVTT (.vtt) subtitle file.", thumbnail: "Upload a JPG, PNG or WebP image." };
+    if (!(mime in mimeTypes)) throw new ApiError(415, "UNSUPPORTED_TYPE", expected[kind]);
     const length = Number(req.get("content-length"));
     if (!Number.isFinite(length) || length <= 0) throw new ApiError(411, "LENGTH_REQUIRED", "The file size must be sent with the upload.");
     if (length > maxBytes) throw new ApiError(413, "FILE_TOO_LARGE", `That file is larger than the ${Math.round(maxBytes / 1024 / 1024)} MB limit.`);
@@ -82,6 +93,40 @@ export function mediaRouter({ config, storage }) {
       }
       const upload = await Upload.create({ ownerId: req.user._id, kind: "video", name: cleanName(req.get("x-file-name"), `video.${VIDEO_TYPES[mime]}`), mimeType: mime, sizeBytes, durationSec: Math.round(duration), storageKey: key });
       ok(res, uploadView(upload), 201);
+    }),
+  );
+
+  router.put(
+    "/uploads/thumbnail",
+    auth,
+    requireRole("tutor"),
+    requireCsrf,
+    handler(async (req, res) => {
+      const { key, mime, sizeBytes } = await receive(req, { kind: "thumbnail", mimeTypes: IMAGE_TYPES, maxBytes: THUMBNAIL_MAX_BYTES, ext: (m) => IMAGE_TYPES[m] });
+      if (!looksLikeImage(mime, await storage.head(key, 16))) {
+        await storage.remove(key);
+        throw new ApiError(400, "INVALID_FILE", "That file is not a valid JPG, PNG or WebP image.");
+      }
+      const upload = await Upload.create({ ownerId: req.user._id, kind: "thumbnail", name: cleanName(req.get("x-file-name"), `thumbnail.${IMAGE_TYPES[mime]}`), mimeType: mime, sizeBytes, storageKey: key });
+      ok(res, uploadView(upload), 201);
+    }),
+  );
+
+  /**
+   * A published video's or course's thumbnail, for anyone (the catalogue is public, M8-FE-1). Unpublished thumbnails are
+   * only served through /media to people who may see the draft.
+   */
+  router.get(
+    "/thumbnails/:uploadId",
+    handler(async (req, res) => {
+      const id = req.params.uploadId;
+      const upload = isId(id) ? await Upload.findOne({ _id: id, kind: "thumbnail" }) : null;
+      if (!upload || !(await Content.exists({ "thumbnail.uploadId": id, status: "Published" }))) throw new ApiError(404, "NOT_FOUND", "That image is not available.");
+      res.set({ "Content-Type": upload.mimeType, "Content-Length": String(upload.sizeBytes), "Cache-Control": "public, max-age=86400", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" });
+      const stream = storage.read(upload.storageKey);
+      stream.on("error", () => res.destroy());
+      res.on("close", () => stream.destroy());
+      return stream.pipe(res);
     }),
   );
 
