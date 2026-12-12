@@ -12,6 +12,7 @@ import { Alert, Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { MockNotice } from "@/components/finance/MockNotice";
 import { WithdrawalBadge } from "@/components/finance/WithdrawalBadge";
+import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
 /** Admin withdrawal queue and decisions (K09, UC-11, M10-FE-9). Approval does not prove funds were sent. */
 export function WithdrawalQueue() {
@@ -23,6 +24,9 @@ export function WithdrawalQueue() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const pending = requests.filter((r) => r.status === "Pending").length;
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const rows = requests.filter((r) => matchesText(query, r.reference, r.tutorName) && (!status || r.status === status));
   const current = open ? (requests.find((r) => r.id === open) ?? null) : null;
 
   const confirm = async () => {
@@ -49,9 +53,10 @@ export function WithdrawalQueue() {
           {notice}
         </Alert>
       )}
+      <FilterBar search={{ value: query, onChange: setQuery, label: "Search requests", placeholder: "Reference or tutor" }} filters={[{ id: "status", label: "Status", value: status, onChange: setStatus, options: [{ value: "", label: "Any status" }, { value: "Pending", label: "Pending" }, { value: "Approved", label: "Approved" }, { value: "Rejected", label: "Rejected" }] }]} shown={rows.length} total={requests.length} />
       <DataTable
         caption="Withdrawal requests"
-        rows={requests}
+        rows={rows}
         empty="No withdrawal requests yet."
         columns={[
           { key: "reference", header: "Reference", render: (r) => <span className="font-medium text-ink">{r.reference}</span> },

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { NotificationBell } from "./NotificationBell";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
+import { writeKey } from "@/lib/storage/localStore";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
 import { HeaderSearch } from "./HeaderSearch";
@@ -31,20 +32,24 @@ function currentHref(items, pathname) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
-function SidebarNav({ area, pathname, onNavigate }) {
+/** Remembers whether the desktop sidebar is collapsed to an icon rail (like YouTube's mini guide). */
+const SIDEBAR_KEY = "tutorial-com:sidebar-collapsed";
+
+function SidebarNav({ area, pathname, onNavigate, mini = false }) {
   const { ready, user } = useSession();
   const guest = ready && !user;
   // Visitors see only public pages; personal ones would only send them to the sign-in page.
   const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
   const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
-    <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className="flex flex-col gap-4 p-3">
+    <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className={cn("flex flex-col", mini ? "gap-2 p-1.5" : "gap-4 p-3")}>
       {sections.map((section, i) => (
-        <div key={section.title ?? i} className={cn(i > 0 && "border-t border-line pt-4")}>
-          {section.title && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
+        <div key={section.title ?? i} className={cn(i > 0 && (mini ? "border-t border-line pt-2" : "border-t border-line pt-4"))}>
+          {section.title && !mini && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
           <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
+              if (item.soon && mini) return null;
               if (item.soon) {
                 return (
                   <li key={item.label}>
@@ -67,13 +72,15 @@ function SidebarNav({ area, pathname, onNavigate }) {
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
+                    title={mini ? item.label : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-control px-3 py-2 text-body-md transition-colors",
+                      "rounded-control transition-colors",
+                      mini ? "flex flex-col items-center gap-1 px-1 py-2.5 text-center text-[11px] leading-tight" : "flex items-center gap-3 px-3 py-2 text-body-md",
                       active ? "bg-primary-soft font-semibold text-primary" : "text-body hover:bg-neutral-bg hover:text-ink",
                     )}
                   >
-                    <Icon className="size-5" aria-hidden="true" />
-                    {item.label}
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    <span className={cn(mini && "line-clamp-2 w-full break-words")}>{item.label}</span>
                   </Link>
                 </li>
               );
@@ -81,7 +88,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
           </ul>
         </div>
       ))}
-      {guest && area === "student" && (
+      {guest && area === "student" && !mini && (
         <div className="rounded-card border border-line bg-neutral-bg p-3">
           <p className="text-body-md font-semibold text-ink">Learn with an account</p>
           <p className="mt-1 text-caption-md text-muted">Sign in to enroll, track your progress, save playlists and ask AskTutor about lessons.</p>
@@ -250,6 +257,7 @@ export function AppShell({ area, children }) {
   const pathname = usePathname();
   const { user, ready, hasRole } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = useStoredValue(SIDEBAR_KEY, false) === true;
   const closeDrawer = () => setDrawerOpen(false);
 
   useEffect(() => {
@@ -267,6 +275,16 @@ export function AppShell({ area, children }) {
         Skip to content
       </a>
       <header className="sticky top-0 z-40 flex h-header items-center gap-1 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
+        <button
+          type="button"
+          onClick={() => writeKey(SIDEBAR_KEY, !collapsed)}
+          className="hidden rounded-control p-2 text-body hover:bg-neutral-bg lg:inline-flex"
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          aria-expanded={!collapsed}
+          aria-controls="desktop-sidebar"
+        >
+          <Menu className="size-5" aria-hidden="true" />
+        </button>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -309,8 +327,11 @@ export function AppShell({ area, children }) {
       </header>
 
       <div className="flex">
-        <aside className="sticky top-header hidden h-[calc(100vh-var(--spacing-header))] w-sidebar shrink-0 overflow-y-auto border-r border-line bg-surface lg:block">
-          <SidebarNav area={area} pathname={pathname} />
+        <aside
+          id="desktop-sidebar"
+          className={cn("sticky top-header hidden h-[calc(100vh-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
+        >
+          <SidebarNav area={area} pathname={pathname} mini={collapsed} />
         </aside>
 
         {drawerOpen && (

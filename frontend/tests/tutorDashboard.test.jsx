@@ -23,7 +23,8 @@ describe("Tutor analytics dashboard (M9-FE-2)", () => {
     expect(screen.getAllByText("1.2K")).toHaveLength(2); // the total and the course row
     expect(screen.getByText("50%")).toBeInTheDocument();
     expect(screen.getByText("Not recorded")).toBeInTheDocument(); // completions total is null
-    expect(screen.getByRole("link", { name: "Loops in 5 minutes" })).toHaveAttribute("href", "/videos/v1");
+    expect(screen.getByRole("link", { name: "Loops in 5 minutes" })).toHaveAttribute("href", "/studio/analytics?id=v1"); // the item's own analytics
+    expect(screen.getAllByRole("link", { name: "View public page" }).map((a) => a.getAttribute("href"))).toContain("/videos/v1");
   });
 
   it("says the analytics are unavailable when they fail to load, instead of showing zeros", async () => {

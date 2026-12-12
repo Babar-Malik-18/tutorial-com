@@ -10,6 +10,10 @@ import { ApiError } from "../errors";
  * what the real API must enforce on the server (Phase 5).
  */
 export const WITHDRAWALS_KEY = "tutorial-com:mock-withdrawals";
+/** Suspended demo accounts (K07): user id -> { suspendedAt, suspendReason }. */
+export const SUSPENSIONS_KEY = "tutorial-com:mock-suspensions";
+const NO_SUSPENSIONS = Object.freeze({});
+export const suspensions = () => readKey(SUSPENSIONS_KEY, NO_SUSPENSIONS);
 const EMPTY_LIST = Object.freeze([]);
 const REFERENCE_MIN = 5;
 const REFERENCE_MAX = 100;
@@ -23,6 +27,14 @@ export function createFinanceApi({ allUsers, readPayments, listTutorCourses, adm
   let paymentsCache = { sources: [], list: EMPTY_LIST };
   const mineCache = new Map();
   const readWithdrawals = () => readKey(WITHDRAWALS_KEY, SAMPLE_WITHDRAWALS);
+  // The Admin list is read through useSyncExternalStore, so it must stay the same array until the users or suspensions change.
+  let listed = { base: null, held: null, list: EMPTY_LIST };
+  const usersWithSuspensions = () => {
+    const base = allUsers();
+    const held = suspensions();
+    if (base !== listed.base || held !== listed.held) listed = { base, held, list: base.map((u) => (held[u.id] ? { ...u, ...held[u.id] } : u)) };
+    return listed.list;
+  };
 
   const payments = {
     /** All recorded transactions: this browser's sandbox checkouts plus labeled sample rows. Admin only (M10-FE-2). */
@@ -145,8 +157,20 @@ export function createFinanceApi({ allUsers, readPayments, listTutorCourses, adm
   };
 
   const users = {
-    /** Read-only user list for Admins (M1-FE-4, K05). Suspend and remove are not built: those actions are undefined. */
-    list: (actor) => (hasRole(actor, "admin") ? allUsers() : EMPTY_LIST),
+    /** User list for Admins (M1-FE-4, K05), with each account's suspension (K07). */
+    list: (actor) => (hasRole(actor, "admin") ? usersWithSuspensions() : EMPTY_LIST),
+    async suspend(userId, reason) {
+      const user = allUsers().find((u) => u.id === userId);
+      if (!user) throw new ApiError("NOT_FOUND", "This account no longer exists.");
+      if (user.roles.includes("admin")) throw new ApiError("FORBIDDEN", "Administrator accounts can't be suspended.");
+      const text = String(reason ?? "").trim();
+      if (text.length < 5 || text.length > 300) throw new ApiError("VALIDATION_ERROR", "Give a reason of 5 to 300 characters.", { reason: "Give a reason of 5 to 300 characters." });
+      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: new Date().toISOString(), suspendReason: text } });
+    },
+    async reactivate(userId) {
+      const { [userId]: _gone, ...rest } = suspensions();
+      writeKey(SUSPENSIONS_KEY, rest);
+    },
   };
 
   return { payments, withdrawals, users };

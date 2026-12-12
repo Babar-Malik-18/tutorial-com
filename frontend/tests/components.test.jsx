@@ -9,6 +9,7 @@ import { CourseCard } from "@/components/course/CourseCard";
 import { catalog } from "@/lib/api/mock";
 import { ViewsChart } from "@/components/studio/ViewsChart";
 import { DataTable } from "@/components/ui/Table";
+import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
 describe("Button", () => {
   it("calls onClick and is disabled while loading", async () => {
@@ -88,5 +89,21 @@ describe("DataTable paging", () => {
     expect(screen.getByText("Page 2 of 2")).toBeInTheDocument();
     rerender(<DataTable caption="Things" rows={rows.slice(0, 4)} columns={columns} />);
     expect(screen.queryByRole("navigation", { name: "Things pages" })).not.toBeInTheDocument();
+  });
+});
+
+describe("FilterBar", () => {
+  it("matches text in any field, counts results and clears every filter", async () => {
+    expect(matchesText(" ALAN ", "Dr. Alan Smith", "x")).toBe(true);
+    expect(matchesText("zzz", "Dr. Alan Smith")).toBe(false);
+    expect(matchesText("", null)).toBe(true);
+    const onSearch = vi.fn();
+    const onStatus = vi.fn();
+    render(<FilterBar search={{ value: "py", onChange: onSearch, label: "Search users" }} filters={[{ id: "s", label: "Status", value: "active", onChange: onStatus, options: [{ value: "", label: "Any" }, { value: "active", label: "Active" }] }]} shown={2} total={9} />);
+    expect(screen.getByLabelText("Search users")).toHaveValue("py");
+    expect(screen.getByText("2 of 9")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(onSearch).toHaveBeenCalledWith("");
+    expect(onStatus).toHaveBeenCalledWith("");
   });
 });

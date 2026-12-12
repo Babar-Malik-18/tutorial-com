@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { InDevelopment } from "@/components/ui/InDevelopment";
-import { ViewsChart } from "@/components/studio/ViewsChart";
+import { RangePicker, ViewsChart } from "@/components/studio/ViewsChart";
 
 export function TutorDashboard() {
   const { user, activeMode, switchMode } = useSession();
@@ -27,16 +27,17 @@ export function TutorDashboard() {
   const catalogVersion = useCatalog();
   const [stats, setStats] = useState({ state: "loading", data: null });
   const [reload, setReload] = useState(0);
+  const [range, setRange] = useState(30); // days of views per day: 7, 30 or 90
   useEffect(() => {
     let live = true;
     api.analytics
-      .tutor(user.tutorId)
+      .tutor(user.tutorId, { days: range })
       .then((data) => live && setStats({ state: "ready", data }))
       .catch(() => live && setStats({ state: "error", data: null }));
     return () => {
       live = false;
     };
-  }, [user.tutorId, catalogVersion, reload]);
+  }, [user.tutorId, catalogVersion, reload, range]);
   const [notice, setNotice] = useState(null);
   const removeDraft = async (draft) => {
     if (!window.confirm(`Delete the draft “${draft.title}”? This cannot be undone.`)) return;
@@ -87,7 +88,14 @@ export function TutorDashboard() {
 
       {ready && (
         <Card className="mt-6 grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_240px]">
-          {stats.data.viewsByDay?.length ? <ViewsChart days={stats.data.viewsByDay} /> : <p className="text-body-md text-muted">Views per day are recorded with the real server only; the demo does not record them.</p>}
+          {stats.data.viewsByDay?.length ? (
+            <div>
+              <RangePicker value={range} onChange={setRange} className="mb-3" />
+              <ViewsChart days={stats.data.viewsByDay} />
+            </div>
+          ) : (
+            <p className="text-body-md text-muted">Views per day are recorded with the real server only; the demo does not record them.</p>
+          )}
           <div className="border-line lg:border-l lg:pl-6">
             <p className="text-body-md font-semibold text-ink">Average watched</p>
             <p className="mt-2 text-headline-lg">{totals?.averageWatchPercent === null || totals?.averageWatchPercent === undefined ? "—" : `${totals.averageWatchPercent}%`}</p>
@@ -125,9 +133,14 @@ export function TutorDashboard() {
               key: "title",
               header: "Title",
               render: (c) => (
-                <Link href={c.type === "Course" ? `/courses/${c.id}` : `/videos/${c.id}`} className="font-medium text-ink hover:text-primary">
-                  {c.title}
-                </Link>
+                <span className="flex flex-col">
+                  <Link href={`/studio/analytics?id=${c.id}`} className="font-medium text-ink hover:text-primary">
+                    {c.title}
+                  </Link>
+                  <Link href={c.type === "Course" ? `/courses/${c.id}` : `/videos/${c.id}`} className="text-caption-md text-muted hover:text-primary">
+                    View public page
+                  </Link>
+                </span>
               ),
             },
             { key: "type", header: "Type" },

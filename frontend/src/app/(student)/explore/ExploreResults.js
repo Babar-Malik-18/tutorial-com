@@ -131,6 +131,7 @@ export function ExploreResults() {
         </div>
       ) : results.length > 0 ? (
         <>
+          <h2 className="sr-only">Courses</h2>
           <CourseGrid>
             {results.map((course) => (
               <CourseCard key={course.id} course={course} />

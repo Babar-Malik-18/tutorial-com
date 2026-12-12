@@ -112,3 +112,25 @@ export function ViewsChart({ days }) {
     </figure>
   );
 }
+
+export const RANGES = [7, 30, 90];
+
+/** Chooses how many days of views to show (M9-FE-2): a small segmented control, one choice at a time. */
+export function RangePicker({ value, onChange, className = "" }) {
+  return (
+    <div role="radiogroup" aria-label="Date range" className={`inline-flex rounded-control border border-line bg-page p-0.5 ${className}`}>
+      {RANGES.map((days) => (
+        <button
+          key={days}
+          type="button"
+          role="radio"
+          aria-checked={value === days}
+          onClick={() => onChange(days)}
+          className={`rounded-[8px] px-3 py-1 text-caption-md font-semibold transition-colors ${value === days ? "bg-surface text-ink shadow-card-hover" : "text-muted hover:text-ink"}`}
+        >
+          {days} days
+        </button>
+      ))}
+    </div>
+  );
+}

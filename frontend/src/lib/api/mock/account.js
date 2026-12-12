@@ -15,7 +15,7 @@ const NO_PROFILE = Object.freeze({ headline: "", bio: "", picture: null });
 export const DEFAULT_SETTINGS = Object.freeze({
   preferences: Object.freeze({ language: "en", categories: Object.freeze([]) }),
   privacy: Object.freeze({ profileVisible: true, showLearning: false }),
-  notifications: Object.freeze({ content: true, account: true, course: true }),
+  notifications: Object.freeze({ content: true, account: true, course: true, email: true }),
 });
 
 const profileKey = (userId) => `tutorial-com:profile:${userId}`;

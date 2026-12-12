@@ -30,3 +30,16 @@ test("sign-in with a wrong role route shows access denied, and sign-out ends the
   await page.goto("/checker");
   await expect(page).toHaveURL(/\/login/);
 });
+
+test("the desktop sidebar collapses to an icon rail and remembers it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/explore");
+  const nav = page.locator("#desktop-sidebar");
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(nav).toHaveCSS("width", "84px");
+  await expect(nav.getByRole("link", { name: "Explore" })).toBeVisible(); // still labeled, as a compact rail
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand navigation" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand navigation" }).click();
+  await expect(page.getByRole("button", { name: "Collapse navigation" })).toBeVisible();
+});

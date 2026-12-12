@@ -12,6 +12,7 @@ import { Modal, Tabs } from "@/components/ui/interactive";
 import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
+import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -47,7 +48,10 @@ export function ContentApprovals() {
   const [notice, setNotice] = useState(null);
 
   const count = (status) => submissions.filter((s) => s.status === status).length;
-  const rows = submissions.filter((s) => s.status === tab);
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const inTab = submissions.filter((s) => s.status === tab);
+  const rows = inTab.filter((s) => matchesText(query, s.title, api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName) && (!type || s.type === type));
   const checkerName = (id) => checkers.find((c) => c.id === id)?.name ?? "-";
 
   const confirmForward = async () => {
@@ -129,6 +133,7 @@ export function ContentApprovals() {
         </Alert>
       )}
       <Tabs label="Approval stage" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ ...t, count: count(t.id) }))} className="mb-4" />
+      <FilterBar search={{ value: query, onChange: setQuery, label: "Search submissions", placeholder: "Title or tutor" }} filters={[{ id: "type", label: "Type", value: type, onChange: setType, options: [{ value: "", label: "All types" }, { value: "Course", label: "Courses" }, { value: "Video", label: "Videos" }] }]} shown={rows.length} total={inTab.length} />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
         <DataTable caption="Content approvals" rows={rows} columns={columns} empty="No submissions at this stage." />
       </div>

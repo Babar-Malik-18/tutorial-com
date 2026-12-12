@@ -8,9 +8,10 @@ import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
+import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
 import { Modal } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
+import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 
 /** Tutor content manager: own published courses and every submission, with edit and remove (M3-FE-6/8/10). Own records only. */
 export function ContentManager() {
@@ -92,12 +93,7 @@ export function ContentManager() {
           {
             key: "title",
             header: "Title",
-            render: (s) => (
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="font-medium text-ink">{s.title}</span>
-                {s.revisionOf && <Badge tone="info">Edit of published</Badge>}
-              </span>
-            ),
+            render: (s) => <SubmissionTitle submission={s} />,
           },
           { key: "type", header: "Type" },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
