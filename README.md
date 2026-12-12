@@ -14,7 +14,7 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 | | |
 |---|---|
 | **Supervisor** | Sir Sharif Hussain |
-| **Source of truth** | [`Tutorial.com_SRS_SDS_Completed V4 Final.pdf`](Tutorial.com_SRS_SDS_Completed%20V4%20Final.pdf) (exported from the `.docx` of the same name) |
+| **Source of truth** | SRS/SDS V4 Final (kept privately by the team, not in this repository) |
 
 
 ## Team Members
@@ -32,11 +32,10 @@ This is a Final Year Project for the BS Software Engineering programme at Air Un
 | Frontend (all four role areas) | ✅ Built |
 | Backend: auth, profile, content and review, catalogue, enrolment and progress, engagement, notifications, dashboards | ✅ Built on MongoDB Atlas |
 | AskTutor AI (M6), subtitle translation and automatic subtitles from audio (M7) | ✅ Built (Gemini, Flask + faster-whisper) |
-| Real email (verification, reset, email change) | ✅ Brevo SMTP |
+| Real email (verification, reset, email change) | ✅ Gmail relay over HTTPS |
 | Payments and Tutor withdrawals (M10) | 🚧 Sandbox screens only; Stripe test mode pending |
 | Hosting (M11) | ✅ Live on Render (free plan) and GitHub Pages |
 
-Detailed progress: [docs/DEV_STATUS.md](docs/DEV_STATUS.md).
 
 ## Run it
 
@@ -119,15 +118,12 @@ These are working technical decisions. Where the SRS needs amending, supervisor 
 
 ```
 .
-├── Tutorial.com_SRS_SDS_Completed V4 Final.docx   # approved SRS/SDS (editable source)
-├── Tutorial.com_SRS_SDS_Completed V4 Final.pdf    # approved SRS/SDS (published copy)
 ├── frontend/                # Next.js 16 web app (all screens, all four roles)
 ├── backend/
 │   ├── api/                 # Express 5 REST API (/api/v1), MongoDB Atlas via Mongoose
 │   └── language/            # Flask language service: speech-to-text subtitles (faster-whisper)
 ├── docker-compose.yml       # runs frontend + api + language together
-├── Frontend Mockups/        # static design mockups (visual reference only)
-├── docs/                    # DEV_STATUS, GOVERNANCE, OpenAPI contract (docs/api/openapi.yaml)
+├── docs/                    # deployment guide, governance, email relay, OpenAPI contract (docs/api/openapi.yaml)
 ├── .github/                 # templates, CODEOWNERS, Dependabot, CI, Pages demo
 ├── CONTRIBUTING.md
 └── SECURITY.md
