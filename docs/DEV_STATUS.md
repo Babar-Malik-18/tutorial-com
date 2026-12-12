@@ -97,7 +97,7 @@ _Last updated: 2026-12-12. Branch: `develop`._
 
 ## Remaining tasks (priority order)
 1. ~~Content review workflow (M3-FE-3/4/5)~~: done.
-2. ~~Tutor upload and course wizards (H01–H09)~~: done. Not built: edit of Submitted or Published content (H11–H13, M3-FE-8; the re-review policy needs supervisor approval), delete confirmation page (H14), drag-and-drop ordering.
+2. ~~Tutor upload and course wizards (H01–H09)~~: done. Edit of published content goes back to review (H11–H13, M3-FE-8, added 2026-12-12). Not built: delete confirmation page (H14), drag-and-drop ordering.
 3. ~~Watch page (C01–C04)~~: done, on demo playback. Not built:
    - a standalone video watch page: the catalogue has courses only
    - real WebVTT, real AI replies and reply-language selection (M6-FE-9), which need the Phase 5 services
@@ -381,16 +381,38 @@ Roadmap: the "Real platform completion audit" (phases 0 to 9). Phase 0 delivered
   - The demo mode keeps a small data-URL copy.
 - **Player errors:** the player now asks the server why a video failed: missing file (404), expired sign-in (401) or not enrolled (403).
   - "Ethan in HUT" fails because its file was on Render's wiped disk, from before Cloudinary. The Tutor must upload it again.
-  - Editing published content (H11–H13) is still not built (re-review policy pending).
 - **Checked:** API 111/111, web 128/128, lint, build, mock e2e 47/47, real-API e2e 18/18 (including frame capture, the public thumbnail, the home card and the poster).
+
+### Edit published content, tutor profiles, discovery, watch time, demo content (2026-12-12)
+- **Edit published content (M3-FE-8, H11–H13; the owner decided: edits go back to review):**
+  - Content manager → Edit makes a Draft revision (`POST /content/:id/revise`, or returns the open one) while the original stays live.
+  - The revision goes through the normal Checker and Admin review. On Publish, its fields are applied to the original (same id, views, likes, comments, enrolments) and the copy is deleted.
+  - Admin and Checker tables mark it "Edit of published". This is how "Ethan in HUT" gets a new file.
+- **Theatre mode** lasts for the current video only; every video opens in the default view with the side panel.
+- **Tutor profiles (G11):**
+  - `/tutors/[tutorId]` shows the name, headline, bio and totals (videos, courses, views, students), with Videos and Courses tabs.
+  - Tutor names link there from cards, the watch page and course detail. Explore lists matching tutors.
+  - API: `GET /catalog/tutors?q=`, `/catalog/tutors/:id`, `?tutor=` on the course and video lists.
+- **Search suggestions (M8-FE-1):** the header box suggests courses, videos and tutors (`GET /catalog/suggest`, keyboard combobox).
+- **Up next (M8-FE-5 for videos):** a tab on the video page ranks the same language, then the same Tutor, then the most viewed. No autoplay (D6).
+- **Watch time (M9-FE-2):**
+  - The player reports seconds actually played (seeks are not counted) to `POST /engage/watch-progress`, which keeps the highest value per viewer and lesson.
+  - Counted views are also logged without the viewer (`ViewEvent`).
+  - The Tutor dashboard shows a 30-day views-per-day bar chart (hover, plus a table view) and average watched, overall and per content. The demo records neither.
+- **Demo content (`backend/api/scripts/demo-content/`):**
+  - `make-media.mjs` records slide lessons (4 standalone videos plus a 3-lesson free Python course) with English captions and thumbnails. It needs the Playwright image and ffmpeg; the output is in `out/`, which is git-ignored.
+  - `seed-demo-content.js` publishes them through the real API workflow: Tutor submits, Admin forwards, Checker approves, Admin publishes. Accounts come from env vars.
+- **Profile form race fixed:** right after sign-in the Edit profile form could open before the saved profile arrived and stay empty (a save would then wipe it). It now refills once the profile loads.
+- **Demo content published (2026-12-12):** the four videos and the course are live under Dr. Alan Smith (shared Atlas and Cloudinary, so they show on Render too).
+- **Checked:** API 115/115, web 134/134, lint (scripts included), build, mock e2e 48/48, real-API e2e 21/21.
 
 ## Unfinished or blocked
 - **Not built in the backend:** M10 payments and withdrawals (they need Stripe test keys and supervisor decisions).
-- **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, re-review policy for editing Submitted/Published content, G12 account deletion, unverified-sign-in restriction.
-- **Providers:** AI is configured locally (Gemini, user's key in backend/api/.env). Email is configured (Brevo SMTP). Payments and payouts are not configured. Video storage is the API's local disk, which is not durable on free hosting.
+- **Supervisor decisions:** six M10 items (revenue formula, view threshold and eligible views, withdrawal policy, payment provider and refunds, Admin user actions, K12 settings), D3 final approval authority, J04 criteria, G12 account deletion, unverified-sign-in restriction.
+- **Providers:** AI is configured locally (Gemini, user's key in backend/api/.env). Email goes through the Gmail Apps Script relay over HTTPS. Files are stored in Cloudinary. Payments and payouts are not configured.
 - **Not run:** Firefox, WebKit, Lighthouse.
 - **Not built:** Report/Complaints (C09, K11; pending a scope ruling).
-- **Hosting:** live on Render (free plan). Uploads survive restarts once the Cloudinary keys are set on tutorial-com-api.
+- **Hosting:** live on Render (free plan), with Cloudinary storage. The free plan sleeps after 15 minutes idle (about a minute to wake).
 
 ## Immediate next task
 Payments in Stripe test mode (needs the user's Stripe test keys), then Admin extras and hardening. Optionally: per-lesson subtitle upload and translation in the course wizard (the API already supports lesson tracks).

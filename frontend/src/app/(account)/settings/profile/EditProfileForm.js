@@ -15,6 +15,12 @@ const NO_PROFILE = { headline: "", bio: "", picture: null };
 export function EditProfileForm() {
   const { user } = useSession();
   const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
+  // Right after sign-in the saved profile may still be loading: the fields are filled again once it arrives, so they never
+  // start empty and a save cannot wipe the saved headline and bio.
+  return <ProfileFields key={profile === NO_PROFILE ? "loading" : "loaded"} user={user} profile={profile} />;
+}
+
+function ProfileFields({ user, profile }) {
   // Seeded once from the saved profile; later saves do not reset what the user is typing.
   const [values, setValues] = useState({ name: user.name, headline: profile.headline ?? "", bio: profile.bio ?? "" });
   const [errors, setErrors] = useState({});
