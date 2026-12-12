@@ -41,3 +41,23 @@ export function formatDate(iso) {
 export function pluralize(n, word, plural = `${word}s`) {
   return `${n} ${n === 1 ? word : plural}`;
 }
+
+const relativeFormatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+const RELATIVE_STEPS = [
+  ["year", 365 * 24 * 3600],
+  ["month", 30 * 24 * 3600],
+  ["week", 7 * 24 * 3600],
+  ["day", 24 * 3600],
+  ["hour", 3600],
+  ["minute", 60],
+];
+
+/** "3 days ago", "last week", "just now". Client-only: it reads the clock, so never call it while prerendering. */
+export function formatTimeAgo(iso, now = Date.now()) {
+  if (!iso) return "";
+  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+  for (const [unit, size] of RELATIVE_STEPS) {
+    if (Math.abs(seconds) >= size) return relativeFormatter.format(Math.round(seconds / size), unit);
+  }
+  return "just now";
+}

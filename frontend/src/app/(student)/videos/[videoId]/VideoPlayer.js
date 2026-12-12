@@ -53,7 +53,7 @@ export function VideoPlayer({ videoId }) {
           </div>
         }
       >
-        <Engagement user={user} course={course} lesson={lesson} />
+        <Engagement user={user} course={course} lesson={lesson} stats={found} />
       </WatchExperience>
     </div>
   );

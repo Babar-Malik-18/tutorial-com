@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Heart, ListPlus, Share2 } from "lucide-react";
+import { Download, Eye, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
-import { formatDate } from "@/lib/format";
+import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
@@ -12,8 +12,11 @@ import { Modal } from "@/components/ui/interactive";
 
 const NONE = [];
 
-/** Like, share, save to playlist, notes download and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5). */
-export function Engagement({ user, course, lesson }) {
+/**
+ * Like, share, save to playlist, notes download and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5), with the public
+ * counters above them: views, enrolments (courses), likes, comments and when it was published. The counts are real.
+ */
+export function Engagement({ user, course, lesson, stats = course }) {
   const likedList = useStoredValue(api.engage.likes.key(user.id), NONE);
   const liked = likedList.includes(lesson.id);
   const likeCount = api.engage.likes.count(lesson.id);
@@ -91,6 +94,25 @@ export function Engagement({ user, course, lesson }) {
 
   return (
     <section aria-label="Lesson interactions" className="mt-6">
+      <ul aria-label="Stats" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption-md text-muted">
+        {typeof stats?.views === "number" && (
+          <li className="inline-flex items-center gap-1">
+            <Eye className="size-3.5" aria-hidden="true" /> {formatCount(stats.views)} {stats.views === 1 ? "view" : "views"}
+          </li>
+        )}
+        {typeof stats?.enrolledCount === "number" && (
+          <li className="inline-flex items-center gap-1">
+            <Users className="size-3.5" aria-hidden="true" /> {formatCount(stats.enrolledCount)} {stats.enrolledCount === 1 ? "student" : "students"}
+          </li>
+        )}
+        <li className="inline-flex items-center gap-1">
+          <Heart className="size-3.5" aria-hidden="true" /> {formatCount(likeCount)} {likeCount === 1 ? "like" : "likes"}
+        </li>
+        <li className="inline-flex items-center gap-1">
+          <MessageSquare className="size-3.5" aria-hidden="true" /> {formatCount(comments.length)} {comments.length === 1 ? "comment" : "comments"}
+        </li>
+        {stats?.updatedAt && <li title={formatDate(stats.updatedAt)}>Published {formatTimeAgo(stats.updatedAt)}</li>}
+      </ul>
       <div className="flex flex-wrap gap-2">
         <Button variant={liked ? "primary" : "secondary"} size="sm" aria-pressed={liked} onClick={() => run(() => api.engage.likes.toggle(user, lesson.id))}>
           <Heart className="size-4" aria-hidden="true" /> {liked ? "Liked" : "Like"} · {likeCount}
@@ -142,7 +164,7 @@ export function Engagement({ user, course, lesson }) {
             <li key={c.id} className="flex items-start justify-between gap-3 py-2">
               <div>
                 <p className="text-caption-md text-muted">
-                  {c.name} · {formatDate(c.at)}
+                  {c.name} · <time dateTime={c.at} title={formatDate(c.at)}>{formatTimeAgo(c.at)}</time>
                 </p>
                 <p className="text-body-md">{c.text}</p>
               </div>
