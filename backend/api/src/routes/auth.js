@@ -193,8 +193,16 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       if (user?.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-in attempts. Try again in 15 minutes.");
       if (user) {
         const linking = !user.googleId;
-        user.set({ googleId: profile.googleId, emailVerified: true, failedLogins: 0, lockedUntil: null });
+        // An unverified account may have been registered by someone else with this address before its owner arrived
+        // (pre-hijacking). The owner has now proved the address through Google, so whatever that registrant set up ends:
+        // the password is replaced with an unknown one ("Forgot password" sets a new one), sessions and pending links end.
+        const takeover = linking && !user.emailVerified;
+        user.set({ googleId: profile.googleId, emailVerified: true, failedLogins: 0, lockedUntil: null, ...(takeover && { passwordHash: await hashPassword(randomToken()) }) });
         await user.save();
+        if (takeover) {
+          await AuthToken.updateMany({ userId: user._id, usedAt: null }, { usedAt: new Date() });
+          user = await endAllSessions(user._id);
+        }
         if (linking) await recordActivity(user._id, "Linked a Google account for sign-in");
       } else {
         if (await emailReserved(profile.email)) throw new ApiError(409, "EMAIL_TAKEN", "An account with this email already exists.");
@@ -416,7 +424,8 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const oldEmail = user.email;
       let changed;
       try {
-        changed = await User.findOneAndUpdate({ _id: user._id, email: oldEmail }, { email: latest.newEmail, emailVerified: true }, { returnDocument: "after" });
+        // The linked Google account belongs to the old address, so it stops signing in here; Google can be linked again from the new one.
+        changed = await User.findOneAndUpdate({ _id: user._id, email: oldEmail }, { email: latest.newEmail, emailVerified: true, googleId: null }, { returnDocument: "after" });
       } catch (error) {
         if (error?.code === 11000) throw new ApiError(409, "EMAIL_TAKEN", "Another account started using this email address. Choose a different one.");
         throw error;
@@ -450,7 +459,8 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       try {
         user = await User.findOneAndUpdate(
           { _id: found.userId },
-          { email: found.newEmail, emailVerified: true, passwordHash: await hashPassword(randomToken()), failedLogins: 0, lockedUntil: null },
+          // A Google account linked while the intruder held the address is unlinked too.
+          { email: found.newEmail, emailVerified: true, googleId: null, passwordHash: await hashPassword(randomToken()), failedLogins: 0, lockedUntil: null },
           { returnDocument: "after" },
         );
       } catch (error) {

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { createDevMailer } from "../src/lib/mailer.js";
-import { hashPassword } from "../src/lib/security.js";
+import { hashPassword, verifyPassword } from "../src/lib/security.js";
 import { AuthToken, Session, User } from "../src/models/index.js";
 
 const PASSWORD = "Strong#Pass123";
@@ -285,12 +285,25 @@ describe("sign in with Google (OpenID Connect, PKCE)", () => {
     expect(created).toMatchObject({ created: true, user: { email: "newbie@example.com", name: "New Learner", roles: ["student"], emailVerified: true } });
     expect((await agent.get("/api/v1/auth/me").expect(200)).body.data.user.email).toBe("newbie@example.com"); // signed in
 
-    await User.create({ name: "Ann", email: "ann@example.com", passwordHash: await hashPassword(PASSWORD), roles: ["student", "tutor"], tutorId: "t-ann" });
+    await User.create({ name: "Ann", email: "ann@example.com", passwordHash: await hashPassword(PASSWORD), roles: ["student", "tutor"], tutorId: "t-ann", emailVerified: true });
     const linked = (await request(g).post("/api/v1/auth/google").send({ code: "code-existing", verifier: VERIFIER }).expect(200)).body.data;
     expect(linked).toMatchObject({ created: false, user: { email: "ann@example.com", roles: ["student", "tutor"] } });
     expect((await User.findOne({ email: "ann@example.com" })).googleId).toBe("g-2");
     expect((await request(g).post("/api/v1/auth/google").send({ code: "code-other", verifier: VERIFIER }).expect(409)).body.error.code).toBe("GOOGLE_MISMATCH");
     await request(g).post("/api/v1/auth/google").send({ code: "code-new", verifier: "short" }).expect(400);
+    expect(await verifyPassword(PASSWORD, (await User.findOne({ email: "ann@example.com" })).passwordHash)).toBe(true); // a verified owner keeps their password
+  });
+
+  it("takes an unverified look-alike account away from whoever registered it: password, sessions and pending links end", async () => {
+    const squatter = await User.create({ name: "Squatter", email: "ann@example.com", passwordHash: await hashPassword(PASSWORD) });
+    await AuthToken.create({ userId: squatter._id, type: "reset", hash: "h", expiresAt: new Date(Date.now() + 60_000) });
+    const before = squatter.sessionVersion ?? 0;
+    await request(googleApp()).post("/api/v1/auth/google").send({ code: "code-existing", verifier: VERIFIER }).expect(200);
+    const owned = await User.findById(squatter._id);
+    expect(owned).toMatchObject({ googleId: "g-2", emailVerified: true });
+    expect(await verifyPassword(PASSWORD, owned.passwordHash)).toBe(false);
+    expect(owned.sessionVersion).toBe(before + 1);
+    expect(await AuthToken.countDocuments({ userId: squatter._id, usedAt: null })).toBe(0);
   });
 });
 
