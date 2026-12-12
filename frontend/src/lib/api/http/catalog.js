@@ -3,9 +3,9 @@ import { ApiError } from "../errors";
 import { request } from "./remote";
 
 /**
- * Public catalogue (M8, M5-FE-1) read from backend/api: published courses and videos only. It is public data, so it lives
+ * Public catalog (M8, M5-FE-1) read from backend/api: published courses and videos only. It is public data, so it lives
  * in memory rather than in the per-user localStorage mirror. Components subscribe with useCatalog(); nothing here falls
- * back to sample data: a failed load is reported as an error, and an empty catalogue stays empty.
+ * back to sample data: a failed load is reported as an error, and an empty catalog stays empty.
  */
 const LIST_LIMIT = 100;
 const EMPTY = Object.freeze({ ready: false, error: null, courses: [], total: 0, videos: [], details: {}, states: {} });
@@ -28,10 +28,11 @@ const tutorFrom = (id) => {
   return holder?.tutor ?? null;
 };
 
-export function toQuery({ q = "", category = "", price = "", level = "", sort = "relevance", limit = 24, page = 1 } = {}) {
+export function toQuery({ q = "", category = "", price = "", level = "", sort = "relevance", tutor = "", limit = 24, page = 1 } = {}) {
   const params = new URLSearchParams();
   const set = (k, v) => v && params.set(k, v);
   set("q", q.trim());
+  set("tutor", tutor);
   set("category", category);
   set("price", price);
   set("level", level);
@@ -61,7 +62,7 @@ export const httpCatalog = {
       ]);
       update({ ready: true, error: null, courses: courses.data.items.map(toCourse), total: courses.meta?.total ?? courses.data.items.length, videos: videos.data.items });
     } catch (error) {
-      update({ error: error instanceof ApiError ? error.message : "The catalogue could not be loaded." });
+      update({ error: error instanceof ApiError ? error.message : "The catalog could not be loaded." });
     }
   },
   /** Fetches one course with its curriculum. A 404 means it is not published (or was removed). */
@@ -107,4 +108,34 @@ export const httpCatalog = {
       .slice(0, limit);
   },
   listByTutor: (tutorId) => snapshot.courses.filter((c) => c.tutorId === tutorId),
+  /** Build time knows no tutors with the real API: the profile route renders each id on demand. */
+  listTutorIds: () => [...new Set(snapshot.courses.map((c) => c.tutorId))],
+
+  /** Tutor search (G11, M8-FE-1). */
+  async searchTutors(q = "") {
+    const { items } = await request(`/catalog/tutors?q=${encodeURIComponent(q.trim())}`);
+    return items;
+  },
+  /** A Tutor's public profile (G11), or null when there is no such Tutor. */
+  async getTutorProfile(tutorId) {
+    try {
+      return await request(`/catalog/tutors/${encodeURIComponent(tutorId)}`);
+    } catch (error) {
+      if (error instanceof ApiError && (error.code === "NOT_FOUND" || error.code === "HTTP_404")) return null;
+      throw error;
+    }
+  },
+  async listTutorContent(tutorId) {
+    const [courses, videos] = await Promise.all([
+      request(`/catalog/courses?${toQuery({ tutor: tutorId, sort: "newest", limit: LIST_LIMIT })}`),
+      request(`/catalog/videos?${toQuery({ tutor: tutorId, sort: "newest", limit: LIST_LIMIT })}`),
+    ]);
+    return { courses: courses.items.map(toCourse), videos: videos.items };
+  },
+  /** Search-box suggestions (M8-FE-1). */
+  async suggest(q = "") {
+    if (!q.trim()) return [];
+    const { items } = await request(`/catalog/suggest?q=${encodeURIComponent(q.trim())}`);
+    return items;
+  },
 };

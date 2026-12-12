@@ -75,3 +75,14 @@ backend/api/uploads/
 
 # Local notes with real credentials (never committed)
 *.local.txt
+
+# ── Kept locally, not published (owner's decision, 2026-12-12) ──
+/Tutorial.com_SRS_SDS_Completed V4 Final.docx
+/Tutorial.com_SRS_SDS_Completed V4 Final.pdf
+/Frontend Mockups/
+/CLAUDE.md
+/frontend/AGENTS.md
+/docs/DEV_STATUS.md
+# Local tool output
+/.playwright-mcp/
+*.log

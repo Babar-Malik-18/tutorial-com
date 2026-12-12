@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Comment, Content, Enrollment, History, Like, Playlist, ViewMark } from "../models/index.js";
+import { Comment, Content, Enrollment, History, Like, Playlist, ViewEvent, ViewMark, WatchProgress } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -64,11 +64,11 @@ export async function resolveLesson(lessonId, courseId) {
   return { content, lesson };
 }
 
-/** Videos are public; a course lesson needs enrolment, or to be a free preview, or to be the Tutor's own (M4-FE-1). */
+/** Videos are public; a course lesson needs enrollment, or to be a free preview, or to be the Tutor's own (M4-FE-1). */
 export async function requireWatchable(user, { content, lesson }) {
   if (content.type === "Video" || lesson.isFreePreview || String(content.ownerId) === String(user._id)) return;
   if (await Enrollment.exists({ userId: user._id, courseId: content._id })) return;
-  throw forbidden("Enrol in this course to use this lesson.");
+  throw forbidden("Enroll in this course to use this lesson.");
 }
 
 /** Returns the user's playlists, creating "Watch later" the first time. */
@@ -83,7 +83,7 @@ export function learningRouter({ config }) {
   const auth = authenticate(config);
   router.use(["/learning", "/engage"], auth);
 
-  /* ───────── M5: enrolment and progress ───────── */
+  /* ───────── M5: enrollment and progress ───────── */
 
   router.get(
     "/learning",
@@ -102,7 +102,7 @@ export function learningRouter({ config }) {
       if (!course) throw new ApiError(404, "NOT_FOUND", "That course could not be found.");
       if (course.priceMinor > 0) throw new ApiError(402, "PAYMENT_REQUIRED", "This course requires purchase.");
       const result = await Enrollment.updateOne({ userId: req.user._id, courseId: course._id }, { $setOnInsert: { enrolledAt: new Date(), completedLessonIds: [], lastLessonId: null } }, { upsert: true });
-      const isNew = result.upsertedCount > 0; // the unique (user, course) index makes concurrent enrolments safe
+      const isNew = result.upsertedCount > 0; // the unique (user, course) index makes concurrent enrollments safe
       const row = await Enrollment.findOne({ userId: req.user._id, courseId: course._id });
       if (isNew) {
         await Content.updateOne({ _id: course._id }, { $inc: { enrolledCount: 1 } });
@@ -170,10 +170,32 @@ export function learningRouter({ config }) {
         { $set: { courseId: String(content._id), lessonTitle: lesson.title, courseTitle: content.title, watchedAt: now } },
         { upsert: true },
       );
-      if (counts) await Content.updateOne({ _id: content._id }, { $inc: { views: 1 } });
+      if (counts) await Promise.all([Content.updateOne({ _id: content._id }, { $inc: { views: 1 } }), ViewEvent.create({ contentId: content._id, ownerId: content.ownerId, at: now })]);
       const over = await History.find({ userId: req.user._id }).sort({ watchedAt: -1 }).skip(HISTORY_LIMIT).select("_id");
       if (over.length) await History.deleteMany({ _id: { $in: over.map((h) => h._id) } });
       ok(res, { counted: counts });
+    }),
+  );
+
+  /**
+   * How much of a lesson the viewer has watched (M9-FE-2 average watch time): a fraction of its length from seconds actually
+   * played. Only the highest value is kept, and a Tutor watching their own content is not recorded.
+   */
+  router.post(
+    "/engage/watch-progress",
+    requireCsrf,
+    handler(async (req, res) => {
+      const ref = parse(lessonRef.extend({ fraction: z.number().min(0).max(1) }), req.body);
+      const found = await resolveLesson(ref.lessonId, ref.courseId);
+      await requireWatchable(req.user, found);
+      const { content, lesson } = found;
+      if (String(content.ownerId) === String(req.user._id)) return ok(res, { recorded: false });
+      await WatchProgress.updateOne(
+        { userId: req.user._id, lessonId: lesson.id },
+        { $max: { fraction: Math.round(ref.fraction * 1000) / 1000 }, $set: { contentId: content._id } },
+        { upsert: true },
+      );
+      ok(res, { recorded: true });
     }),
   );
 

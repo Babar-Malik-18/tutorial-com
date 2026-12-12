@@ -114,7 +114,9 @@ export function createEngageApi({ allUsers }) {
       `Notes: ${lessonTitle}\nCourse: ${courseTitle}\n\nSample notes (demo content). The Tutor's own notes will appear here once notes upload is connected.\n`,
   };
 
-  return { history, likes, comments, playlists, notes, loadLesson: async () => {} };
+  // Watch time is measured from real playback only; the demo player is a clock, so nothing is recorded (M9-FE-2).
+  const watchProgress = { record: () => {} };
+  return { history, likes, comments, playlists, notes, watchProgress, loadLesson: async () => {} };
 }
 
 const DEFAULT_LISTS = Object.freeze([Object.freeze({ id: "pl-watch-later", name: DEFAULT_PLAYLIST, items: EMPTY })]);

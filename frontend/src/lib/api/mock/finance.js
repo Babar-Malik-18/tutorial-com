@@ -25,7 +25,7 @@ export function createFinanceApi({ allUsers, readPayments, listTutorCourses, adm
   const readWithdrawals = () => readKey(WITHDRAWALS_KEY, SAMPLE_WITHDRAWALS);
 
   const payments = {
-    /** All recorded transactions: this browser's sandbox checkouts plus labelled sample rows. Admin only (M10-FE-2). */
+    /** All recorded transactions: this browser's sandbox checkouts plus labeled sample rows. Admin only (M10-FE-2). */
     listAll(actor) {
       if (!hasRole(actor, "admin")) return EMPTY_LIST;
       const sources = allUsers().map((u) => readPayments(u.id));

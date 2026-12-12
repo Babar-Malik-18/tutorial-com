@@ -7,6 +7,7 @@ import { Tabs } from "@/components/ui/interactive";
 import { ProgressBar } from "@/components/ui/display";
 import { CourseCard } from "@/components/course/CourseCard";
 import { catalog } from "@/lib/api/mock";
+import { ViewsChart } from "@/components/studio/ViewsChart";
 
 describe("Button", () => {
   it("calls onClick and is disabled while loading", async () => {
@@ -52,5 +53,18 @@ describe("CourseCard", () => {
     expect(screen.getByText(course.title)).toBeInTheDocument();
     expect(screen.getByText("$24.99")).toBeInTheDocument();
     expect(screen.getAllByRole("link")[0]).toHaveAttribute("href", "/courses/complete-python-masterclass");
+  });
+});
+
+describe("ViewsChart (M9-FE-2)", () => {
+  it("labels every day, totals the period, shows a day on hover and offers a table", async () => {
+    const days = Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.UTC(2026, 10, 13 + i)).toISOString().slice(0, 10), views: i === 29 ? 3 : i % 7 === 0 ? 1 : 0 }));
+    render(<ViewsChart days={days} />);
+    expect(screen.getByText("in the last 30 days")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(30);
+    const last = screen.getByRole("listitem", { name: "Dec 12: 3 views" });
+    await userEvent.hover(last);
+    expect(screen.getByRole("status")).toHaveTextContent("3 views");
+    expect(screen.getByRole("table")).toBeInTheDocument();
   });
 });

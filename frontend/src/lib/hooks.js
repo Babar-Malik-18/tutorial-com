@@ -43,7 +43,7 @@ export function usePlayerPrefs() {
 
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 
-/** The signed-in user's enrolments and payments (M5). */
+/** The signed-in user's enrollments and payments (M5). */
 export function useMyLearning(userId) {
   return useSyncExternalStore(
     api.subscribe,
@@ -77,8 +77,8 @@ export const useAllPayments = (actor) => useApiList(() => api.payments.listAll(a
 export const useAllUsers = (actor) => useApiList(() => api.users.list(actor));
 
 /**
- * The public catalogue (M8). Call it in any client component that reads api.catalog, so it re-renders when the
- * catalogue loads or changes. Returns { ready, error }; in mock mode the fixture catalogue is always ready.
+ * The public catalog (M8). Call it in any client component that reads api.catalog, so it re-renders when the
+ * catalog loads or changes. Returns { ready, error }; in mock mode the fixture catalog is always ready.
  */
 export const useCatalog = () => useSyncExternalStore(api.catalog.subscribe, api.catalog.getSnapshot, api.catalog.getServerSnapshot);
 
@@ -89,10 +89,10 @@ export function useCourse(courseId) {
     api.catalog.ensureCourse(courseId);
   }, [courseId]);
   const state = api.catalog.courseState(courseId);
-  // With the real API, the list holds course summaries without a curriculum. Screens that need lessons (the enrolment panel,
+  // With the real API, the list holds course summaries without a curriculum. Screens that need lessons (the enrollment panel,
   // the player, checkout) must wait for the detail, never run on the summary.
   const course = api.catalog.isAsync && state !== "ready" ? null : api.catalog.getCourse(courseId);
-  // a course that is not in the loaded catalogue cannot be "ready"
+  // a course that is not in the loaded catalog cannot be "ready"
   return { course, status: state === "ready" && !course ? "loading" : state, error: catalog.error };
 }
 
@@ -117,7 +117,7 @@ export function useEnrolledCourses(userId) {
 const PAGE_SIZE = 24;
 /**
  * Search results for the Explore page (M8-FE-1, M8-FE-4, M8-FE-6). With the real API the search runs on the server;
- * the fixture catalogue answers synchronously. Returns { courses, videos, total, loading, error, more }.
+ * the fixture catalog answers synchronously. Returns { courses, videos, total, loading, error, more }.
  */
 export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
   const asyncMode = api.catalog.isAsync;
@@ -155,4 +155,65 @@ export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
     error: settled ? result.error : null,
     more: settled && shown < result.total && count * PAGE_SIZE < 100 ? () => setPages({ key, count: count + 1 }) : null,
   };
+}
+
+/**
+ * An async value for `key` (null = nothing to load): { value, loading, error }. State changes only after the promise
+ * settles, and an answer for an older key is ignored.
+ */
+function useKeyedAsync(key, load) {
+  const [state, setState] = useState({ key: null, value: undefined, error: null });
+  useEffect(() => {
+    if (key == null) return undefined;
+    let current = true;
+    Promise.resolve()
+      .then(load)
+      .then(
+        (value) => current && setState({ key, value, error: null }),
+        (error) => current && setState({ key, value: undefined, error: error?.message ?? "Something went wrong." }),
+      );
+    return () => {
+      current = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settled = state.key === key;
+  return { value: settled ? state.value : undefined, latest: state.value, loading: key != null && !settled, error: settled ? state.error : null };
+}
+
+/** A Tutor's public profile and published content (G11). `profile` is null when there is no such Tutor. */
+export function useTutorProfile(tutorId) {
+  const profile = useKeyedAsync(tutorId ? `profile:${tutorId}` : null, () => api.catalog.getTutorProfile(tutorId));
+  const content = useKeyedAsync(tutorId ? `content:${tutorId}` : null, () => api.catalog.listTutorContent(tutorId));
+  return {
+    profile: profile.value,
+    courses: content.value?.courses ?? NONE,
+    videos: content.value?.videos ?? NONE,
+    loading: profile.loading || content.loading,
+    error: profile.error ?? content.error,
+  };
+}
+
+/** Tutors whose name or headline matches the search (G11, M8-FE-1); nothing is loaded for an empty search. */
+export function useTutorSearch(q) {
+  const query = q.trim();
+  const found = useKeyedAsync(query ? `tutors:${query}` : null, () => api.catalog.searchTutors(query));
+  return { tutors: found.value ?? NONE, loading: found.loading, error: found.error };
+}
+
+/** The typed value, once it has stopped changing for `delayMs`. */
+export function useDebounced(value, delayMs = 250) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
+
+/** Search-box suggestions for what is typed (M8-FE-1), at most one request per pause in typing. */
+export function useSearchSuggestions(text) {
+  const query = useDebounced(text.trim());
+  const found = useKeyedAsync(query ? `suggest:${query}` : null, () => api.catalog.suggest(query));
+  // Keep the previous suggestions on screen while the next ones load, so the list does not flicker as the visitor types.
+  return text.trim() ? (found.value ?? found.latest ?? NONE) : NONE;
 }

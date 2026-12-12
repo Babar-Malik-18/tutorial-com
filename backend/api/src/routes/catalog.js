@@ -6,12 +6,12 @@ import { handler, ok, pageQuery, parse } from "../lib/http.js";
 import { CATEGORY_IDS, CATEGORY_NAMES, LEVELS } from "../lib/constants.js";
 
 /**
- * Public catalogue (M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6, M5-FE-1): published content only, no sign-in needed.
+ * Public catalog (M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6, M5-FE-1): published content only, no sign-in needed.
  * Nothing private leaves here: no owner id, reviewer comments, admin notes or e-mail addresses (NFR-11, NFR-16).
- * Counters (views, enrolments) are real and start at zero. Trending is a provisional ranking of them (BR-14 weights are
- * not approved): views + 3 x enrolments, newest first among equals.
+ * Counters (views, enrollments) are real and start at zero. Trending is a provisional ranking of them (BR-14 weights are
+ * not approved): views + 3 x enrollments, newest first among equals.
  */
-const FETCH_CAP = 2000; // search runs in memory over published items; an indexed text search replaces it if the catalogue outgrows this
+const FETCH_CAP = 2000; // search runs in memory over published items; an indexed text search replaces it if the catalog outgrows this
 const isId = (v) => typeof v === "string" && /^[a-f0-9]{24}$/.test(v);
 const trendingScore = (c) => (c.views ?? 0) + 3 * (c.enrolledCount ?? 0);
 const when = (c) => (c.publishedAt ?? c.updatedAt)?.toISOString?.() ?? null;
@@ -23,6 +23,7 @@ const searchQuery = z.object({
   level: z.enum(LEVELS, "Choose a level.").optional().or(z.literal("").transform(() => undefined)),
   price: z.enum(["free", "paid"], "Choose free or paid.").optional().or(z.literal("").transform(() => undefined)),
   sort: z.enum(["relevance", "most-viewed", "newest"], "Choose a sort order.").default("relevance").or(z.literal("").transform(() => "relevance")),
+  tutor: z.string().trim().max(60).optional().or(z.literal("").transform(() => undefined)), // a Tutor's public id, for their profile page
 });
 
 /** Tutors by their tutorId, respecting the privacy setting: a private profile shows the name only (M2-FE-6). */
@@ -48,6 +49,7 @@ const courseSummary = (c, tutors) => ({
   currency: "USD",
   views: c.views ?? 0,
   enrolledCount: c.enrolledCount ?? 0,
+  thumbnailId: c.thumbnail?.uploadId ?? null, // served publicly at /thumbnails/:id once published
   trendingScore: trendingScore(c),
   updatedAt: when(c),
   lessonCount: lessonCountOf(c),
@@ -67,6 +69,7 @@ const videoSummary = (c, tutors) => ({
   tutorId: c.tutorId,
   tutor: tutorOf(tutors, c),
   views: c.views ?? 0,
+  thumbnailId: c.thumbnail?.uploadId ?? null,
   durationSec: c.durationSec ?? 0,
   videoId: c.file?.uploadId ?? null,
   subtitleTracks: tracksOf(c.subtitles),
@@ -101,10 +104,20 @@ function rank(rows, sort, hasQuery) {
   return rows.toSorted(SORTS[sort]);
 }
 
+/** Per Tutor: published videos and courses, total views and enrolled students (one Tutor, or all with published content). */
+async function publishedStats(tutorId) {
+  const rows = await Content.aggregate([
+    { $match: { status: "Published", ...(tutorId ? { tutorId } : {}) } },
+    { $group: { _id: "$tutorId", videoCount: { $sum: { $cond: [{ $eq: ["$type", "Video"] }, 1, 0] } }, courseCount: { $sum: { $cond: [{ $eq: ["$type", "Course"] }, 1, 0] } }, views: { $sum: { $ifNull: ["$views", 0] } }, students: { $sum: { $ifNull: ["$enrolledCount", 0] } } } },
+  ]);
+  return new Map(rows.map(({ _id, ...rest }) => [_id, rest]));
+}
+
 async function searchPublished(type, query, req) {
   const input = parse(searchQuery, query);
   const filter = { type, status: "Published" };
   if (input.category) filter.categoryId = input.category;
+  if (input.tutor) filter.tutorId = input.tutor;
   if (type === "Course") {
     if (input.level) filter.level = input.level;
     if (input.price) filter.priceMinor = input.price === "free" ? 0 : { $gt: 0 };
@@ -149,13 +162,55 @@ export function catalogRouter() {
   );
 
   router.get(
+    "/catalog/videos/:id",
+    handler(async (req, res) => {
+      const c = isId(req.params.id) ? await Content.findOne({ _id: req.params.id, type: "Video", status: "Published" }) : null;
+      if (!c) throw new ApiError(404, "NOT_FOUND", "That video could not be found.");
+      ok(res, videoSummary(c, await tutorsFor([c.tutorId])));
+    }),
+  );
+
+  /** Tutors with published content, searched by name or headline (G11, M8-FE-1). A private profile shows its name only. */
+  router.get(
+    "/catalog/tutors",
+    handler(async (req, res) => {
+      const { q } = parse(z.object({ q: z.string().trim().max(100, "Keep the search under 100 characters.").default("") }), req.query);
+      const stats = await publishedStats();
+      const tutors = await tutorsFor([...stats.keys()]);
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const items = [...tutors.values()]
+        .filter((t) => terms.every((term) => `${t.name} ${t.headline}`.toLowerCase().includes(term)))
+        .map((t) => ({ ...t, ...stats.get(t.id) }))
+        .toSorted((a, b) => b.views - a.views || a.name.localeCompare(b.name))
+        .slice(0, 24);
+      ok(res, { items });
+    }),
+  );
+
+  /** A Tutor's public profile (G11): who they are and totals over their published content. */
+  router.get(
     "/catalog/tutors/:tutorId",
     handler(async (req, res) => {
       const tutors = await tutorsFor([req.params.tutorId]);
       const tutor = tutors.get(req.params.tutorId);
       if (!tutor) throw new ApiError(404, "NOT_FOUND", "That tutor could not be found.");
-      const published = await Content.countDocuments({ tutorId: tutor.id, status: "Published" });
-      ok(res, { ...tutor, publishedCount: published });
+      const totals = (await publishedStats(tutor.id)).get(tutor.id) ?? { videoCount: 0, courseCount: 0, views: 0, students: 0 };
+      ok(res, { ...tutor, ...totals, publishedCount: totals.videoCount + totals.courseCount });
+    }),
+  );
+
+  /** Search-box suggestions (M8-FE-1): up to 8 matching course, video and tutor names as the visitor types. */
+  router.get(
+    "/catalog/suggest",
+    handler(async (req, res) => {
+      const { q } = parse(z.object({ q: z.string().trim().min(1).max(100) }), req.query);
+      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const found = await Content.find({ status: "Published" }).select("type title tutorId views").limit(FETCH_CAP);
+      const tutors = await tutorsFor(found.map((c) => c.tutorId));
+      const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
+      const content = found.filter((c) => matches(c.title)).toSorted((a, b) => (b.views ?? 0) - (a.views ?? 0)).slice(0, 6).map((c) => ({ kind: c.type === "Course" ? "course" : "video", id: String(c._id), title: c.title }));
+      const people = [...tutors.values()].filter((t) => matches(t.name)).slice(0, 2).map((t) => ({ kind: "tutor", id: t.id, title: t.name }));
+      ok(res, { items: [...content, ...people].slice(0, 8) });
     }),
   );
 

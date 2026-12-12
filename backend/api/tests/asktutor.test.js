@@ -48,7 +48,7 @@ async function signIn(email, target = app) {
     const r = agent[method](`/api/v1${path}`).set("x-csrf-token", csrf);
     return body === undefined ? r : r.send(body);
   };
-  return { get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b) };
+  return { get: (p) => agent.get(`/api/v1${p}`), post: (p, b) => call("post", p, b ?? {}), put: (p, b) => call("put", p, b), del: (p) => call("delete", p, {}) };
 }
 async function world() {
   await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
@@ -212,5 +212,43 @@ describe("subtitle translation (M7-FE-3)", () => {
     const tutor = await signIn("tutor@example.com", plain);
     const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
     expect((await translateTo(tutor, en.uploadId, "ur").expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("AskTutor general chats and platform recommendations (M6-FE-5, M6-FE-8)", () => {
+  it("starts titled chats, remembers them, recommends published content as links, and keeps each chat private", async () => {
+    const w = await world();
+    const videoId = await videoWithSubtitles(w);
+    const first = (await w.ann.post("/asktutor/chat", { question: "Which course should I start with to learn closures?", language: "en" }).expect(201)).body.data;
+    expect(first.thread.title).toBe("Which course should I start with to learn closures?");
+    expect(first.items.map((m) => m.role)).toEqual(["user", "assistant"]);
+    // The model is given the published catalog as markdown links, and told to link only those.
+    expect(calls[0].system).toContain(`[Closures in JavaScript](/videos/${videoId})`);
+    expect(calls[0].system).toMatch(/Never invent courses, videos or links/);
+    expect(JSON.stringify(calls[0])).not.toMatch(/Secret-Name|ann@example.com/);
+
+    await w.ann.post("/asktutor/chat", { threadId: first.thread.id, question: "And after that?" }).expect(201);
+    expect(calls[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    const threads = (await w.ann.get("/asktutor/threads").expect(200)).body.data.items;
+    expect(threads.map((t) => t.id)).toEqual([first.thread.id]);
+    expect((await w.ann.get(`/asktutor/threads/${first.thread.id}/messages`).expect(200)).body.data.items).toHaveLength(4);
+    // General chats are not lesson chats, and nobody else can read, continue or delete them.
+    expect((await w.ann.get("/asktutor/conversations").expect(200)).body.data.items).toEqual([]);
+    await w.bob.get(`/asktutor/threads/${first.thread.id}/messages`).expect(404);
+    await w.bob.post("/asktutor/chat", { threadId: first.thread.id, question: "Hijack?" }).expect(404);
+    await w.bob.del(`/asktutor/threads/${first.thread.id}`).expect(404);
+    await w.ann.post("/asktutor/chat", { question: " " }).expect(400);
+
+    await w.ann.del(`/asktutor/threads/${first.thread.id}`).expect(200);
+    expect((await w.ann.get("/asktutor/threads").expect(200)).body.data.items).toEqual([]);
+    expect(await ChatMessage.countDocuments({ threadId: { $ne: null } })).toBe(0);
+  });
+
+  it("lesson answers can recommend platform content too", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const courseId = await publish(w, await fill(w.tutor, course));
+    await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "What should I learn next?" }).expect(201);
+    expect(calls[0].system).toContain(`[Python for Beginners](/courses/${courseId}): Course, Python, Beginner, free`);
   });
 });

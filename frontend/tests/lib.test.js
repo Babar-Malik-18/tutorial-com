@@ -62,7 +62,7 @@ describe("validation", () => {
   });
 });
 
-describe("mock catalogue", () => {
+describe("mock catalog", () => {
   it("filters by programming-language category and free price", () => {
     const python = catalog.listCourses({ category: "python" });
     expect(python.length).toBeGreaterThan(0);

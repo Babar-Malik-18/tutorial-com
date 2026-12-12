@@ -1,5 +1,5 @@
 /**
- * FICTIONAL demo catalogue for frontend development (Phases 1–3).
+ * FICTIONAL demo catalog for frontend development (Phases 1–3).
  * - Categories are programming languages only (SRS CON-11, Table 1.1).
  * - Prices are integer US cents (working assumption D5). 0 means free.
  * - No ratings, discounts or certificates (out of approved scope).
@@ -95,13 +95,13 @@ const rawCourses = [
     outcomes: [
       "Use modern syntax: let/const, arrow functions, template literals",
       "Destructuring, spread and rest patterns",
-      "ES modules and code organisation",
+      "ES modules and code organization",
       "Iterators, generators and the Map/Set collections",
     ],
     outline: [
       ["Modern Syntax", [["Why ES6+ matters", 640, true], ["let, const and block scope", 910], ["Arrow functions and this", 1080]]],
       ["Working with Data", [["Destructuring and defaults", 990], ["Spread and rest", 860], ["Map, Set and iteration", 1170]]],
-      ["Modules", [["ES modules explained", 1020], ["Organising a project", 930]]],
+      ["Modules", [["ES modules explained", 1020], ["Organizing a project", 930]]],
     ],
   },
   {
@@ -141,7 +141,7 @@ const rawCourses = [
     trendingScore: 64,
     updatedAt: "2026-08-30T00:00:00Z",
     outcomes: [
-      "Analyse time and space complexity",
+      "Analyze time and space complexity",
       "Implement linear structures with pointers and templates",
       "Build binary search trees and traversals",
       "Understand hashing and collision handling",

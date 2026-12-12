@@ -53,6 +53,17 @@ export const httpEngage = {
       }
     },
   },
+  /** Watch time for Tutor analytics (M9-FE-2): the share of the lesson actually played. Best-effort, like history. */
+  watchProgress: {
+    async record(userId, { courseId, lessonId, fraction }) {
+      if (!userId) return;
+      try {
+        await request("/engage/watch-progress", { method: "POST", body: { courseId, lessonId, fraction } });
+      } catch {
+        /* never interrupts playback */
+      }
+    },
+  },
   likes: {
     key: keys.likes,
     isLiked: (userId, lessonId) => readKey(keys.likes(userId), EMPTY).includes(lessonId),

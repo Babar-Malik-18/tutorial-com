@@ -18,7 +18,7 @@ import { EarningsView } from "@/app/studio/earnings/EarningsView";
 const admin = { id: "u-admin", name: "Admin", roles: ["admin"] };
 const tutor = { id: "u-tutor", name: "Dr. Alan Smith", roles: ["student", "tutor"], tutorId: "t-alan-smith" };
 
-describe("finance screens are labelled mock features", () => {
+describe("finance screens are labeled mock features", () => {
   it("Admin queue: approving records a decision and never claims funds were sent", async () => {
     session.user = admin;
     const user = userEvent.setup();
@@ -47,7 +47,7 @@ describe("finance screens are labelled mock features", () => {
     expect(screen.queryByRole("button", { name: /refund|suspend|remove/i })).toBeNull();
   });
 
-  it("Tutor submits a withdrawal and sees it Pending, with the minimum labelled provisional", async () => {
+  it("Tutor submits a withdrawal and sees it Pending, with the minimum labeled provisional", async () => {
     session.user = tutor;
     const user = userEvent.setup();
     render(<WithdrawalsView />);

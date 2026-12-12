@@ -40,13 +40,13 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
 
   if (!ready) return <Skeleton className="aspect-video w-full max-w-5xl rounded-card" />;
 
-  // Paid lessons need enrolment; free-preview lessons are open to everyone (M4-FE-1).
+  // Paid lessons need enrollment; free-preview lessons are open to everyone (M4-FE-1).
   if (!enrollment && !lesson.isFreePreview) {
     return (
       <EmptyState
         icon={Lock}
-        title="Enrol to watch this lesson"
-        description={`“${lesson.title}” is part of ${course.title}. Enrol in the course to unlock every lesson and track your progress.`}
+        title="Enroll to watch this lesson"
+        description={`“${lesson.title}” is part of ${course.title}. Enroll in the course to unlock every lesson and track your progress.`}
         action={<Button href={`/courses/${course.id}`}>View course</Button>}
       />
     );
@@ -77,7 +77,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             </p>
           </>
         ) : (
-          <p className="mt-1 text-caption-md text-muted">Enrol to track your progress.</p>
+          <p className="mt-1 text-caption-md text-muted">Enroll to track your progress.</p>
         )}
       </div>
       <ol>
@@ -128,7 +128,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
       <WatchExperience
         key={lesson.id}
         userId={user.id}
-        lesson={lesson}
+        lesson={{ ...lesson, poster: api.uploads.thumbnailSrc(course) }}
         courseId={course.id}
         sideTabs={[{ id: "lessons", label: "Lessons", content: syllabus }]}
         info={
@@ -155,7 +155,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             )}
             {!enrollment && (
               <Alert tone="info" className="mt-4" title="You are watching a free preview">
-                Enrol in the course to track your progress and unlock all {pluralize(lessons.length, "lesson")}.
+                Enroll in the course to track your progress and unlock all {pluralize(lessons.length, "lesson")}.
               </Alert>
             )}
             {enrollment && progress.isComplete && (

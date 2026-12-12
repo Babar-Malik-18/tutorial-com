@@ -41,7 +41,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <InDevelopment feature="catalogue" className="mt-4" />
+      <InDevelopment feature="catalog" className="mt-4" />
 
       <HomeCatalog />
     </div>

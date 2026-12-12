@@ -69,6 +69,16 @@ export const httpUploads = {
     const durationSec = await measureDuration(file);
     return putFile("/uploads/video", file, { "x-file-name": encodeURIComponent(file.name), "x-duration-sec": String(durationSec) }, onProgress);
   },
+  /** A thumbnail image (already a 16:9 JPEG made in the browser, see lib/image.js). */
+  uploadThumbnail: (blob, name = "thumbnail.jpg") => putFile("/uploads/thumbnail", blob, { "x-file-name": encodeURIComponent(name) }, null, { contentType: blob.type || "image/jpeg" }),
+  /** Where an item's thumbnail loads from: public for published catalog items, signed-in (/media) for drafts. Null when it has none. */
+  thumbnailSrc(item) {
+    if (!item) return null;
+    if (item.thumbnail?.url) return item.thumbnail.url;
+    const id = item.thumbnailId ?? item.thumbnail?.uploadId;
+    if (!id) return null;
+    return item.thumbnailId || item.status === "Published" ? `${BASE_URL}/thumbnails/${id}` : `${BASE_URL}/media/${id}`;
+  },
   uploadSubtitle: (file, language, { onProgress } = {}) => putFile(`/uploads/subtitle?language=${encodeURIComponent(language)}`, file, { "x-file-name": encodeURIComponent(file.name) }, onProgress, { contentType: "text/vtt" }), // some systems report no type for .vtt files
   /** Machine-translates one of the Tutor's own subtitle tracks into another language; the result is a new track (M7-FE-3). */
   translateSubtitle: (uploadId, language) => request(`/uploads/subtitle/${encodeURIComponent(uploadId)}/translate`, { method: "POST", body: { language } }),

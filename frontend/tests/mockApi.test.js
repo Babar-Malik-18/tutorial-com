@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activity, askTutor, auth, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
+import { activity, askTutor, auth, catalog, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
+import { relatedVideos } from "@/components/watch/UpNext";
 import { writeKey } from "@/lib/storage/localStore";
 import { readKey } from "@/lib/storage/localStore";
 import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
@@ -7,25 +8,25 @@ import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
 const state = (userId) => readKey(`tutorial-com:learning:${userId}`, { enrollments: {}, payments: [] });
 
 describe("mock learning and payments", () => {
-  it("enrols in a free course and tracks lesson completion", async () => {
+  it("enrolls in a free course and tracks lesson completion", async () => {
     await learning.enroll("u1", "modern-javascript-deep-dive");
     expect(state("u1").enrollments["modern-javascript-deep-dive"]).toBeDefined();
     await learning.setLessonComplete("u1", "modern-javascript-deep-dive", "modern-javascript-deep-dive-s1-l1", true);
     expect(state("u1").enrollments["modern-javascript-deep-dive"].completedLessonIds).toContain("modern-javascript-deep-dive-s1-l1");
   });
 
-  it("refuses free enrolment for a paid course", async () => {
+  it("refuses free enrollment for a paid course", async () => {
     await expect(learning.enroll("u2", "complete-python-masterclass")).rejects.toMatchObject({ code: expect.any(String) });
   });
 
-  it("enrols after a successful payment and stores only the last 4 digits", async () => {
+  it("enrolls after a successful payment and stores only the last 4 digits", async () => {
     const payment = await payments.checkout({ userId: "u3", courseId: "complete-python-masterclass", cardNumber: "4242 4242 4242 4242" });
     expect(payment).toMatchObject({ status: "Success", last4: "4242", amountMinor: 2499, currency: "USD" });
     expect(JSON.stringify(state("u3"))).not.toContain("42424242");
     expect(state("u3").enrollments["complete-python-masterclass"]).toBeDefined();
   });
 
-  it("does not enrol when the card is declined", async () => {
+  it("does not enroll when the card is declined", async () => {
     await expect(payments.checkout({ userId: "u4", courseId: "complete-python-masterclass", cardNumber: "4000 0000 0000 0002" })).rejects.toMatchObject({
       code: "PAYMENT_DECLINED",
     });
@@ -66,6 +67,22 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "u-checker" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.decide("sub-106", { decision: "Reassign", checkerId: "c-farah" });
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "WithChecker", checkerId: "c-farah", recommendation: null });
+  });
+
+  it("edits published content through a review, then applies it in place (M3-FE-8)", async () => {
+    await expect(review.revise("t-wei-zhang", "sub-107")).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.revise("t-ananya-rao", "sub-106")).rejects.toMatchObject({ code: "INVALID_STATE" });
+    const copy = await review.revise("t-alan-smith", "sub-107");
+    expect(copy).toMatchObject({ status: "Draft", revisionOf: "sub-107" });
+    expect((await review.revise("t-alan-smith", "sub-107")).id).toBe(copy.id);
+    const sections = [{ id: "s1", title: "Basics", lessons: [{ id: "l1", title: "DataFrames" }] }];
+    await review.saveSubmission("t-alan-smith", { ...copy, title: "Pandas for Data Analysis", level: "Beginner", priceMinor: 0, sections }, { submit: true });
+    expect(status("sub-107")).toBe("Published");
+    await review.forwardToChecker(copy.id, "c-farah");
+    await review.submitRecommendation(copy.id, "c-farah", { recommendation: "Approve", comments: "The new title reads well." });
+    await review.decide(copy.id, { decision: "Publish" });
+    expect(review.getSubmission("sub-107")).toMatchObject({ status: "Published", title: "Pandas for Data Analysis" });
+    expect(review.getSubmission(copy.id)).toBeFalsy();
   });
 
   it("forwards only newly submitted content", async () => {
@@ -339,5 +356,28 @@ describe("AskTutor reply language and recommendations (M6-FE-5, M6-FE-9)", () =>
     await expect(askTutor.ask("u-lang", lesson, { question: "Hi", language: "xx" })).rejects.toMatchObject({ code: "UNSUPPORTED_LANGUAGE" });
     expect(askTutor.recommend("modern-javascript-deep-dive").length).toBeGreaterThan(0);
     expect(askTutor.recommend(undefined)).toEqual([]);
+  });
+});
+
+describe("mock tutor profiles, search and suggestions (G11, M8-FE-1)", () => {
+  it("finds tutors by name, builds a profile with totals, and suggests titles and tutors", async () => {
+    const found = await catalog.searchTutors("alan");
+    expect(found.map((t) => t.id)).toEqual(["t-alan-smith"]);
+    const profile = await catalog.getTutorProfile("t-alan-smith");
+    expect(profile).toMatchObject({ name: "Dr. Alan Smith", courseCount: (await catalog.listTutorContent("t-alan-smith")).courses.length });
+    expect(profile.views).toBeGreaterThan(0);
+    expect(await catalog.getTutorProfile("t-nobody")).toBeNull();
+    expect(await catalog.suggest("")).toEqual([]);
+    const suggestions = await catalog.suggest("python");
+    expect(suggestions.length).toBeGreaterThan(0);
+    expect(suggestions.every((s) => ["course", "video", "tutor"].includes(s.kind))).toBe(true);
+  });
+});
+
+describe("Up next ranking", () => {
+  it("puts the same language first, then the same tutor, then the most viewed, and leaves out the current video", () => {
+    const current = { id: "v0", categoryId: "python", tutorId: "t1" };
+    const videos = [current, { id: "a", categoryId: "java", tutorId: "t1", views: 50 }, { id: "b", categoryId: "python", tutorId: "t2", views: 1 }, { id: "c", categoryId: "php", tutorId: "t2", views: 99 }, { id: "d", categoryId: "python", tutorId: "t1", views: 0 }];
+    expect(relatedVideos(current, videos).map((v) => v.id)).toEqual(["d", "b", "a", "c"]);
   });
 });

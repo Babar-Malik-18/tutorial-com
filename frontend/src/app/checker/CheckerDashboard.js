@@ -9,6 +9,7 @@ import { formatDate } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
+import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 
 /** The signed-in Checker's submissions: the queue (waiting for them) and what they have reviewed. */
 function useMyReviews() {
@@ -23,7 +24,7 @@ function useMyReviews() {
 }
 
 const queueColumns = [
-  { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+  { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
   { key: "type", header: "Type" },
   { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
   { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
@@ -93,7 +94,7 @@ export function CheckerHistory() {
         rows={reviewed}
         empty="Submissions you review appear here."
         columns={[
-          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+          { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
           { key: "type", header: "Type" },
           {
             key: "recommendation",

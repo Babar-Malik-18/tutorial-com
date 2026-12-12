@@ -34,6 +34,12 @@ export const httpAskTutor = {
     const { items } = await request("/asktutor/messages", { method: "POST", body: { courseId: courseId ?? lesson.id, lessonId: lesson.id, question, phrase: phrase ?? null, language, time: Number.isFinite(time) ? time : null } });
     putCache(chatKey(userId, lesson.id), [...history(userId, lesson.id), ...items]);
   },
+  /** General chats (not about one lesson): the list, one chat's messages, a question, and deleting a chat. */
+  threads: async () => (await request("/asktutor/threads")).items,
+  threadMessages: async (threadId) => request(`/asktutor/threads/${encodeURIComponent(threadId)}/messages`),
+  /** Asks in a chat, or starts a new one when threadId is null. Returns { thread, items } (the question and the answer). */
+  chat: async ({ threadId = null, question, language = "en" }) => request("/asktutor/chat", { method: "POST", body: { threadId, question, language } }),
+  deleteThread: async (threadId) => request(`/asktutor/threads/${encodeURIComponent(threadId)}`, { method: "DELETE" }),
   async rate(userId, lessonId, messageId, rating) {
     const saved = await request(`/asktutor/messages/${messageId}/rating`, { method: "PUT", body: { rating } });
     putCache(chatKey(userId, lessonId), history(userId, lessonId).map((m) => (m.id === saved.id ? saved : m)));

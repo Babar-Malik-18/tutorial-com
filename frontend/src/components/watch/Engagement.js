@@ -14,7 +14,7 @@ const NONE = [];
 
 /**
  * Like, share, save to playlist, notes download and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5), with the public
- * counters above them: views, enrolments (courses), likes, comments and when it was published. The counts are real.
+ * counters above them: views, enrollments (courses), likes, comments and when it was published. The counts are real.
  */
 export function Engagement({ user, course, lesson, stats = course }) {
   const likedList = useStoredValue(api.engage.likes.key(user.id), NONE);

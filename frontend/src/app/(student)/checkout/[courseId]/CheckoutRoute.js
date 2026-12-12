@@ -8,7 +8,7 @@ import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { formatPrice } from "@/lib/format";
 import { CheckoutForm } from "./CheckoutForm";
 
-/** Resolves the course from the live catalogue; only paid courses have a checkout (D04). */
+/** Resolves the course from the live catalog; only paid courses have a checkout (D04). */
 export function CheckoutRoute({ courseId }) {
   const { course, status, error } = useCourse(courseId);
   if (!course) {

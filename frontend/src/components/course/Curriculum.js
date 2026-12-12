@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 
 /**
  * Course content accordion (D01/D02). Free-preview lessons can be opened by
- * anyone. Other lessons need enrolment (M4-FE-1, M5-FE-1).
+ * anyone. Other lessons need enrollment (M4-FE-1, M5-FE-1).
  */
 export function Curriculum({ course, enrolled = false, completedLessonIds = [] }) {
   // null = the user has not toggled anything yet: the first section is open by default. Derived (not captured at mount),

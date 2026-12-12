@@ -75,9 +75,26 @@ function useDemoClock(duration) {
  * - subtitles drawn over the video, in a chosen size, optionally with a second language underneath;
  * - click words in a subtitle to pick a phrase and ask AskTutor about it, or ask about the whole line;
  * - the real player resumes where the learner stopped last time.
- * Without `src` it runs as the demo player (mock mode), which is labelled as such.
+ * Without `src` it runs as the demo player (mock mode), which is labeled as such.
  */
-export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, controllerRef, theater, onTheater, emptyMessage }) {
+const FAILURE_MESSAGES = {
+  404: "This video file is no longer available. The Tutor needs to upload it again.",
+  401: "Your sign-in has expired. Sign in again to watch this video.",
+  403: "Enroll in this course to watch this lesson.",
+  default: "This video could not be played. Check your connection and try again.",
+};
+
+/** The browser does not say why a video failed, so ask the server for the first byte and explain its answer. */
+async function explainFailure(src) {
+  try {
+    const res = await fetch(src, { credentials: "include", headers: { Range: "bytes=0-0" } });
+    return FAILURE_MESSAGES[res.status] ?? FAILURE_MESSAGES.default;
+  } catch {
+    return FAILURE_MESSAGES.default;
+  }
+}
+
+export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage }) {
   const [prefs, setPrefs] = usePlayerPrefs();
   const demoMode = !src && !emptyMessage;
   const demo = useDemoClock(durationHint);
@@ -208,9 +225,24 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
     }
   };
   const lastSaved = useRef(0);
+  // Watch time (M9-FE-2): seconds actually played, not the furthest point reached, so skipping ahead does not count.
+  const played = useRef({ last: null, seconds: 0, reported: 0 });
+  const trackWatched = (v, ended = false) => {
+    if (!onWatched || !(v.duration > 0)) return;
+    const p = played.current;
+    const step = p.last === null ? 0 : v.currentTime - p.last;
+    if (step > 0 && step < 2) p.seconds += step; // a bigger jump is a seek
+    p.last = v.currentTime;
+    const fraction = Math.min(1, p.seconds / v.duration);
+    if (fraction - p.reported >= 0.05 || (ended && fraction > p.reported)) {
+      p.reported = fraction;
+      onWatched(fraction);
+    }
+  };
   const onTimeUpdate = () => {
     sync();
     const v = videoRef.current;
+    if (v) trackWatched(v);
     if (!v || !mediaId || Math.abs(v.currentTime - lastSaved.current) < 5) return;
     lastSaved.current = v.currentTime;
     try {
@@ -221,6 +253,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
   };
   const onEnded = () => {
     sync();
+    if (videoRef.current) trackWatched(videoRef.current, true);
     if (mediaId) window.localStorage.removeItem(resumeKey(mediaId));
   };
 
@@ -288,6 +321,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
         <video
           ref={videoRef}
           src={src}
+          poster={poster || undefined}
           playsInline
           preload="metadata"
           aria-label={title}
@@ -303,7 +337,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
           onWaiting={() => setVideo((s) => ({ ...s, waiting: true }))}
           onPlaying={() => setVideo((s) => ({ ...s, waiting: false, playing: true }))}
           onCanPlay={() => setVideo((s) => ({ ...s, waiting: false }))}
-          onError={() => setFailed(true)}
+          onError={() => explainFailure(src).then(setFailed)}
         />
       )}
 
@@ -323,7 +357,7 @@ export function SmartPlayer({ title, src, mediaId, durationHint = 600, languages
       )}
       {failed && (
         <p role="alert" className="absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-control bg-danger-bg px-4 py-3 text-center text-body-md text-danger-fg">
-          This video could not be loaded. Check that you are signed in and, for a course lesson, enrolled.
+          {typeof failed === "string" ? failed : FAILURE_MESSAGES.default}
         </p>
       )}
       {resumed !== null && (

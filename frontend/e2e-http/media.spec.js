@@ -21,6 +21,11 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await page.getByLabel(/^Title/).fill(title);
   await page.getByLabel(/^Description/).fill("A real uploaded lesson, checked end to end through the browser.");
   await page.getByLabel(/^Programming language/).selectOption({ index: 1 });
+  // Thumbnail, like YouTube: frames are taken from the chosen video in the browser, and one is saved (M3-FE-1).
+  await expect(page.getByRole("button", { name: /Use frame \d as the thumbnail/ })).toHaveCount(3, { timeout: 20_000 });
+  await page.getByRole("button", { name: "Use frame 2 as the thumbnail" }).click();
+  await expect(page.getByRole("button", { name: "Use frame 2 as the thumbnail" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("img", { name: "Chosen thumbnail" })).toBeVisible();
   await expect(page.getByText(/Automatic subtitles from the audio are not available/)).toBeVisible();
   await page.getByLabel("Subtitle file for English").setInputFiles({ name: "en.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_EN) });
   await expect(page.getByText("en.vtt")).toBeVisible();
@@ -54,16 +59,26 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(video).toHaveAttribute("src", /\/api\/v1\/media\//);
   expect(await video.evaluate((v) => v.videoWidth)).toBe(160); // the frames we recorded, not a placeholder
   await expect(page.getByText(/Demo playback/)).toHaveCount(0);
+  await expect(video).toHaveAttribute("poster", /\/api\/v1\/thumbnails\//); // the chosen frame shows before playback
   const transcript = page.getByRole("tabpanel", { name: "Transcript" });
   await expect(transcript.getByText("This line was typed by the tutor")).toBeVisible(); // the transcript is the uploaded file
   await page.getByLabel("Subtitles").selectOption({ label: "اردو (Urdu)" });
   await expect(transcript.getByText("سبق میں خوش آمدید")).toBeVisible();
   await expect(transcript.getByText("This line was typed by the tutor")).toHaveCount(0);
   await expect(page.getByTestId("subtitle")).toHaveText(/سبق میں خوش آمدید/); // drawn over the video too
+  // The home page lists it with its thumbnail, served publicly (a signed-out visitor sees it too).
+  const guest = await browser.newPage();
+  await guest.goto("/");
+  const card = guest.getByRole("article").filter({ hasText: title });
+  await expect(guest.getByRole("heading", { name: "Latest videos" })).toBeVisible();
+  const thumb = card.locator("img");
+  await expect(thumb).toHaveAttribute("src", /\/api\/v1\/thumbnails\//);
+  await expect.poll(() => thumb.evaluate((img) => img.complete && img.naturalWidth)).toBe(1280);
+  await guest.close();
   expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
 });
 
-test("a course lesson plays after enrolment, and a stranger cannot stream it", async ({ page, request }) => {
+test("a course lesson plays after enrollment, and a stranger cannot stream it", async ({ page, request }) => {
   const errors = watchErrors(page);
   const courseId = await publishContent(courseBody("Media Course Python"));
   const lessons = (await (await request.get(`http://localhost:4000/api/v1/catalog/courses/${courseId}`)).json()).data.sections[0].lessons;
@@ -72,7 +87,7 @@ test("a course lesson plays after enrolment, and a stranger cannot stream it", a
 
   await signIn(page, "student");
   await page.goto(`/courses/${courseId}`);
-  await page.getByRole("button", { name: "Enrol for free" }).click();
+  await page.getByRole("button", { name: "Enroll for free" }).click();
   await expect(page.getByText("You're enrolled!")).toBeVisible();
   await page.goto(`/courses/${courseId}/learn/${lessons[1].id}`);
   await loaded(page);

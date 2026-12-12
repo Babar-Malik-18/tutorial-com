@@ -10,6 +10,7 @@ import { TextAreaField } from "@/components/ui/Field";
 import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
 import { Modal, Tabs } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
+import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -64,7 +65,7 @@ export function AllContent() {
         rows={rows}
         empty="Nothing in this status."
         columns={[
-          { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+          { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
           { key: "type", header: "Type" },
           { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },

@@ -32,6 +32,8 @@ describe("email delivery (M1-FE-3, M1-FE-6, D12)", () => {
     expect(createMailer(loadConfig(smtp)).delivers).toBe(true);
     expect(() => loadConfig({ ...env, SMTP_HOST: "localhost" })).toThrow(/MAIL_FROM/);
     expect(() => loadConfig({ ...smtp, SMTP_USER: "u" })).toThrow(/SMTP_USER/);
+    // Blank lines copied from .env.example count as unset.
+    expect(createMailer(loadConfig({ ...env, SMTP_HOST: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", LANGUAGE_SERVICE_URL: "" })).delivers).toBe(false);
   });
 
   it("renders the verification code and a single-use reset link, and hands them to the SMTP transport", async () => {

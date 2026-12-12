@@ -12,6 +12,7 @@ import { Modal, Tabs } from "@/components/ui/interactive";
 import { Alert, Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { TutorApplications } from "./TutorApplications";
+import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -31,7 +32,7 @@ const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
 export function AdminDashboard() {
-  useCatalog(); // re-render when the live catalogue loads or changes
+  useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
   const [tab, setTab] = useState("Submitted");
@@ -85,7 +86,7 @@ export function AdminDashboard() {
   };
 
   const columns = [
-    { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+    { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
     { key: "type", header: "Type" },
     { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
     { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },

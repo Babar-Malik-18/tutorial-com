@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** The public catalogue over a fake fetch (M8, M5-FE-1): real data only, explicit errors, no sample fallback. */
+/** The public catalog over a fake fetch (M8, M5-FE-1): real data only, explicit errors, no sample fallback. */
 const json = (status, body) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
 const course = (id, over = {}) => ({ id, title: `Course ${id}`, subtitle: "s", description: "d", categoryId: "python", level: "Beginner", tutorId: "t1", tutor: { id: "t1", name: "Alan Smith", headline: "h", bio: "b" }, priceMinor: 0, views: 0, enrolledCount: 0, trendingScore: 0, updatedAt: "2026-01-01T00:00:00.000Z", lessonCount: 1, durationSec: 0, status: "Published", ...over });
 let calls;
@@ -20,7 +20,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("http catalogue", () => {
+describe("http catalog", () => {
   it("starts empty: there are no sample courses before the API answers", () => {
     expect(catalog.getSnapshot()).toMatchObject({ ready: false, error: null });
     expect(catalog.listCourseIds()).toEqual([]);
@@ -53,7 +53,7 @@ describe("http catalogue", () => {
     expect(catalog.getSnapshot().error).toMatch(/Could not reach the server/);
   });
 
-  it("notifies subscribers only when the catalogue actually changes", async () => {
+  it("notifies subscribers only when the catalog actually changes", async () => {
     route({ "/catalog/courses?": () => json(200, { success: true, data: { items: [course("a")] }, meta: { total: 1 } }), "/catalog/videos?": () => json(200, { success: true, data: { items: [] }, meta: { total: 0 } }) });
     const listener = vi.fn();
     const stop = catalog.subscribe(listener);
@@ -102,5 +102,32 @@ describe("http catalogue", () => {
     expect(catalog.listRecommended(3).map((c) => c.id)).toEqual(["new-js", "py2", "hot"]);
     expect(catalog.listRelated("hot", 2).map((c) => c.id)).toEqual(["py2", "new-js"]); // same language first
     expect(catalog.listByTutor("t1")).toHaveLength(3);
+  });
+});
+
+describe("tutor profiles, tutor search and suggestions over http (G11, M8-FE-1)", () => {
+  it("reads a profile, returns null for an unknown tutor, and filters content by tutor", async () => {
+    route({
+      "/catalog/tutors/t1": () => json(200, { success: true, data: { id: "t1", name: "Alan Smith", videoCount: 1, courseCount: 1, views: 9, students: 2 } }),
+      "/catalog/courses?": () => json(200, { success: true, data: { items: [course("a")] } }),
+      "/catalog/videos?": () => json(200, { success: true, data: { items: [{ id: "v1", title: "Clip", tutorId: "t1" }] } }),
+    });
+    expect(await catalog.getTutorProfile("t1")).toMatchObject({ name: "Alan Smith", views: 9 });
+    expect(await catalog.getTutorProfile("nobody")).toBeNull();
+    const content = await catalog.listTutorContent("t1");
+    expect(content.courses.map((c) => c.id)).toEqual(["a"]);
+    expect(content.videos.map((v) => v.id)).toEqual(["v1"]);
+    expect(calls.filter((c) => c.startsWith("/catalog/courses?") || c.startsWith("/catalog/videos?")).every((c) => c.includes("tutor=t1"))).toBe(true);
+  });
+
+  it("searches tutors and asks for suggestions only when something is typed", async () => {
+    route({
+      "/catalog/tutors?": () => json(200, { success: true, data: { items: [{ id: "t1", name: "Alan Smith" }] } }),
+      "/catalog/suggest?": () => json(200, { success: true, data: { items: [{ kind: "video", id: "v1", title: "Python lists" }] } }),
+    });
+    expect(await catalog.searchTutors("alan")).toHaveLength(1);
+    expect(await catalog.suggest("  ")).toEqual([]);
+    expect(await catalog.suggest("py")).toEqual([{ kind: "video", id: "v1", title: "Python lists" }]);
+    expect(calls).toEqual(["/catalog/tutors?q=alan", "/catalog/suggest?q=py"]);
   });
 });

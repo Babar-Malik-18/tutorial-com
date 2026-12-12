@@ -11,7 +11,7 @@ export default function ExplorePage() {
     <div className="mx-auto max-w-7xl">
       <h1 className="text-headline-lg">Explore courses</h1>
       <p className="mt-1 text-body-md text-muted">Verified programming courses, reviewed before publication.</p>
-      <InDevelopment feature="catalogue" className="mt-4" />
+      <InDevelopment feature="catalog" className="mt-4" />
       <Suspense fallback={<Skeleton className="mt-6 h-96 w-full" />}>
         <ExploreResults />
       </Suspense>

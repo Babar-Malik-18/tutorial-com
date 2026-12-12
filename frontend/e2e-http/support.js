@@ -30,7 +30,7 @@ export async function apiAs(role) {
 }
 
 let webm;
-/** A real, playable WebM made by the browser itself (one second of changing colours), so tests need no video fixture or encoder. */
+/** A real, playable WebM made by the browser itself (one second of changing colors), so tests need no video fixture or encoder. */
 export function realWebm() {
   webm ??= (async () => {
     const browser = await chromium.launch();
