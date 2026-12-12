@@ -43,6 +43,16 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      # Cloudinary keeps uploads safe across restarts (the free plan's disk is wiped). Set all three in the dashboard.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # Cloudinary's free plan accepts videos up to about 100 MB.
+      - key: UPLOAD_MAX_BYTES
+        value: "104857600"
       # The language service's address, e.g. https://tutorial-com-language.onrender.com
       - key: LANGUAGE_SERVICE_URL
         sync: false

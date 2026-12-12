@@ -5,6 +5,15 @@ import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { ApiError } from "./errors.js";
+import { createCloudinaryStorage } from "./cloudinaryStorage.js";
+
+/** Cloudinary when its three settings are present (config.js requires all or none), otherwise the server's disk. */
+export function createStorage(config) {
+  if (config.CLOUDINARY_CLOUD_NAME) {
+    return createCloudinaryStorage({ cloudName: config.CLOUDINARY_CLOUD_NAME, apiKey: config.CLOUDINARY_API_KEY, apiSecret: config.CLOUDINARY_API_SECRET, folder: config.CLOUDINARY_FOLDER });
+  }
+  return createLocalStorage(config.UPLOAD_DIR);
+}
 
 /**
  * File storage behind one small interface (SI-06, TBD-04). This implementation keeps files on the API server's disk, so uploads and
