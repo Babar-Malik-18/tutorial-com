@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { formatCount, formatDurationLong, formatPrice, pluralize } from "@/lib/format";
 import { Avatar, ProgressBar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
+import { TutorLink } from "@/components/tutor/TutorLink";
 
 /** The Tutor's thumbnail, or a 16:9 pastel placeholder in the category's colour (the mockup style). */
 export function CourseThumb({ course, className, children }) {
@@ -49,7 +50,9 @@ export function CourseCard({ course, progress, href }) {
               {course.title}
             </Link>
           </h3>
-          <p className="mt-0.5 text-body-md text-muted">{tutor?.name}</p>
+          <p className="mt-0.5 text-body-md text-muted">
+            <TutorLink tutorId={course.tutorId} name={tutor?.name} />
+          </p>
           {progress ? (
             <p className="text-caption-md text-muted">
               {progress.percent}% complete · {progress.completed}/{pluralize(progress.total, "lesson")}

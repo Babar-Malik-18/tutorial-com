@@ -236,6 +236,17 @@ export const ChatMessage = mongoose.models.ChatMessage ?? mongoose.model("ChatMe
 /** When a view was last counted for a user and lesson. Kept apart from History so that clearing or pruning history cannot reset the 24-hour window. */
 const viewMarkSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, lessonId: { type: String, required: true }, countedAt: { type: Date, required: true } });
 viewMarkSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+/** One counted view (M9-FE-2 analytics): when and of what, never by whom, so the Tutor sees views per day without viewer data. */
+const viewEventSchema = new Schema({ contentId: { type: Schema.Types.ObjectId, required: true }, ownerId: { type: Schema.Types.ObjectId, required: true }, at: { type: Date, required: true } });
+viewEventSchema.index({ ownerId: 1, at: 1 });
+export const ViewEvent = mongoose.models.ViewEvent ?? mongoose.model("ViewEvent", viewEventSchema);
+/** How much of a lesson a viewer has watched (0 to 1 of its length, from seconds actually played), for average watch time. */
+const watchProgressSchema = new Schema(
+  { userId: { type: Schema.Types.ObjectId, required: true }, contentId: { type: Schema.Types.ObjectId, required: true, index: true }, lessonId: { type: String, required: true }, fraction: { type: Number, required: true, min: 0, max: 1 } },
+  { timestamps: true },
+);
+watchProgressSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
+export const WatchProgress = mongoose.models.WatchProgress ?? mongoose.model("WatchProgress", watchProgressSchema);
 /** One subtitle translation attempt, recorded before the AI is called, so failed attempts count against the daily budget too (M7-FE-3). */
 const translationRunSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, cues: { type: Number, required: true, min: 0 }, createdAt: { type: Date, default: Date.now } });
 translationRunSchema.index({ userId: 1, createdAt: -1 });

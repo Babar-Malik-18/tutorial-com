@@ -20,7 +20,7 @@ const ASK_LIMIT = 500;
  * player is used instead.
  *
  * Props: `info` renders under the player (title, actions); `children` renders below that (engagement, navigation);
- * `sideTabs` are extra study-panel tabs [{ id, label, content }], shown first.
+ * `sideTabs` are extra study-panel tabs [{ id, label, content }], shown first; `endTabs` are shown after AskTutor.
  */
 export function WatchExperience(props) {
   return api.uploads.mock ? <DemoWatch {...props} /> : <LiveWatch {...props} />;
@@ -93,7 +93,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [] }) {
+function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [] }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
@@ -128,6 +128,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
       label: "AskTutor",
       content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} phrase={phrase} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => controller.current?.getTime()} />,
     },
+    ...endTabs,
   ];
 
   return (
@@ -146,6 +147,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
           cuesFor={cuesFor}
           onAsk={askAbout}
           onTime={setTime}
+          onWatched={(fraction) => api.engage.watchProgress.record(userId, { courseId, lessonId: lesson.id, fraction })}
           controllerRef={controller}
           theater={theater}
           onTheater={setTheater}

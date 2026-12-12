@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Comment, Content, Enrollment, History, Like, Playlist, ViewMark } from "../models/index.js";
+import { Comment, Content, Enrollment, History, Like, Playlist, ViewEvent, ViewMark, WatchProgress } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -170,10 +170,32 @@ export function learningRouter({ config }) {
         { $set: { courseId: String(content._id), lessonTitle: lesson.title, courseTitle: content.title, watchedAt: now } },
         { upsert: true },
       );
-      if (counts) await Content.updateOne({ _id: content._id }, { $inc: { views: 1 } });
+      if (counts) await Promise.all([Content.updateOne({ _id: content._id }, { $inc: { views: 1 } }), ViewEvent.create({ contentId: content._id, ownerId: content.ownerId, at: now })]);
       const over = await History.find({ userId: req.user._id }).sort({ watchedAt: -1 }).skip(HISTORY_LIMIT).select("_id");
       if (over.length) await History.deleteMany({ _id: { $in: over.map((h) => h._id) } });
       ok(res, { counted: counts });
+    }),
+  );
+
+  /**
+   * How much of a lesson the viewer has watched (M9-FE-2 average watch time): a fraction of its length from seconds actually
+   * played. Only the highest value is kept, and a Tutor watching their own content is not recorded.
+   */
+  router.post(
+    "/engage/watch-progress",
+    requireCsrf,
+    handler(async (req, res) => {
+      const ref = parse(lessonRef.extend({ fraction: z.number().min(0).max(1) }), req.body);
+      const found = await resolveLesson(ref.lessonId, ref.courseId);
+      await requireWatchable(req.user, found);
+      const { content, lesson } = found;
+      if (String(content.ownerId) === String(req.user._id)) return ok(res, { recorded: false });
+      await WatchProgress.updateOne(
+        { userId: req.user._id, lessonId: lesson.id },
+        { $max: { fraction: Math.round(ref.fraction * 1000) / 1000 }, $set: { contentId: content._id } },
+        { upsert: true },
+      );
+      ok(res, { recorded: true });
     }),
   );
 

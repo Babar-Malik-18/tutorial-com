@@ -104,3 +104,30 @@ describe("http catalogue", () => {
     expect(catalog.listByTutor("t1")).toHaveLength(3);
   });
 });
+
+describe("tutor profiles, tutor search and suggestions over http (G11, M8-FE-1)", () => {
+  it("reads a profile, returns null for an unknown tutor, and filters content by tutor", async () => {
+    route({
+      "/catalog/tutors/t1": () => json(200, { success: true, data: { id: "t1", name: "Alan Smith", videoCount: 1, courseCount: 1, views: 9, students: 2 } }),
+      "/catalog/courses?": () => json(200, { success: true, data: { items: [course("a")] } }),
+      "/catalog/videos?": () => json(200, { success: true, data: { items: [{ id: "v1", title: "Clip", tutorId: "t1" }] } }),
+    });
+    expect(await catalog.getTutorProfile("t1")).toMatchObject({ name: "Alan Smith", views: 9 });
+    expect(await catalog.getTutorProfile("nobody")).toBeNull();
+    const content = await catalog.listTutorContent("t1");
+    expect(content.courses.map((c) => c.id)).toEqual(["a"]);
+    expect(content.videos.map((v) => v.id)).toEqual(["v1"]);
+    expect(calls.filter((c) => c.startsWith("/catalog/courses?") || c.startsWith("/catalog/videos?")).every((c) => c.includes("tutor=t1"))).toBe(true);
+  });
+
+  it("searches tutors and asks for suggestions only when something is typed", async () => {
+    route({
+      "/catalog/tutors?": () => json(200, { success: true, data: { items: [{ id: "t1", name: "Alan Smith" }] } }),
+      "/catalog/suggest?": () => json(200, { success: true, data: { items: [{ kind: "video", id: "v1", title: "Python lists" }] } }),
+    });
+    expect(await catalog.searchTutors("alan")).toHaveLength(1);
+    expect(await catalog.suggest("  ")).toEqual([]);
+    expect(await catalog.suggest("py")).toEqual([{ kind: "video", id: "v1", title: "Python lists" }]);
+    expect(calls).toEqual(["/catalog/tutors?q=alan", "/catalog/suggest?q=py"]);
+  });
+});

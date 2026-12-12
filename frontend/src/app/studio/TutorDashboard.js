@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Alert, Badge, Card, KpiCard, PageHeader, ProgressBar, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { InDevelopment } from "@/components/ui/InDevelopment";
+import { ViewsChart } from "@/components/studio/ViewsChart";
 
 export function TutorDashboard() {
   const { user, activeMode, switchMode } = useSession();
@@ -84,6 +85,19 @@ export function TutorDashboard() {
         <KpiCard icon={CheckCircle2} label="Course completions" value={figure(totals?.completions)} />
       </div>
 
+      {ready && (
+        <Card className="mt-6 grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_240px]">
+          {stats.data.viewsByDay?.length ? <ViewsChart days={stats.data.viewsByDay} /> : <p className="text-body-md text-muted">Views per day are recorded with the real server only; the demo does not record them.</p>}
+          <div className="border-line lg:border-l lg:pl-6">
+            <p className="text-body-md font-semibold text-ink">Average watched</p>
+            <p className="mt-2 text-headline-lg">{totals?.averageWatchPercent === null || totals?.averageWatchPercent === undefined ? "—" : `${totals.averageWatchPercent}%`}</p>
+            <p className="mt-1 text-caption-md text-muted">
+              {totals?.averageWatchPercent === undefined ? "Not recorded in the demo." : totals.averageWatchPercent === null ? "No viewer has watched your content yet." : "The share of each video that viewers actually played, skipped parts not counted."}
+            </p>
+          </div>
+        </Card>
+      )}
+
       <Card className="mt-6 p-5 sm:p-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-headline-sm">
@@ -118,6 +132,7 @@ export function TutorDashboard() {
             },
             { key: "type", header: "Type" },
             { key: "views", header: "Views", render: (c) => cell(c.views) },
+            { key: "watched", header: "Avg. watched", render: (c) => (c.averageWatchPercent === null || c.averageWatchPercent === undefined ? <span className="text-muted">—</span> : `${c.averageWatchPercent}%`) },
             { key: "students", header: "Students", render: (c) => (c.type === "Course" ? cell(c.enrolments) : <span className="text-muted">—</span>) },
             { key: "completion", header: "Avg. progress", render: (c) => (c.type !== "Course" ? <span className="text-muted">—</span> : c.averageProgress === null ? <span className="text-muted">No students yet</span> : `${c.averageProgress}%`) },
             { key: "completions", header: "Completed", render: (c) => (c.type === "Course" ? cell(c.completions) : <span className="text-muted">—</span>) },

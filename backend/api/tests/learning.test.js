@@ -199,7 +199,9 @@ describe("Tutor analytics (M9-FE-2, M9-FE-5)", () => {
     await request(app).get("/api/v1/analytics/tutor").expect(401);
     await w.ann.get("/analytics/tutor").expect(403);
     const empty = (await w.tutor.get("/analytics/tutor").expect(200)).body.data;
-    expect(empty).toEqual({ items: [], totals: { published: 0, views: 0, enrolments: 0, completions: 0, likes: 0, comments: 0, askTutorQuestions: 0 } });
+    expect(empty).toMatchObject({ items: [], totals: { averageWatchPercent: null, published: 0, views: 0, enrolments: 0, completions: 0, likes: 0, comments: 0, askTutorQuestions: 0 } });
+    expect(empty.viewsByDay).toHaveLength(30);
+    expect(empty.viewsByDay.every((d) => d.views === 0)).toBe(true);
 
     const id = await publish(w, course());
     const [l1, l2, l3] = await lessonIdsOf(w, id);
@@ -212,11 +214,19 @@ describe("Tutor analytics (M9-FE-2, M9-FE-5)", () => {
     await w.ann.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
     await w.bob.post("/engage/history", { courseId: id, lessonId: l1 }).expect(200);
     await w.ann.put(`/engage/likes/${l1}`, { liked: true }).expect(200);
+    // Watch time: only the highest fraction per viewer and lesson is kept; the Tutor's own viewing is not recorded.
+    await w.ann.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 0.8 }).expect(200);
+    await w.ann.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 0.3 }).expect(200);
+    await w.bob.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 0.4 }).expect(200);
+    expect((await w.tutor.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 1 }).expect(200)).body.data.recorded).toBe(false);
+    await w.ann.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 2 }).expect(400);
     await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "Great start" }).expect(201);
 
     const data = (await w.tutor.get("/analytics/tutor")).body.data;
     row = data.items[0];
-    expect(row).toMatchObject({ views: 2, enrolments: 2, completions: 1, averageProgress: 50, likes: 1, comments: 1, askTutorQuestions: 0 });
+    expect(row).toMatchObject({ views: 2, averageWatchPercent: 60, enrolments: 2, completions: 1, averageProgress: 50, likes: 1, comments: 1, askTutorQuestions: 0 });
+    expect(data.totals.averageWatchPercent).toBe(60);
+    expect(data.viewsByDay.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), views: 2 });
     expect(data.totals).toMatchObject({ published: 1, views: 2, enrolments: 2, completions: 1, likes: 1, comments: 1 });
 
     // Another Tutor sees only their own (empty) analytics.

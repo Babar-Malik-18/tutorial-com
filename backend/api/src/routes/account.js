@@ -18,6 +18,7 @@ import {
   Upload,
   User,
   ViewMark,
+  WatchProgress,
 } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
 import { authenticate, clearSessionCookies, requireCsrf } from "../lib/auth.js";
@@ -77,6 +78,7 @@ export function accountRouter({ config, storage }) {
         Playlist.deleteMany(mine),
         ChatMessage.deleteMany(mine),
         ViewMark.deleteMany(mine),
+        WatchProgress.deleteMany(mine),
         TranslationRun.deleteMany(mine),
         Content.deleteMany({ ownerId: user._id, status: { $in: DISPOSABLE } }),
         Upload.deleteMany({ ownerId: user._id }),

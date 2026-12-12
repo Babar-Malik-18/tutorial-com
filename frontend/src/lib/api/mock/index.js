@@ -83,7 +83,53 @@ export const catalog = {
       .slice(0, limit);
   },
   listByTutor: (tutorId) => courses.filter((c) => c.tutorId === tutorId),
+  listTutorIds: () => tutors.map((t) => t.id),
+  /** Tutor search (G11, M8-FE-1): tutors with published content, matched on name or headline, most viewed first. */
+  async searchTutors(q = "") {
+    const terms = termsOf(q);
+    return tutors
+      .map((t) => ({ ...t, ...tutorTotals(t.id) }))
+      .filter((t) => t.videoCount + t.courseCount > 0 && terms.every((term) => `${t.name} ${t.headline}`.toLowerCase().includes(term)))
+      .toSorted((a, b) => b.views - a.views);
+  },
+  /** A Tutor's public profile (G11), or null when there is no such Tutor. */
+  async getTutorProfile(tutorId) {
+    const tutor = catalog.getTutor(tutorId);
+    if (!tutor) return null;
+    const totals = tutorTotals(tutorId);
+    return { ...tutor, ...totals, publishedCount: totals.videoCount + totals.courseCount };
+  },
+  async listTutorContent(tutorId) {
+    return { courses: catalog.listByTutor(tutorId), videos: publishedVideos().filter((v) => v.tutorId === tutorId) };
+  },
+  /** Search-box suggestions (M8-FE-1): matching course and video titles, then tutor names. */
+  async suggest(q = "") {
+    const terms = termsOf(q);
+    if (!terms.length) return EMPTY_LIST;
+    const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
+    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0 }))]
+      .filter((c) => matches(c.title))
+      .toSorted((a, b) => b.views - a.views)
+      .slice(0, 6)
+      .map(({ views: _views, ...item }) => item);
+    const people = tutors.filter((t) => matches(t.name)).slice(0, 2).map((t) => ({ kind: "tutor", id: t.id, title: t.name }));
+    return [...content, ...people];
+  },
 };
+
+const termsOf = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+/** Published standalone videos in this browser's review workflow (the demo has no server-side video list). */
+const publishedVideos = () => review.listSubmissions().filter((s) => s.type === "Video" && s.status === "Published");
+function tutorTotals(tutorId) {
+  const own = courses.filter((c) => c.tutorId === tutorId);
+  const videos = publishedVideos().filter((v) => v.tutorId === tutorId);
+  return {
+    courseCount: own.length,
+    videoCount: videos.length,
+    views: own.reduce((n, c) => n + (c.views ?? 0), 0) + videos.reduce((n, v) => n + (v.views ?? 0), 0),
+    students: own.reduce((n, c) => n + (c.enrolledCount ?? 0), 0),
+  };
+}
 
 /* ───────────── Authentication (M1, demo only) ───────────── */
 

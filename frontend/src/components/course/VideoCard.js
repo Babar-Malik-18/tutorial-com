@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { formatCount, formatDuration } from "@/lib/format";
 import { Avatar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
+import { TutorLink } from "@/components/tutor/TutorLink";
 
 /** A standalone video's thumbnail (or a placeholder in its category's colour), with its length in the corner. */
 export function VideoThumb({ video, className }) {
@@ -39,7 +40,9 @@ export function VideoCard({ video }) {
               {video.title}
             </Link>
           </h3>
-          <p className="mt-0.5 text-body-md text-muted">{tutor?.name ?? video.tutorName}</p>
+          <p className="mt-0.5 text-body-md text-muted">
+            <TutorLink tutorId={video.tutorId} name={tutor?.name ?? video.tutorName} />
+          </p>
           <p className="text-caption-md text-muted">
             {formatCount(video.views ?? 0)} views{category ? ` · ${category.name}` : ""}
           </p>

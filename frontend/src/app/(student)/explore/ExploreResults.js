@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SearchX } from "lucide-react";
 import { api } from "@/lib/api";
-import { useCatalogSearch, useSubmissions } from "@/lib/hooks";
+import { useCatalogSearch, useSubmissions, useTutorSearch } from "@/lib/hooks";
 import { pluralize } from "@/lib/format";
 import { Chip } from "@/components/ui/interactive";
 import { SelectField } from "@/components/ui/Field";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
 import { VideoCard } from "@/components/course/VideoCard";
+import { TutorCard } from "@/components/tutor/TutorCard";
 
 const SORT_OPTIONS = [
   { value: "relevance", label: "Most relevant" },
@@ -49,6 +50,7 @@ export function ExploreResults() {
     [submissions, filters.category, needle],
   );
   const { courses: results, videos, total, loading, error, more } = useCatalogSearch(filters, { fixtureVideos });
+  const { tutors } = useTutorSearch(filters.q);
   const categories = api.catalog.listCategories();
 
   const update = (changes) => {
@@ -107,6 +109,19 @@ export function ExploreResults() {
           </>
         )}
       </p>
+
+      {tutors.length > 0 && (
+        <section aria-labelledby="explore-tutors" className="mb-8">
+          <h2 id="explore-tutors" className="mb-4 text-headline-md">
+            Tutors
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {tutors.slice(0, 6).map((tutor) => (
+              <TutorCard key={tutor.id} tutor={tutor} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {error ? (
         <Alert tone="danger" title="The search could not be completed">{error} Check that the server is running, then try again.</Alert>

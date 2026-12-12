@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activity, askTutor, auth, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
+import { activity, askTutor, auth, catalog, learning, notifications, payments, preferences, profiles, review, settings, subtitles, tutorApplications } from "@/lib/api/mock";
+import { relatedVideos } from "@/components/watch/UpNext";
 import { writeKey } from "@/lib/storage/localStore";
 import { readKey } from "@/lib/storage/localStore";
 import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
@@ -355,5 +356,28 @@ describe("AskTutor reply language and recommendations (M6-FE-5, M6-FE-9)", () =>
     await expect(askTutor.ask("u-lang", lesson, { question: "Hi", language: "xx" })).rejects.toMatchObject({ code: "UNSUPPORTED_LANGUAGE" });
     expect(askTutor.recommend("modern-javascript-deep-dive").length).toBeGreaterThan(0);
     expect(askTutor.recommend(undefined)).toEqual([]);
+  });
+});
+
+describe("mock tutor profiles, search and suggestions (G11, M8-FE-1)", () => {
+  it("finds tutors by name, builds a profile with totals, and suggests titles and tutors", async () => {
+    const found = await catalog.searchTutors("alan");
+    expect(found.map((t) => t.id)).toEqual(["t-alan-smith"]);
+    const profile = await catalog.getTutorProfile("t-alan-smith");
+    expect(profile).toMatchObject({ name: "Dr. Alan Smith", courseCount: (await catalog.listTutorContent("t-alan-smith")).courses.length });
+    expect(profile.views).toBeGreaterThan(0);
+    expect(await catalog.getTutorProfile("t-nobody")).toBeNull();
+    expect(await catalog.suggest("")).toEqual([]);
+    const suggestions = await catalog.suggest("python");
+    expect(suggestions.length).toBeGreaterThan(0);
+    expect(suggestions.every((s) => ["course", "video", "tutor"].includes(s.kind))).toBe(true);
+  });
+});
+
+describe("Up next ranking", () => {
+  it("puts the same language first, then the same tutor, then the most viewed, and leaves out the current video", () => {
+    const current = { id: "v0", categoryId: "python", tutorId: "t1" };
+    const videos = [current, { id: "a", categoryId: "java", tutorId: "t1", views: 50 }, { id: "b", categoryId: "python", tutorId: "t2", views: 1 }, { id: "c", categoryId: "php", tutorId: "t2", views: 99 }, { id: "d", categoryId: "python", tutorId: "t1", views: 0 }];
+    expect(relatedVideos(current, videos).map((v) => v.id)).toEqual(["d", "b", "a", "c"]);
   });
 });

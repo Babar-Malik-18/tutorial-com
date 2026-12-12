@@ -94,7 +94,7 @@ async function explainFailure(src) {
   }
 }
 
-export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, controllerRef, theater, onTheater, emptyMessage }) {
+export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage }) {
   const [prefs, setPrefs] = usePlayerPrefs();
   const demoMode = !src && !emptyMessage;
   const demo = useDemoClock(durationHint);
@@ -225,9 +225,24 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
     }
   };
   const lastSaved = useRef(0);
+  // Watch time (M9-FE-2): seconds actually played, not the furthest point reached, so skipping ahead does not count.
+  const played = useRef({ last: null, seconds: 0, reported: 0 });
+  const trackWatched = (v, ended = false) => {
+    if (!onWatched || !(v.duration > 0)) return;
+    const p = played.current;
+    const step = p.last === null ? 0 : v.currentTime - p.last;
+    if (step > 0 && step < 2) p.seconds += step; // a bigger jump is a seek
+    p.last = v.currentTime;
+    const fraction = Math.min(1, p.seconds / v.duration);
+    if (fraction - p.reported >= 0.05 || (ended && fraction > p.reported)) {
+      p.reported = fraction;
+      onWatched(fraction);
+    }
+  };
   const onTimeUpdate = () => {
     sync();
     const v = videoRef.current;
+    if (v) trackWatched(v);
     if (!v || !mediaId || Math.abs(v.currentTime - lastSaved.current) < 5) return;
     lastSaved.current = v.currentTime;
     try {
@@ -238,6 +253,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   };
   const onEnded = () => {
     sync();
+    if (videoRef.current) trackWatched(videoRef.current, true);
     if (mediaId) window.localStorage.removeItem(resumeKey(mediaId));
   };
 

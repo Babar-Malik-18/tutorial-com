@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
+import { HeaderSearch } from "./HeaderSearch";
 import { cn } from "@/lib/cn";
 
 function matches(pathname, path) {
@@ -95,29 +96,6 @@ function SidebarNav({ area, pathname, onNavigate }) {
         </div>
       )}
     </nav>
-  );
-}
-
-function HeaderSearch() {
-  const router = useRouter();
-  const onSubmit = (event) => {
-    event.preventDefault();
-    const q = new FormData(event.currentTarget).get("q")?.toString().trim() ?? "";
-    router.push(q ? `/explore?q=${encodeURIComponent(q)}` : "/explore");
-  };
-  return (
-    <form role="search" onSubmit={onSubmit} className="mx-auto hidden w-full max-w-xl md:block">
-      <label htmlFor="header-search" className="sr-only">
-        Search courses
-      </label>
-      <div className="flex h-10 items-center rounded-full border border-line bg-page pr-1 pl-4 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-        <Search className="size-4 text-muted" aria-hidden="true" />
-        <input id="header-search" name="q" type="search" placeholder="Search programming courses…" className="h-full flex-1 bg-transparent px-3 text-body-md text-ink outline-none placeholder:text-subtle" />
-        <button type="submit" className="h-8 rounded-full bg-neutral-bg px-4 text-body-md font-medium text-ink hover:bg-line">
-          Search
-        </button>
-      </div>
-    </form>
   );
 }
 

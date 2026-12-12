@@ -11,6 +11,7 @@ import { Alert, Avatar, Card, EmptyState, Skeleton } from "@/components/ui/displ
 import { CourseCard } from "@/components/course/CourseCard";
 import { CourseEnrollment } from "@/components/course/EnrollPanel";
 import { InDevelopment } from "@/components/ui/InDevelopment";
+import { TutorLink } from "@/components/tutor/TutorLink";
 
 /** Course detail, paid and free (D01, D02): SRS M5-FE-1, M10-FE-1, M8-FE-5. */
 export function CourseDetail({ courseId }) {
@@ -63,7 +64,9 @@ export function CourseDetail({ courseId }) {
         <div className="mt-4 flex items-center gap-3">
           <Avatar name={tutor.name} className="bg-white text-navy" />
           <div>
-            <p className="font-semibold">{tutor.name}</p>
+            <p className="font-semibold">
+              <TutorLink tutorId={course.tutorId} name={tutor.name} className="hover:text-white" />
+            </p>
             <p className="text-caption-md text-white/75">
               {tutor.headline ? `${tutor.headline} · ` : ""}{formatCount(course.enrolledCount)} students
             </p>
@@ -106,7 +109,9 @@ export function CourseDetail({ courseId }) {
         <div className="flex gap-4">
           <Avatar name={tutor.name} size="lg" />
           <div>
-            <p className="text-headline-sm">{tutor.name}</p>
+            <p className="text-headline-sm">
+              <TutorLink tutorId={course.tutorId} name={tutor.name} />
+            </p>
             {tutor.headline && <p className="text-body-md text-muted">{tutor.headline}</p>}
             {tutor.bio && <p className="mt-3 text-body-md text-body">{tutor.bio}</p>}
           </div>
