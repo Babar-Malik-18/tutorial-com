@@ -27,6 +27,8 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       STATIC_EXPORT: "true"
       NEXT_PUBLIC_API_MODE: mock
+      # Public demo: only the Student account signs in (no Tutor, Checker or Admin areas).
+      NEXT_PUBLIC_DEMO_STUDENT_ONLY: "true"
       NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
     steps:
       - name: Check out repository

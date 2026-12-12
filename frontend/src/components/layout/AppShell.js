@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeftRight, GraduationCap, LogOut, Menu, Plus, Search, Settings, User, X } from "lucide-react";
+import { ArrowLeftRight, BookOpen, Clapperboard, GraduationCap, LogOut, Menu, Plus, Search, Settings, Upload, User, X } from "lucide-react";
 import { Logo } from "./Logo";
 import { navigation, areaLabels } from "./navigation";
 import { Avatar, Badge } from "@/components/ui/display";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { NotificationBell } from "./NotificationBell";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
+import { writeKey } from "@/lib/storage/localStore";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
 import { HeaderSearch } from "./HeaderSearch";
@@ -23,7 +24,7 @@ function matches(pathname, path) {
 
 /**
  * The one link that is current: the page link with the longest path that contains the current page, so the area's dashboard
- * is not also lit on its sub-pages. In-page anchors (/admin#approvals) are shortcuts, never the current page.
+ * is not also lit on its sub-pages. In-page anchors (#section) are shortcuts, never the current page.
  */
 function currentHref(items, pathname) {
   return items
@@ -31,20 +32,24 @@ function currentHref(items, pathname) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
-function SidebarNav({ area, pathname, onNavigate }) {
+/** Remembers whether the desktop sidebar is collapsed to an icon rail (like YouTube's mini guide). */
+const SIDEBAR_KEY = "tutorial-com:sidebar-collapsed";
+
+function SidebarNav({ area, pathname, onNavigate, mini = false }) {
   const { ready, user } = useSession();
   const guest = ready && !user;
   // Visitors see only public pages; personal ones would only send them to the sign-in page.
   const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
   const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
-    <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className="flex flex-col gap-4 p-3">
+    <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className={cn("flex flex-col", mini ? "gap-2 p-1.5" : "gap-4 p-3")}>
       {sections.map((section, i) => (
-        <div key={section.title ?? i} className={cn(i > 0 && "border-t border-line pt-4")}>
-          {section.title && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
+        <div key={section.title ?? i} className={cn(i > 0 && (mini ? "border-t border-line pt-2" : "border-t border-line pt-4"))}>
+          {section.title && !mini && <p className="px-3 pb-2 text-caption-sm font-semibold tracking-wide text-subtle uppercase">{section.title}</p>}
           <ul className="flex flex-col gap-0.5">
             {section.items.map((item) => {
               const Icon = item.icon;
+              if (item.soon && mini) return null;
               if (item.soon) {
                 return (
                   <li key={item.label}>
@@ -67,13 +72,15 @@ function SidebarNav({ area, pathname, onNavigate }) {
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
+                    title={mini ? item.label : undefined}
                     className={cn(
-                      "flex items-center gap-3 rounded-control px-3 py-2 text-body-md transition-colors",
+                      "rounded-control transition-colors",
+                      mini ? "flex flex-col items-center gap-1 px-1 py-2.5 text-center text-[11px] leading-tight" : "flex items-center gap-3 px-3 py-2 text-body-md",
                       active ? "bg-primary-soft font-semibold text-primary" : "text-body hover:bg-neutral-bg hover:text-ink",
                     )}
                   >
-                    <Icon className="size-5" aria-hidden="true" />
-                    {item.label}
+                    <Icon className="size-5 shrink-0" aria-hidden="true" />
+                    <span className={cn(mini && "line-clamp-2 w-full break-words")}>{item.label}</span>
                   </Link>
                 </li>
               );
@@ -81,7 +88,7 @@ function SidebarNav({ area, pathname, onNavigate }) {
           </ul>
         </div>
       ))}
-      {guest && area === "student" && (
+      {guest && area === "student" && !mini && (
         <div className="rounded-card border border-line bg-neutral-bg p-3">
           <p className="text-body-md font-semibold text-ink">Learn with an account</p>
           <p className="mt-1 text-caption-md text-muted">Sign in to enroll, track your progress, save playlists and ask AskTutor about lessons.</p>
@@ -101,13 +108,8 @@ function SidebarNav({ area, pathname, onNavigate }) {
 
 const NO_PROFILE = {};
 
-function UserMenu() {
-  const { user, activeMode, switchMode, hasRole } = useSession();
-  const router = useRouter();
-  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
+/** Closes a popup menu on an outside click or Escape. */
+function useDismiss(open, setOpen, ref) {
   useEffect(() => {
     if (!open) return;
     const onPointer = (e) => {
@@ -120,7 +122,60 @@ function UserMenu() {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open]);
+  }, [open, setOpen, ref]);
+}
+
+const CREATE_OPTIONS = [
+  { href: "/studio/new?type=video", icon: Upload, label: "Upload a video", text: "One standalone lesson" },
+  { href: "/studio/new?type=course", icon: BookOpen, label: "Create a course", text: "Sections of lessons" },
+  { href: "/studio", icon: Clapperboard, label: "Open Tutor Studio", text: "Dashboard, content and earnings" },
+];
+
+/** The header "Create" menu for Tutors (H01): each choice opens its form directly, in Tutor mode. */
+function CreateMenu() {
+  const { switchMode } = useSession();
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useDismiss(open, setOpen, ref);
+  return (
+    <div className="relative hidden sm:block" ref={ref}>
+      <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu">
+        <Plus className="size-4" aria-hidden="true" />
+        Create
+      </Button>
+      {open && (
+        <div role="menu" aria-label="Create" className="absolute right-0 z-50 mt-2 w-72 rounded-card border border-line bg-surface p-2 shadow-overlay">
+          {CREATE_OPTIONS.map(({ href, icon: Icon, label, text }) => (
+            <Link
+              key={href}
+              href={href}
+              role="menuitem"
+              onClick={() => {
+                switchMode("tutor");
+                setOpen(false);
+              }}
+              className="flex items-start gap-3 rounded-control px-3 py-2.5 hover:bg-neutral-bg"
+            >
+              <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+              <span>
+                <span className="block text-body-md font-medium text-ink">{label}</span>
+                <span className="block text-caption-md text-muted">{text}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserMenu() {
+  const { user, activeMode, switchMode, hasRole } = useSession();
+  const router = useRouter();
+  const profile = useStoredValue(api.profiles.key(user.id), NO_PROFILE);
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useDismiss(open, setOpen, ref);
 
   // Signing out is confirmed on its own page (A08, M1-FE-5).
   const onSignOut = () => {
@@ -202,6 +257,7 @@ export function AppShell({ area, children }) {
   const pathname = usePathname();
   const { user, ready, hasRole } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const collapsed = useStoredValue(SIDEBAR_KEY, false) === true;
   const closeDrawer = () => setDrawerOpen(false);
 
   useEffect(() => {
@@ -219,6 +275,16 @@ export function AppShell({ area, children }) {
         Skip to content
       </a>
       <header className="sticky top-0 z-40 flex h-header items-center gap-1 border-b border-line bg-surface px-3 sm:gap-3 sm:px-4">
+        <button
+          type="button"
+          onClick={() => writeKey(SIDEBAR_KEY, !collapsed)}
+          className="hidden rounded-control p-2 text-body hover:bg-neutral-bg lg:inline-flex"
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          aria-expanded={!collapsed}
+          aria-controls="desktop-sidebar"
+        >
+          <Menu className="size-5" aria-hidden="true" />
+        </button>
         <button
           type="button"
           onClick={() => setDrawerOpen(true)}
@@ -244,12 +310,7 @@ export function AppShell({ area, children }) {
               <Search className="size-5" aria-hidden="true" />
             </Link>
           )}
-          {area === "student" && hasRole("tutor") && (
-            <Button href="/studio" variant="secondary" size="sm" className="hidden sm:inline-flex">
-              <Plus className="size-4" aria-hidden="true" />
-              Create
-            </Button>
-          )}
+          {ready && user && hasRole("tutor") && (area === "student" || area === "tutor") && <CreateMenu />}
           {ready && user && <NotificationBell />}
           {ready && user && <UserMenu />}
           {ready && !user && (
@@ -266,8 +327,11 @@ export function AppShell({ area, children }) {
       </header>
 
       <div className="flex">
-        <aside className="sticky top-header hidden h-[calc(100vh-var(--spacing-header))] w-sidebar shrink-0 overflow-y-auto border-r border-line bg-surface lg:block">
-          <SidebarNav area={area} pathname={pathname} />
+        <aside
+          id="desktop-sidebar"
+          className={cn("sticky top-header hidden h-[calc(100vh-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
+        >
+          <SidebarNav area={area} pathname={pathname} mini={collapsed} />
         </aside>
 
         {drawerOpen && (

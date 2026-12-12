@@ -6,27 +6,33 @@ import { useAllPayments, useCatalog } from "@/lib/hooks";
 import { formatDate, formatPrice } from "@/lib/format";
 import { Alert, Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
+import { useState } from "react";
+import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
 /** Admin payments list, read-only (K08, M10-FE-2). Refunds and other actions are not defined, so none are offered. */
 export function PaymentsList() {
   useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const payments = useAllPayments(user);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const rows = payments.filter((p) => matchesText(query, p.buyerName, api.catalog.getCourse(p.courseId)?.title) && (!status || p.status === status));
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Payments" description="Recorded course payment transactions and their status." />
       {api.payments.available === false ? (
-        <Alert tone="info" title="Payments are not connected yet" className="mb-6">
-          No payment provider is configured, so no payment has been made and none is listed. Nothing here is sample data. Refunds, cancellations and the provider are undecided (SRS TBD-03).
+        <Alert tone="info" title="Card payments are not switched on yet" className="mb-6">
+          No payment provider is connected, so no payments have been taken. Course payments appear here as soon as payments are switched on.
         </Alert>
       ) : (
-        <Alert tone="warning" title="Demo feature, read-only" className="mb-6">
-          Sandbox card payments from this browser plus labeled sample rows. No real payments. Refunds, cancellations and the payment provider are undecided (SRS TBD-03), so there are no actions here.
+        <Alert tone="info" title="Demo payments" className="mb-6">
+          Sandbox card payments made in this demo plus labeled sample rows. No real money moves.
         </Alert>
       )}
+      <FilterBar search={{ value: query, onChange: setQuery, label: "Search payments", placeholder: "Student or course" }} filters={[{ id: "status", label: "Status", value: status, onChange: setStatus, options: [{ value: "", label: "Any status" }, { value: "Success", label: "Success" }, { value: "Failed", label: "Failed" }] }]} shown={rows.length} total={payments.length} />
       <DataTable
         caption="Payment transactions"
-        rows={payments}
+        rows={rows}
         empty="No payments recorded yet."
         columns={[
           { key: "date", header: "Date", render: (p) => formatDate(p.createdAt) },

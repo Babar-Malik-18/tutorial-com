@@ -31,7 +31,10 @@ const wired = {
   uploads: httpUploads,
   askTutor: httpAskTutor,
   /** Tutor analytics counted on the server from stored records, own content only (M9-FE-2, M9-FE-5). */
-  analytics: { tutor: () => request("/analytics/tutor") },
+  /** Tutor analytics (M9-FE-2). days: 7, 30 or 90; contentId narrows views per day to one published item. */
+  analytics: {
+    tutor: (_tutorId, { days = 30, contentId } = {}) => request(`/analytics/tutor?days=${days}${contentId ? `&contentId=${encodeURIComponent(contentId)}` : ""}`),
+  },
   /**
    * Money (M10). No payment provider is configured, so no payment can exist: purchases are refused, and the lists are
    * empty. The sample rows the demo mode shows are never used here. Real payments and withdrawals come with the provider.
@@ -70,6 +73,15 @@ const wired = {
   /** The Admin's user list is the real accounts (M1-FE-4, K05), filled at sign-in. */
   users: {
     list: (actor) => (actor?.roles?.includes("admin") ? readKey(cacheKey("adminusers"), EMPTY_LIST) : EMPTY_LIST),
+    /** Suspend (with a reason) or reactivate an account (K07). The server refuses Administrator accounts. */
+    suspend: async (userId, reason) => {
+      await request(`/admin/users/${encodeURIComponent(userId)}/suspend`, { method: "POST", body: { reason } });
+      await refresh.adminUsers();
+    },
+    reactivate: async (userId) => {
+      await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST" });
+      await refresh.adminUsers();
+    },
   },
   hydrate,
   auth: {

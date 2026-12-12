@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "./helpers";
 
-const MOCK_LABEL = /Demo feature with provisional figures|Demo feature, read-only/;
+const MOCK_LABEL = /^Demo payments$/;
 
 test.describe("M10 access control", () => {
   test("guests are sent to sign in", async ({ page }) => {
@@ -11,7 +11,12 @@ test.describe("M10 access control", () => {
 
   test("a Student cannot open Tutor or Admin finance screens", async ({ page }) => {
     await signIn(page, "student");
-    for (const path of ["/studio/earnings", "/studio/withdrawals", "/admin/withdrawals", "/admin/payments", "/admin/users"]) {
+    for (const path of ["/studio/earnings", "/studio/withdrawals", "/studio/monetization"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name: "The Tutor Studio is for tutors" })).toBeVisible(); // explains how to apply
+      await expect(page.getByRole("link", { name: "Apply to become a tutor" })).toBeVisible();
+    }
+    for (const path of ["/admin/withdrawals", "/admin/payments", "/admin/users"]) {
       await page.goto(path);
       await expect(page.getByText("You don't have access to this area")).toBeVisible();
     }
@@ -30,13 +35,13 @@ test.describe("M10 access control", () => {
 });
 
 test.describe("Tutor earnings and withdrawals", () => {
-  test("earnings page is labeled provisional and lists only the tutor's payments", async ({ page }) => {
+  test("earnings page is labeled as demo payments and lists only the tutor's payments", async ({ page }) => {
     const errors = watchErrors(page);
     await signIn(page, "tutor");
     await page.goto("/studio/earnings");
     await expect(page.getByText(MOCK_LABEL)).toBeVisible();
     await expect(page.getByRole("heading", { name: /Monetization eligibility/ })).toBeVisible();
-    await expect(page.getByText("Provisional", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/^(Eligible|Not yet eligible)$/).first()).toBeVisible();
     const table = page.getByRole("table", { name: "Payments on your courses" });
     await expect(table.getByText("Sample data").first()).toBeVisible();
     await expect(table.getByText("Java Object-Oriented Programming")).toHaveCount(0); // another tutor's course

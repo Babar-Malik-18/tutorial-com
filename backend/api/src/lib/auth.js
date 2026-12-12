@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { User } from "../models/index.js";
-import { forbidden, unauthorized } from "./errors.js";
+import { ApiError, forbidden, unauthorized } from "./errors.js";
 import { verifyAccessToken } from "./security.js";
 
 export const ACCESS_COOKIE = "access";
@@ -62,6 +62,7 @@ export function authenticate(config) {
       const user = await User.findById(payload.sub);
       if (!user) return next(unauthorized());
       if ((payload.sv ?? 0) !== (user.sessionVersion ?? 0)) return next(unauthorized("You were signed out. Sign in again."));
+      if (user.suspendedAt) return next(suspendedError());
       req.user = user;
       next();
     } catch (error) {
@@ -82,3 +83,6 @@ export function requireCsrf(req, _res, next) {
 }
 
 export const publicUser = (user) => ({ id: String(user._id), name: user.name, email: user.email, roles: user.roles, tutorId: user.tutorId, emailVerified: user.emailVerified });
+
+/** A suspended account (K07) is refused everywhere: sign-in, Google, session refresh and every authenticated request. */
+export const suspendedError = () => new ApiError(403, "ACCOUNT_SUSPENDED", "This account is suspended. Contact the administrator if you think this is a mistake.");

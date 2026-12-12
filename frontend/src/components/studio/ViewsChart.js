@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { formatCount } from "@/lib/format";
+import { Pagination, usePage } from "@/components/ui/Table";
+
+const TABLE_PAGE = 7; // one week per page, newest first
 
 const dayLabel = (day, opts = { month: "short", day: "numeric" }) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { ...opts, timeZone: "UTC" });
 
@@ -23,6 +26,8 @@ export function ViewsChart({ days }) {
   const top = niceMax(Math.max(...days.map((d) => d.views)));
   const ticks = [top, top / 2, 0];
   const shown = active === null ? null : days[active];
+  const newestFirst = days.slice().reverse();
+  const [page, setPage] = usePage(newestFirst.length, TABLE_PAGE);
 
   return (
     <figure className="m-0">
@@ -94,7 +99,7 @@ export function ViewsChart({ days }) {
             </tr>
           </thead>
           <tbody>
-            {days.map((d) => (
+            {newestFirst.slice(page * TABLE_PAGE, page * TABLE_PAGE + TABLE_PAGE).map((d) => (
               <tr key={d.day} className="border-b border-line/60">
                 <td className="py-1">{dayLabel(d.day, { weekday: "short", month: "short", day: "numeric" })}</td>
                 <td className="py-1 text-right tabular-nums">{d.views}</td>
@@ -102,7 +107,30 @@ export function ViewsChart({ days }) {
             ))}
           </tbody>
         </table>
+        <Pagination page={page} pageSize={TABLE_PAGE} total={newestFirst.length} onPage={setPage} label="Views per day pages" className="mt-2 max-w-sm" />
       </details>
     </figure>
+  );
+}
+
+export const RANGES = [7, 30, 90];
+
+/** Chooses how many days of views to show (M9-FE-2): a small segmented control, one choice at a time. */
+export function RangePicker({ value, onChange, className = "" }) {
+  return (
+    <div role="radiogroup" aria-label="Date range" className={`inline-flex rounded-control border border-line bg-page p-0.5 ${className}`}>
+      {RANGES.map((days) => (
+        <button
+          key={days}
+          type="button"
+          role="radio"
+          aria-checked={value === days}
+          onClick={() => onChange(days)}
+          className={`rounded-[8px] px-3 py-1 text-caption-md font-semibold transition-colors ${value === days ? "bg-surface text-ink shadow-card-hover" : "text-muted hover:text-ink"}`}
+        >
+          {days} days
+        </button>
+      ))}
+    </div>
   );
 }

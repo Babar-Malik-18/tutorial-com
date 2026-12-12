@@ -6,7 +6,7 @@ import { resetPolicy, savePolicy } from "@/lib/monetization";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
-import { createFinanceApi } from "./finance";
+import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
@@ -221,6 +221,7 @@ export const auth = {
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
     if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+    if (suspensions()[user.id]) throw new ApiError("ACCOUNT_SUSPENDED", "This account is suspended. Contact the administrator if you think this is a mistake.");
     account.activity.record(user.id, "Signed in");
     return user;
   },
@@ -323,7 +324,7 @@ export const tutorApplications = {
     };
     writeKey(APPS_KEY, [application, ...readKey(APPS_KEY, EMPTY_LIST)]);
     account.activity.record(user.id, "Submitted a Tutor application");
-    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin#applications" });
+    notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin/applications" });
     return application;
   },
   /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
@@ -514,7 +515,7 @@ export const review = {
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
       notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
-      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin#approvals" });
+      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
     }
     return record;
   },
@@ -573,7 +574,7 @@ export const review = {
       checkerComments: input.comments.trim(),
       reviewedAt: new Date().toISOString(),
     });
-    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+    notify(adminIds(), { category: "content", title: `Review recommendation received: ${current.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
   },
   /** Edit published content (M3-FE-8): the open revision, or a new Draft copy. The published version stays live meanwhile. */
   async revise(tutorId, submissionId) {
@@ -766,7 +767,8 @@ export const policy = {
  * null, so the dashboard shows it as not recorded instead of a made-up zero.
  */
 export const analytics = {
-  async tutor(tutorId) {
+  // The demo records no views per day, so the range and item options change nothing here.
+  async tutor(tutorId, _options) {
     const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
     const sum = (key) => items.reduce((total, r) => total + r[key], 0);
     return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };

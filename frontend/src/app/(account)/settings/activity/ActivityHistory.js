@@ -15,7 +15,7 @@ export function ActivityHistory() {
     <Card className="p-5 sm:p-6">
       <h2 className="text-headline-sm">Activity history</h2>
       <Alert tone="info" className="mt-3">
-        Only your own account activity from this browser is listed. The events shown are provisional until a logging policy is approved.
+        Security-relevant events on your account, such as sign-ins, password and email changes. Only you can see this list.
       </Alert>
       {events.length === 0 ? (
         <p className="mt-4 text-body-md text-muted">No activity has been recorded yet.</p>

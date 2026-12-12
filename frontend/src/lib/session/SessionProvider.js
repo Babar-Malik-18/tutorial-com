@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useEffect } from "react";
-import { api } from "@/lib/api";
+import { api, API_MODE } from "@/lib/api";
 import { useIsClient, useStoredValue } from "@/lib/hooks";
 import { writeKey } from "@/lib/storage/localStore";
 
@@ -29,6 +29,11 @@ export function SessionProvider({ children }) {
   useEffect(() => {
     if (!session) return;
     const fresh = api.auth.findUser(session.user.id);
+    // Demo (mock) only: an account that no longer exists, such as a staff account in the student-only public demo, is signed out.
+    if (!fresh && API_MODE === "mock") {
+      writeKey(SESSION_KEY, null);
+      return;
+    }
     if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId || fresh.name !== session.user.name)) {
       writeKey(SESSION_KEY, { user: fresh, activeMode: fresh.roles.includes(session.activeMode) ? session.activeMode : "student" });
     }

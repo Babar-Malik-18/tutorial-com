@@ -38,8 +38,7 @@ export function savePolicy(values) {
 
 export const resetPolicy = () => writeKey(POLICY_KEY, null);
 
-export const PROVISIONAL_NOTE = "Pending supervisor approval";
-export const MOCK_NOTE = "Mock data only. No real payment, transfer or financial transaction takes place.";
+export const MOCK_NOTE = "This demo uses sandbox card payments and sample data. No real money moves.";
 
 /** Withdrawal statuses (M10-FE-8/9). "Approved" does not mean funds were sent (M10-FE-9). */
 export const WITHDRAWAL_STATUSES = ["Pending", "Approved", "Rejected"];

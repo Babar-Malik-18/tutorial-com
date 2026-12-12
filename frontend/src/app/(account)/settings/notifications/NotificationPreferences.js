@@ -14,15 +14,19 @@ const CATEGORIES = [
 
 export function NotificationPreferences() {
   const { user } = useSession();
-  const [values, setValues] = useState({ ...api.settings.get(user.id).notifications });
+  const [values, setValues] = useState({ email: true, ...api.settings.get(user.id).notifications });
   return (
-    <SettingsForm title="Notifications" description="Choose which in-app notifications you receive. Email notifications aren't available yet." onSave={() => api.settings.save(user.id, "notifications", values)}>
+    <SettingsForm title="Notifications" description="Choose which notifications you receive in Tutorial.com, and whether important ones also come by email." onSave={() => api.settings.save(user.id, "notifications", values)}>
       {CATEGORIES.map((c) => (
         <div key={c.id}>
           <Checkbox label={c.label} checked={values[c.id]} onChange={(e) => setValues((v) => ({ ...v, [c.id]: e.target.checked }))} />
           <p className="ml-6 text-caption-md text-muted">{c.hint}</p>
         </div>
       ))}
+      <div className="mt-2 border-t border-line pt-4">
+        <Checkbox label="Also email me important updates" checked={values.email !== false} onChange={(e) => setValues((v) => ({ ...v, email: e.target.checked }))} />
+        <p className="ml-6 text-caption-md text-muted">Publication decisions, Tutor application results and account changes, sent to {user.email}. Only for the categories switched on above.</p>
+      </div>
     </SettingsForm>
   );
 }

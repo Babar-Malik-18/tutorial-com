@@ -17,7 +17,8 @@ const pictureBody = z.object({ dataUrl: z.string().max(2_000_000) });
 const sections = {
   preferences: z.object({ language: z.enum(PREF_LANGUAGES, "Choose a supported language."), categories: z.array(z.enum(CATEGORY_IDS, "Choose only supported programming languages.")).max(CATEGORY_IDS.length) }).strict(),
   privacy: z.object({ profileVisible: z.boolean(), showLearning: z.boolean() }).strict(),
-  notifications: z.object({ content: z.boolean(), account: z.boolean(), course: z.boolean() }).strict(),
+  // email: also send important notifications by email. Optional, so a client that does not know it keeps the saved choice.
+  notifications: z.object({ content: z.boolean(), account: z.boolean(), course: z.boolean(), email: z.boolean().optional() }).strict(),
 };
 const SECTION_FIELD = { preferences: "preferences", privacy: "privacy", notifications: "notificationPrefs" };
 const SECTION_LOG = { preferences: "Updated content preferences", privacy: "Updated privacy settings", notifications: "Updated notification preferences" };
@@ -26,7 +27,7 @@ export const profileOf = (u) => ({ headline: u.headline ?? "", bio: u.bio ?? "",
 export const settingsOf = (u) => ({
   preferences: { language: u.preferences?.language ?? "en", categories: [...(u.preferences?.categories ?? [])] },
   privacy: { profileVisible: u.privacy?.profileVisible ?? true, showLearning: u.privacy?.showLearning ?? false },
-  notifications: { content: u.notificationPrefs?.content ?? true, account: u.notificationPrefs?.account ?? true, course: u.notificationPrefs?.course ?? true },
+  notifications: { content: u.notificationPrefs?.content ?? true, account: u.notificationPrefs?.account ?? true, course: u.notificationPrefs?.course ?? true, email: u.notificationPrefs?.email ?? true },
 });
 const notificationOf = (n) => ({ id: String(n._id), category: n.category, title: n.title, body: n.body, href: n.href, createdAt: n.createdAt.toISOString(), readAt: n.readAt ? n.readAt.toISOString() : null });
 
@@ -102,7 +103,8 @@ export function profileRouter({ config }) {
       const schema = sections[req.params.section];
       if (!schema) throw new ApiError(400, "VALIDATION_ERROR", "Unknown settings section.");
       const values = parse(schema, req.body);
-      req.user.set(SECTION_FIELD[req.params.section], values);
+      const keep = req.params.section === "notifications" && values.email === undefined ? { email: req.user.notificationPrefs?.email ?? true } : {};
+      req.user.set(SECTION_FIELD[req.params.section], { ...values, ...keep });
       await req.user.save();
       await recordActivity(req.user._id, SECTION_LOG[req.params.section]);
       ok(res, settingsOf(req.user));

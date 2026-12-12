@@ -238,7 +238,7 @@ export function contentRouter({ config }) {
     await c.save();
     if (input.submit) {
       await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
-      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin#approvals" });
+      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
       await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
     }
     ok(res, submissionOf(c), existing ? 200 : 201);
@@ -296,7 +296,7 @@ export function contentRouter({ config }) {
       if (admin && reason.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
       Object.assign(c, { previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
       await c.save();
-      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: reason, href: "/studio/content" });
+      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: reason, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed content “${c.title}”`);
       ok(res);
     }),
@@ -325,7 +325,7 @@ export function contentRouter({ config }) {
       Object.assign(c, { status: "WithChecker", checkerId: checker._id });
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
-      await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}` });
+      await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(c));
     }),
   );
@@ -346,7 +346,7 @@ export function contentRouter({ config }) {
         { returnDocument: "after" },
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
-      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin#approvals" });
+      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
       ok(res, submissionOf(updated));
     }),
   );
@@ -372,7 +372,7 @@ export function contentRouter({ config }) {
           if (!claimed) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
           original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now });
           await original.save();
-          await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content" });
+          await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content", email: true });
           await recordActivity(req.user._id, `Published changes to “${original.title}”`);
           return ok(res, submissionOf(original));
         }
@@ -389,9 +389,9 @@ export function contentRouter({ config }) {
       }
       const updated = await Content.findOneAndUpdate({ _id: c._id, status: "AwaitingAdmin" }, patch, { returnDocument: "after" });
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
-      if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio" });
-      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio" });
-      if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}` });
+      if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
+      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio", email: true });
+      if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(updated));
     }),
   );

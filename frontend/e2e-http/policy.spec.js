@@ -17,8 +17,8 @@ test("an Admin edits the monetization policy and a Tutor sees the saved values",
   await expect(tutor.getByText(/1\.2K qualified views/)).toBeVisible();
   await fresh.close();
 
-  await page.getByRole("button", { name: "Restore provisional values" }).click();
-  await expect(page.getByText("Restored the provisional values.")).toBeVisible();
+  await page.getByRole("button", { name: "Restore defaults" }).click();
+  await expect(page.getByText("Restored the default terms.")).toBeVisible();
   await signOut(page);
   expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
 });
@@ -29,7 +29,7 @@ test("the Admin's user list shows real accounts, and money screens show no inven
   await expect(page.getByRole("cell", { name: "Demo Student", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Dr. Alan Smith", exact: true })).toBeVisible();
   await page.goto("/admin/payments");
-  await expect(page.getByText("Payments are not connected yet")).toBeVisible();
+  await expect(page.getByText("Card payments are not switched on yet")).toBeVisible();
   await expect(page.getByText("Sample data", { exact: true })).toHaveCount(0);
   await page.goto("/admin/withdrawals");
   await expect(page.getByText("WD-SAMPLE-0001")).toHaveCount(0); // the demo mode's sample withdrawals never appear with the real API

@@ -6,7 +6,7 @@ test.describe("System settings and review criteria (K12, J04)", () => {
     const errors = watchErrors(page);
     await signIn(page, "admin");
     await page.goto("/admin/settings");
-    await expect(page.getByText("Pending supervisor approval").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Monetization policy" })).toBeVisible();
     await page.getByLabel("Tutor share (%)").fill("150");
     await page.getByRole("button", { name: "Save policy" }).click();
     await expect(page.getByText("Enter a whole percentage between 0 and 100.")).toBeVisible();
@@ -28,29 +28,44 @@ test.describe("System settings and review criteria (K12, J04)", () => {
     await signIn(page, "admin");
     await page.goto("/admin/settings");
     await expect(page.getByLabel("Tutor share (%)")).toHaveValue("60");
-    await page.getByRole("button", { name: "Restore provisional values" }).click();
+    await page.getByRole("button", { name: "Restore defaults" }).click();
     await expect(page.getByLabel("Tutor share (%)")).toHaveValue("70");
-    await expect(page.getByText("Restored the provisional values.")).toBeVisible();
+    await expect(page.getByText("Restored the default terms.")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
-  test("Checker sees the proposed review criteria, labeled as pending approval; other roles are refused", async ({ page }) => {
+  test("Checker sees the review criteria; other roles are refused", async ({ page }) => {
     await signIn(page, "checker");
     await page.goto("/checker/criteria");
     await expect(page.getByRole("heading", { name: "Review criteria" })).toBeVisible();
-    await expect(page.getByText("Proposed, pending supervisor approval")).toBeVisible();
+    await expect(page.getByText("Pending supervisor approval")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Technical accuracy" })).toBeVisible();
-    await expect(page.getByRole("listitem").filter({ hasText: "Documented decision" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Privacy and safety" })).toBeVisible();
     await page.goto("/admin/settings");
     await expect(page.getByText("You don't have access to this area")).toBeVisible();
   });
 
-  test("Admin can open a read-only user detail", async ({ page }) => {
+  test("Admin searches users, suspends one with a reason, and reactivates them (K07)", async ({ page }) => {
     await signIn(page, "admin");
     await page.goto("/admin/users");
-    await page.getByRole("button", { name: /View details for Demo Student/ }).click();
-    await expect(page.getByRole("dialog", { name: "User details" })).toContainText("student@demo.tutorial.com");
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByLabel("Search users").fill("demo student");
+    await expect(page.getByRole("table", { name: "Users" }).getByRole("row")).toHaveCount(2); // header + one match
+    await page.getByRole("button", { name: "Manage Demo Student" }).click();
+    const dialog = page.getByRole("dialog", { name: "Demo Student" });
+    await expect(dialog).toContainText("student@demo.tutorial.com");
+    await dialog.getByRole("button", { name: "Suspend account" }).click();
+    await expect(dialog.getByText(/at least 5 characters/)).toBeVisible(); // a reason is required
+    await dialog.getByLabel(/Reason for suspension/).fill("Repeated spam in lesson comments");
+    await dialog.getByRole("button", { name: "Suspend account" }).click();
+    await expect(page.getByText("Demo Student was suspended and signed out everywhere.")).toBeVisible();
+    await page.getByLabel("Search users").fill("");
+    await page.getByLabel("Status").selectOption("suspended");
+    await expect(page.getByRole("table", { name: "Users" }).getByText("Demo Student")).toBeVisible();
+    await page.getByRole("button", { name: "Manage Demo Student" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Reactivate account" }).click();
+    await expect(page.getByText("Demo Student was reactivated and can sign in again.")).toBeVisible();
+    await page.getByRole("button", { name: "Clear" }).click();
+    await page.getByRole("button", { name: "Manage Demo Administrator" }).click();
+    await expect(page.getByRole("dialog").getByRole("button", { name: /Suspend account/ })).toHaveCount(0); // Admins cannot be suspended
   });
 });

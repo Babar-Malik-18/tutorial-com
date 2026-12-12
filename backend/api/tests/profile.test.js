@@ -79,7 +79,7 @@ describe("profile and settings (M2-FE-1…7)", () => {
     await put("notifications", { content: true, account: false, course: true }).expect(200);
     await put("unknown", {}).expect(400);
     const settings = (await agent.get("/api/v1/settings").expect(200)).body.data;
-    expect(settings).toEqual({ preferences: { language: "ur", categories: ["python", "java"] }, privacy: { profileVisible: false, showLearning: true }, notifications: { content: true, account: false, course: true } });
+    expect(settings).toEqual({ preferences: { language: "ur", categories: ["python", "java"] }, privacy: { profileVisible: false, showLearning: true }, notifications: { content: true, account: false, course: true, email: true } });
   });
 
   it("hides private profiles from others but not from their owner (M2-FE-6)", async () => {

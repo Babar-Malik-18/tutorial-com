@@ -4,9 +4,9 @@ import { signIn, signOut, watchErrors } from "./helpers";
 const LEARN = "/courses/complete-python-masterclass/learn/complete-python-masterclass-s1-l1";
 const ROUTES = {
   student: ["/", "/explore", "/dashboard", "/my-courses", "/courses/complete-python-masterclass", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor"],
-  tutor: ["/studio", "/studio/new", "/studio/earnings", "/studio/withdrawals"],
+  tutor: ["/studio", "/studio/monetization", "/studio/new", "/studio/earnings", "/studio/withdrawals"],
   checker: ["/checker", "/checker/queue", "/checker/history"],
-  admin: ["/admin", "/admin/withdrawals", "/admin/payments", "/admin/users"],
+  admin: ["/admin", "/admin/approvals", "/admin/applications", "/admin/withdrawals", "/admin/payments", "/admin/users"],
 };
 
 for (const [role, paths] of Object.entries(ROUTES)) {
@@ -29,4 +29,17 @@ test("sign-in with a wrong role route shows access denied, and sign-out ends the
   await signOut(page);
   await page.goto("/checker");
   await expect(page).toHaveURL(/\/login/);
+});
+
+test("the desktop sidebar collapses to an icon rail and remembers it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/explore");
+  const nav = page.locator("#desktop-sidebar");
+  await page.getByRole("button", { name: "Collapse navigation" }).click();
+  await expect(nav).toHaveCSS("width", "84px");
+  await expect(nav.getByRole("link", { name: "Explore" })).toBeVisible(); // still labeled, as a compact rail
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Expand navigation" })).toBeVisible();
+  await page.getByRole("button", { name: "Expand navigation" }).click();
+  await expect(page.getByRole("button", { name: "Collapse navigation" })).toBeVisible();
 });

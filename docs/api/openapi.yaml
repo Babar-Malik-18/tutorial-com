@@ -251,8 +251,12 @@ paths:
       tags: [Analytics]
       summary: The signed-in Tutor's analytics for their own published content (M9-FE-2, M9-FE-5)
       description: Counted from stored records. averageProgress is null when nobody is enrolled. Videos have no enrollment fields.
+      parameters:
+        - { name: days, in: query, description: "Range of viewsByDay: 7, 30 (default) or 90", schema: { type: integer, enum: [7, 30, 90] } }
+        - { name: contentId, in: query, description: "Narrow viewsByDay to one of the Tutor's published items (404 otherwise)", schema: { type: string } }
       responses:
-        "200": { description: "{ items: [{ id, type, title, lessonCount, views, likes, comments, askTutorQuestions, enrollments?, completions?, averageProgress? }], totals }" }
+        "200": { description: "{ items: [{ id, type, title, lessonCount, views, averageWatchPercent, likes, comments, askTutorQuestions, enrollments?, completions?, averageProgress? }], viewsByDay: [{ day, views }], range, focus, totals }" }
+        "404": { description: contentId is not one of the Tutor's published items }
         "401": { description: Not signed in }
         "403": { description: Not a Tutor }
   /asktutor/status:
@@ -288,4 +292,8 @@ paths:
   /tutor-applications/{id}/decision:
     post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /admin/users:
-    get: { tags: [Admin], summary: All users (Admin; M1-FE-4), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    get: { tags: [Admin], summary: "All users with createdAt, suspendedAt and suspendReason (Admin; M1-FE-4)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /admin/users/{id}/suspend:
+    post: { tags: [Admin], summary: "Suspend an account with a reason (K07): ends its sessions, blocks sign-in, emails the user. Not for Administrator accounts. CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 5, maxLength: 300 } } } } } }, responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Already suspended } } }
+  /admin/users/{id}/reactivate:
+    post: { tags: [Admin], summary: "Reactivate a suspended account (K07). CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not suspended } } }

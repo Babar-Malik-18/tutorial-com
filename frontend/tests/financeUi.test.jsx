@@ -23,7 +23,7 @@ describe("finance screens are labeled mock features", () => {
     session.user = admin;
     const user = userEvent.setup();
     render(<WithdrawalQueue />);
-    expect(screen.getByText(/Demo feature with provisional figures/)).toBeInTheDocument();
+    expect(screen.getByText("Demo payments")).toBeInTheDocument();
     await user.click(screen.getAllByRole("button", { name: "Review" })[0]);
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(await screen.findByText("Choose a decision.")).toBeInTheDocument();
@@ -47,11 +47,11 @@ describe("finance screens are labeled mock features", () => {
     expect(screen.queryByRole("button", { name: /refund|suspend|remove/i })).toBeNull();
   });
 
-  it("Tutor submits a withdrawal and sees it Pending, with the minimum labeled provisional", async () => {
+  it("Tutor submits a withdrawal and sees it Pending, with the minimum shown", async () => {
     session.user = tutor;
     const user = userEvent.setup();
     render(<WithdrawalsView />);
-    expect(screen.getByText(/Minimum \$50\.00 \(provisional\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Minimum \$50\.00\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText(/Amount/), "10");
     await user.type(screen.getByLabelText(/Payout reference/), "Demo account");
     await user.click(screen.getByRole("button", { name: "Submit request" }));
@@ -62,10 +62,10 @@ describe("finance screens are labeled mock features", () => {
     await waitFor(() => expect(screen.getByText(/is Pending/)).toBeInTheDocument());
   });
 
-  it("Tutor earnings show only their own payments and a provisional eligibility label", () => {
+  it("Tutor earnings show only their own payments and their eligibility status", () => {
     session.user = tutor;
     render(<EarningsView />);
-    expect(screen.getAllByText("Provisional").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^(Eligible|Not yet eligible)$/).length).toBeGreaterThan(0);
     expect(screen.getByText("Payments on your courses", { selector: "caption" })).toBeInTheDocument();
   });
 });

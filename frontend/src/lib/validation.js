@@ -303,5 +303,7 @@ export function validatePrivacy(values) {
 }
 
 export function validateNotificationPrefs(values) {
-  return isBoolMap(values, NOTIFICATION_CATEGORIES) ? {} : { form: "Unsupported notification preference." };
+  // email (optional): also send important notifications by email.
+  const keys = values && typeof values === "object" && "email" in values ? [...NOTIFICATION_CATEGORIES, "email"] : NOTIFICATION_CATEGORIES;
+  return isBoolMap(values, keys) ? {} : { form: "Unsupported notification preference." };
 }

@@ -5,7 +5,7 @@ import nodemailer from "nodemailer";
  * - With SMTP_HOST configured, messages go out through nodemailer (any SMTP provider, or Mailpit locally).
  * - Without it, the development mailer only keeps the last messages in memory and nothing is sent. Both
  *   expose the same `send(message)`; the in-memory one also exposes `outbox` for tests and local development.
- * A message is `{ to, kind: "verify" | "reset" | "email-change" | "email-changed", code?, token?, newEmail? }`; the wording lives in `renderMessage`.
+ * A message is `{ to, kind: "verify" | "reset" | "email-change" | "email-changed" | "notification", code?, token?, newEmail?, title?, body?, href? }`; the wording lives in `renderMessage`.
  */
 
 const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
@@ -71,6 +71,16 @@ If you did not do this, use this link within 7 days to restore this address and 
 
 ${undo}`,
       html: layout({ heading: "Your email address was changed", intro: `Your Tutorial.com account now uses ${message.newEmail}. All your devices were signed out for safety.`, button: { href: undo, label: "This wasn't me: restore my email" }, outro: "The link works once, for 7 days. It puts this address back, signs everyone out and sends you a password reset link. If you made this change, ignore this email." }),
+    };
+  }
+  if (message.kind === "notification") {
+    // Only internal paths become links, so a notification can never point an email at another site.
+    const link = typeof message.href === "string" && /^\/(?!\/)/.test(message.href) ? `${webOrigin}${message.href}` : webOrigin;
+    const body = message.body ? `\n\n${message.body}` : "";
+    return {
+      subject: `Tutorial.com: ${message.title}`,
+      text: `${message.title}${body}\n\nOpen Tutorial.com: ${link}\n\nYou can turn off email notifications in Settings > Notifications.`,
+      html: layout({ heading: message.title, intro: message.body || "There is an update on your Tutorial.com account.", button: { href: link, label: "Open Tutorial.com" }, outro: "You can turn off email notifications in Settings > Notifications." }),
     };
   }
   throw new Error(`Unknown message kind: ${message.kind}`);

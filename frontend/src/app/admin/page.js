@@ -1,6 +1,6 @@
 import { AdminDashboard } from "./AdminDashboard";
 
-/** Admin dashboard and content approvals (K01, K02, K03): SRS M3-FE-2, M3-FE-5, M9-FE-4. */
+/** Admin dashboard (K01): SRS M9-FE-4. Approvals and Tutor applications have their own pages. */
 export default function AdminPage() {
   return <AdminDashboard />;
 }

@@ -5,8 +5,8 @@ import { signIn } from "./helpers";
 const LEARN = "/courses/complete-python-masterclass/learn/complete-python-masterclass-s1-l1";
 const ROUTES = {
   guest: ["/login", "/signup", "/forgot-password", "/explore", "/courses/complete-python-masterclass", "/checkout/complete-python-masterclass"],
-  tutor: ["/studio", "/studio/earnings", "/studio/withdrawals", "/studio/new", "/studio/new?type=video", "/studio/new?type=course", "/studio/content"],
-  admin: ["/admin", "/admin/withdrawals", "/admin/payments", "/admin/users", "/admin/content", "/admin/settings"],
+  tutor: ["/studio", "/studio/monetization", "/studio/earnings", "/studio/withdrawals", "/studio/new", "/studio/new?type=video", "/studio/new?type=course", "/studio/content"],
+  admin: ["/admin", "/admin/approvals", "/admin/applications", "/admin/withdrawals", "/admin/payments", "/admin/users", "/admin/content", "/admin/settings"],
   checker: ["/checker", "/checker/queue", "/checker/history", "/checker/criteria", "/checker/review/sub-103"],
   student: ["/", "/explore", "/dashboard", "/my-courses", LEARN, "/profile", "/settings/profile", "/settings/preferences", "/settings/privacy", "/settings/notifications", "/settings/activity", "/notifications", "/become-tutor", "/history", "/liked", "/playlists", "/asktutor"],
 };

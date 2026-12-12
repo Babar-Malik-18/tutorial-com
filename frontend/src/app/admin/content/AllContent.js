@@ -11,6 +11,7 @@ import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
 import { Modal, Tabs } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
+import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -34,7 +35,10 @@ export function AllContent() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const count = (id) => (id === "all" ? all.length : all.filter((s) => s.status === id).length);
-  const rows = tab === "all" ? all : all.filter((s) => s.status === tab);
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("");
+  const inTab = tab === "all" ? all : all.filter((s) => s.status === tab);
+  const rows = inTab.filter((s) => matchesText(query, s.title, api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName) && (!type || s.type === type));
 
   const confirm = async () => {
     setBusy(true);
@@ -60,6 +64,7 @@ export function AllContent() {
         </Alert>
       )}
       <Tabs label="Content status" value={tab} onChange={setTab} tabs={FILTERS.map((f) => ({ ...f, count: count(f.id) }))} className="mb-4" />
+      <FilterBar search={{ value: query, onChange: setQuery, label: "Search content", placeholder: "Title or tutor" }} filters={[{ id: "type", label: "Type", value: type, onChange: setType, options: [{ value: "", label: "All types" }, { value: "Course", label: "Courses" }, { value: "Video", label: "Videos" }] }]} shown={rows.length} total={inTab.length} />
       <DataTable
         caption="All content"
         rows={rows}

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { usePolicy } from "@/lib/hooks";
-import { PROVISIONAL_NOTE, PROVISIONAL_POLICY } from "@/lib/monetization";
+import { PROVISIONAL_POLICY } from "@/lib/monetization";
 import { parsePriceToMinor } from "@/lib/validation";
 import { SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { Button } from "@/components/ui/Button";
@@ -45,7 +45,7 @@ export function SystemSettings() {
       await api.policy.reset();
       setValues({ thresholdViews: String(PROVISIONAL_POLICY.thresholdViews), tutorSharePercent: String(PROVISIONAL_POLICY.tutorShareBp / 100), minWithdrawal: toDollars(PROVISIONAL_POLICY.minWithdrawalMinor) });
       setErrors({});
-      setNotice({ tone: "success", text: "Restored the provisional values." });
+      setNotice({ tone: "success", text: "Restored the default terms." });
     } catch (error) {
       setNotice({ tone: "danger", text: error.message });
     }
@@ -59,10 +59,9 @@ export function SystemSettings() {
           <h2 id="policy" className="text-headline-md">
             Monetization policy
           </h2>
-          <Badge tone="warning">{PROVISIONAL_NOTE}</Badge>
         </div>
         <p className="mt-1 text-body-md text-muted">
-          Working assumptions, not a final policy (SRS TBD-01, TBD-03). Changes apply immediately to Tutor earnings, eligibility and the withdrawal minimum in this demo. The revenue-sharing formula itself is a supervisor decision and is not editable here.
+          The terms every tutor earns under. Changes apply straight away to eligibility, earnings and the withdrawal minimum, and tutors see them on their Monetization page.
         </p>
         {notice && (
           <Alert tone={notice.tone} className="mt-4">
@@ -70,13 +69,13 @@ export function SystemSettings() {
           </Alert>
         )}
         <form onSubmit={onSave} noValidate className="mt-4 grid gap-4 sm:grid-cols-3">
-          <TextField label="Qualified views for eligibility" inputMode="numeric" value={values.thresholdViews} onChange={set("thresholdViews")} error={errors.thresholdViews} hint="BR-15 example: 5,000" />
+          <TextField label="Qualified views for eligibility" inputMode="numeric" value={values.thresholdViews} onChange={set("thresholdViews")} error={errors.thresholdViews} hint="Default: 5,000" />
           <TextField label="Tutor share (%)" inputMode="numeric" value={values.tutorSharePercent} onChange={set("tutorSharePercent")} error={errors.tutorSharePercent} hint="The platform keeps the rest" />
           <TextField label="Minimum withdrawal (USD)" inputMode="decimal" value={values.minWithdrawal} onChange={set("minWithdrawal")} error={errors.minWithdrawal} />
           <div className="flex flex-wrap gap-3 sm:col-span-3">
             <Button type="submit">Save policy</Button>
             <Button type="button" variant="secondary" onClick={onReset}>
-              Restore provisional values
+              Restore defaults
             </Button>
           </div>
         </form>
@@ -86,7 +85,7 @@ export function SystemSettings() {
         <h2 id="categories" className="text-headline-md">
           Programming categories
         </h2>
-        <p className="mt-1 text-body-md text-muted">Content is limited to programming subjects (CON-11). Tutors choose from this list.</p>
+        <p className="mt-1 text-body-md text-muted">Tutorial.com is dedicated to programming. Tutors choose one of these categories for each video or course.</p>
         <ul className="mt-4 flex flex-wrap gap-2">
           {categories.map((c) => (
             <li key={c.id}>
