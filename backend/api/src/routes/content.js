@@ -326,7 +326,7 @@ export function contentRouter({ config }) {
     "/reviews/checkers",
     adminOnly,
     handler(async (_req, res) => {
-      const checkers = await User.find({ roles: "checker" }).sort({ name: 1 });
+      const checkers = await User.find({ roles: "checker", staffRemovedAt: null }).sort({ name: 1 });
       ok(res, { items: checkers.map((u) => ({ id: String(u._id), name: u.name })) });
     }),
   );
@@ -340,7 +340,7 @@ export function contentRouter({ config }) {
       const { checkerId } = parse(z.object({ checkerId: z.string() }), req.body);
       const c = await load(req.params.id);
       if (c.status !== "Submitted") throw new ApiError(409, "INVALID_STATE", "Only newly submitted content can be forwarded.");
-      const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker" }) : null;
+      const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker", staffRemovedAt: null }) : null;
       if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
       Object.assign(c, { status: "WithChecker", checkerId: checker._id });
       await c.save();
@@ -410,7 +410,7 @@ export function contentRouter({ config }) {
         if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
         patch = { status: "Rejected", adminNote: note, decidedAt: now, directDecision: direct };
       } else {
-        const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker" }) : null;
+        const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
         if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
         patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };

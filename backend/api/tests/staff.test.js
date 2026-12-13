@@ -97,7 +97,13 @@ describe("staff management by the super admin", () => {
     expect((await signIn("checker@example.com")).body.error.code).toBe("ACCOUNT_SUSPENDED");
     expect(await Content.findById(item._id)).toMatchObject({ status: "Submitted", checkerId: null });
     await boss.post(`/admin/staff/${checkerUser._id}/remove`).expect(409);
+    // An ordinary Admin can neither reactivate a removed staff member nor assign work to them.
+    await makeUser("admin@example.com", ["admin"]);
+    const admin = await signIn("admin@example.com");
+    await admin.post(`/admin/users/${checkerUser._id}/reactivate`).expect(403);
+    expect((await admin.get("/reviews/checkers").expect(200)).body.data.items).toEqual([]);
     await boss.post(`/admin/staff/${checkerUser._id}/restore`).expect(200);
+    expect((await admin.get("/reviews/checkers").expect(200)).body.data.items.map((c) => c.name)).toEqual(["checker"]);
     expect((await signIn("checker@example.com")).status).toBe(200);
     await boss.post(`/admin/staff/${bossUser._id}/remove`).expect(403);
     await boss.patch(`/admin/staff/${bossUser._id}`, { role: "checker" }).expect(403);

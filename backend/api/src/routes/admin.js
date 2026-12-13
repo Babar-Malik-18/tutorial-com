@@ -33,6 +33,8 @@ export function adminRouter({ config }) {
     const user = await User.findById(id);
     if (!user) throw new ApiError(404, "NOT_FOUND", "This account no longer exists.");
     if (user.roles.includes("admin")) throw new ApiError(403, "FORBIDDEN", "Administrator accounts can't be suspended.");
+    // A removed staff member is restored only by the super admin, at /admin/staff.
+    if (user.staffRemovedAt) throw new ApiError(403, "FORBIDDEN", "This staff member was removed by the super admin, who alone can restore them.");
     return user;
   };
 
