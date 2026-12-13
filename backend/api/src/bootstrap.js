@@ -22,6 +22,7 @@ export async function createStaffAccount({ name, email, role, password }) {
   if (issues.length) throw new Error(`Password is too weak: it needs ${issues.join(", ")}`);
   if (await User.exists({ email: parsed.data.email })) throw new Error("An account with that email already exists; nothing was changed.");
   const superAdmin = parsed.data.role === "superadmin";
+  if (superAdmin && (await User.exists({ superAdmin: true }))) throw new Error("There is already a super admin; there can be only one. Nothing was changed.");
   const user = await User.create({ name: parsed.data.name, email: parsed.data.email, roles: [superAdmin ? "admin" : parsed.data.role], superAdmin, passwordHash: await hashPassword(password), emailVerified: true });
   return { id: String(user._id), email: user.email, role: parsed.data.role };
 }
@@ -33,6 +34,7 @@ export async function promoteSuperAdmin(email) {
   if (!user) throw new Error("No account uses that email; nothing was changed.");
   if (!user.roles.includes("admin")) throw new Error("Only an Admin account can become the super admin; nothing was changed.");
   if (user.superAdmin) return { email: user.email, changed: false };
+  if (await User.exists({ superAdmin: true })) throw new Error("There is already a super admin; there can be only one. Nothing was changed.");
   await User.updateOne({ _id: user._id }, { superAdmin: true });
   return { email: user.email, changed: true };
 }

@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
+import { CHECKER_LIMIT, checkerLoads } from "../lib/staff.js";
 
 const REVIEW_COMMENT_MIN = 10;
 const REVIEW_COMMENT_MAX = 2000;
@@ -42,6 +43,8 @@ export const submissionOf = (c) => ({
   previousStatus: c.previousStatus ?? null,
   removedAt: iso(c.removedAt),
   removalReason: c.removalReason ?? null,
+  removedByAdmin: Boolean(c.removedBy && String(c.removedBy) !== String(c.ownerId)),
+  rating: c.type === "Course" ? { average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0 } : null,
 });
 
 /** Gives every section and lesson an id and the fields the catalog shows. Only ids the server already issued for this content (`known`)
@@ -163,6 +166,13 @@ const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).
 const DECIDABLE = ["Submitted", "WithChecker", "AwaitingAdmin"];
 
 /** A Checker who was still reviewing is told that the Admin decided, so they do not keep working on it. */
+/** A Checker can take this item only with room under the limit (owner's decision, 2026-12-13). */
+async function ensureRoom(checker) {
+  const load = (await checkerLoads([checker._id])).get(String(checker._id)) ?? 0;
+  if (load >= CHECKER_LIMIT) throw new ApiError(409, "CHECKER_FULL", `${checker.name} already has ${CHECKER_LIMIT} items to review. Choose another Content Checker.`, { checkerId: `${checker.name} is full (${load}/${CHECKER_LIMIT}).` });
+  if (checker.suspendedAt) throw new ApiError(409, "CHECKER_UNAVAILABLE", `${checker.name} is not available. Choose another Content Checker.`, { checkerId: `${checker.name} is not available.` });
+}
+
 async function releaseChecker(c, stage) {
   if (stage === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
 }
@@ -316,7 +326,7 @@ export function contentRouter({ config }) {
       if (admin && reason.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
       Object.assign(c, { previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
       await c.save();
-      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: reason, href: "/studio/content", email: true });
+      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: `${reason} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed content “${c.title}”`);
       ok(res);
     }),
@@ -327,7 +337,14 @@ export function contentRouter({ config }) {
     adminOnly,
     handler(async (_req, res) => {
       const checkers = await User.find({ roles: "checker", staffRemovedAt: null }).sort({ name: 1 });
-      ok(res, { items: checkers.map((u) => ({ id: String(u._id), name: u.name })) });
+      const loads = await checkerLoads(checkers.map((u) => u._id));
+      ok(res, {
+        limit: CHECKER_LIMIT,
+        items: checkers.map((u) => {
+          const load = loads.get(String(u._id)) ?? 0;
+          return { id: String(u._id), name: u.name, load, available: !u.suspendedAt && load < CHECKER_LIMIT };
+        }),
+      });
     }),
   );
 
@@ -342,6 +359,7 @@ export function contentRouter({ config }) {
       if (c.status !== "Submitted") throw new ApiError(409, "INVALID_STATE", "Only newly submitted content can be forwarded.");
       const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker", staffRemovedAt: null }) : null;
       if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
+      await ensureRoom(checker);
       Object.assign(c, { status: "WithChecker", checkerId: checker._id });
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
@@ -413,6 +431,7 @@ export function contentRouter({ config }) {
         const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
         if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
+        await ensureRoom(next);
         patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
       const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });

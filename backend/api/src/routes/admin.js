@@ -34,6 +34,8 @@ export function adminRouter({ config }) {
     if (!user) throw new ApiError(404, "NOT_FOUND", "This account no longer exists.");
     if (user.roles.includes("admin")) throw new ApiError(403, "FORBIDDEN", "Administrator accounts can't be suspended.");
     // A removed staff member is restored only by the super admin, at /admin/staff.
+    // Content Checkers are hired, suspended and removed by the super admin; an Admin gives warnings instead (owner's decision, 2026-12-13).
+    if (user.roles.includes("checker")) throw new ApiError(403, "FORBIDDEN", "Content Checkers are managed by the super admin. Give a warning from the Checkers page instead.");
     if (user.staffRemovedAt) throw new ApiError(403, "FORBIDDEN", "This staff member was removed by the super admin, who alone can restore them.");
     return user;
   };

@@ -49,6 +49,8 @@ const courseSummary = (c, tutors) => ({
   currency: "USD",
   views: c.views ?? 0,
   enrolledCount: c.enrolledCount ?? 0,
+  // The real average of learners' ratings out of 5, one decimal, and how many rated it (owner's request, 2026-12-13).
+  rating: { average: Math.round((c.ratingAverage ?? 0) * 10) / 10, count: c.ratingCount ?? 0 },
   thumbnailId: c.thumbnail?.uploadId ?? null, // served publicly at /thumbnails/:id once published
   trendingScore: trendingScore(c),
   updatedAt: when(c),

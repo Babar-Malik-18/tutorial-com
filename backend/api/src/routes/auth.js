@@ -9,7 +9,18 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
+import { isManagedStaff, refuseManagedStaff } from "../lib/staff.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf, suspendedError } from "../lib/auth.js";
+
+/** Admins and Checkers ask the super admin to change their password or email (owner's decision, 2026-12-13). */
+const ownCredentials = (what) => (req, _res, next) => {
+  try {
+    refuseManagedStaff(req.user, what);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -282,7 +293,10 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     handler(async (req, res) => {
       const { email: address } = parse(emailBody, req.body);
       const user = await User.findOne({ email: address });
-      if (user) {
+      if (user && isManagedStaff(user)) {
+        // Staff passwords are set by the super admin; the email says so instead of sending a reset link.
+        await mailer.send({ to: user.email, kind: "notification", title: "Staff passwords are reset by the super admin", body: "Forgot your password? Ask the super admin, who will set a new one for you.", href: null }).catch(() => console.error("Email delivery failed (staff reset)."));
+      } else if (user) {
         const token = randomToken();
         await issueToken("reset", user, token, RESET_TTL);
         await deliver({ to: user.email, kind: "reset", token });
@@ -333,6 +347,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-password/code",
     authenticate(config),
+    ownCredentials("password"),
     requireCsrf,
     handler(async (req, res) => {
       const { currentPassword } = parse(passwordCodeBody, req.body);
@@ -354,6 +369,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-password",
     authenticate(config),
+    ownCredentials("password"),
     requireCsrf,
     confirmLimit,
     handler(async (req, res) => {
@@ -399,6 +415,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-email",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     handler(async (req, res) => {
       const body = parse(changeEmailBody, req.body);
@@ -420,6 +437,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-email/resend",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     handler(async (req, res) => {
       const pending = await latestEmailToken(req.user._id);
@@ -449,6 +467,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-email/confirm",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     confirmLimit,
     handler(async (req, res) => {

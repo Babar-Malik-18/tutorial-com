@@ -96,7 +96,8 @@ describe("staff management by the super admin", () => {
     await boss.post(`/admin/staff/${checkerUser._id}/remove`, { reason: "Contract ended" }).expect(200);
     expect((await signIn("checker@example.com")).body.error.code).toBe("ACCOUNT_SUSPENDED");
     expect(await Content.findById(item._id)).toMatchObject({ status: "Submitted", checkerId: null });
-    await boss.post(`/admin/staff/${checkerUser._id}/remove`).expect(409);
+    await boss.post(`/admin/staff/${checkerUser._id}/remove`, { reason: "Contract ended" }).expect(409);
+    await boss.post(`/admin/staff/${checkerUser._id}/remove`, { reason: "short" }).expect(400); // a reason is required
     // An ordinary Admin can neither reactivate a removed staff member nor assign work to them.
     await makeUser("admin@example.com", ["admin"]);
     const admin = await signIn("admin@example.com");
@@ -105,9 +106,9 @@ describe("staff management by the super admin", () => {
     await boss.post(`/admin/staff/${checkerUser._id}/restore`).expect(200);
     expect((await admin.get("/reviews/checkers").expect(200)).body.data.items.map((c) => c.name)).toEqual(["checker"]);
     expect((await signIn("checker@example.com")).status).toBe(200);
-    await boss.post(`/admin/staff/${bossUser._id}/remove`).expect(403);
+    await boss.post(`/admin/staff/${bossUser._id}/remove`, { reason: "Testing the guard" }).expect(403);
     await boss.patch(`/admin/staff/${bossUser._id}`, { role: "checker" }).expect(403);
-    await boss.post(`/admin/staff/${tutor._id}/remove`).expect(404); // not staff
+    await boss.post(`/admin/staff/${tutor._id}/remove`, { reason: "Testing the guard" }).expect(404); // not staff
   });
 
   it("creates or promotes the super admin from the server only", async () => {
@@ -115,6 +116,10 @@ describe("staff management by the super admin", () => {
     expect(made.role).toBe("superadmin");
     expect(await User.findOne({ email: "owner@example.com" })).toMatchObject({ superAdmin: true, roles: ["admin"] });
     await makeUser("admin@example.com", ["admin"]);
+    // There is only ever one super admin.
+    await expect(promoteSuperAdmin("Admin@example.com")).rejects.toThrow(/only one/);
+    await expect(createStaffAccount({ name: "Second", email: "second@example.com", role: "superadmin", password: PASSWORD })).rejects.toThrow(/only one/);
+    await User.deleteOne({ email: "owner@example.com" });
     expect(await promoteSuperAdmin("Admin@example.com")).toEqual({ email: "admin@example.com", changed: true });
     await makeUser("student@example.com", ["student"]);
     await expect(promoteSuperAdmin("student@example.com")).rejects.toThrow(/Only an Admin/);
