@@ -82,7 +82,7 @@ export function requireCsrf(req, _res, next) {
   next(forbidden("The request could not be verified. Reload the page and try again."));
 }
 
-export const publicUser = (user) => ({ id: String(user._id), name: user.name, email: user.email, roles: user.roles, tutorId: user.tutorId, emailVerified: user.emailVerified, ...(user.superAdmin ? { superAdmin: true } : {}) });
+export const publicUser = (user) => ({ id: String(user._id), name: user.name, email: user.email, roles: user.roles, tutorId: user.tutorId, emailVerified: user.emailVerified });
 
 /** A suspended account (K07) is refused everywhere: sign-in, Google, session refresh and every authenticated request. */
 export const suspendedError = () => new ApiError(403, "ACCOUNT_SUSPENDED", "This account is suspended. Contact the administrator if you think this is a mistake.");

@@ -1,22 +1,28 @@
 import { Content, User, Warning } from "../models/index.js";
 import { forbidden } from "./errors.js";
 
-/** A Content Checker reviews at most this many items at once (owner's decision, 2026-12-13). */
+/**
+ * Staff governance (owner's decisions, 2026-12-13, revised the same day: there is no super admin; the Admin manages the
+ * Content Checkers and makes every content decision).
+ */
+
+/** A Content Checker reviews at most this many items at once. */
 export const CHECKER_LIMIT = 5;
-/** Active warnings at which the super admin is asked to decide about a Checker. */
+/** Warning levels and their weight. At WARNING_LIMIT active points the Admin is asked to decide: keep (clearing them) or remove. */
+export const WARNING_LEVELS = { warning: 1, serious: 2, critical: 3 };
 export const WARNING_LIMIT = 3;
 
-/** Admins and Checkers other than the super admin: their password and email are managed by the super admin. */
-export const isManagedStaff = (user) => !user.superAdmin && (user.roles.includes("admin") || user.roles.includes("checker"));
+/** Content Checkers can't change their own password or email: an Admin does it for them. Admins manage their own. */
+export const isManagedStaff = (user) => user.roles.includes("checker") && !user.roles.includes("admin");
 
-/** Refuses a self-service credential change for managed staff, with the way to ask for one instead. */
+/** Refuses a self-service credential change for a Checker, with the way to ask for one instead. */
 export function refuseManagedStaff(user, what) {
-  if (isManagedStaff(user)) throw forbidden(`Staff accounts can't change their own ${what}. Send a request to the super admin from Account settings.`);
+  if (isManagedStaff(user)) throw forbidden(`Content Checkers can't change their own ${what}. Send a request to the administrator from Account settings.`);
 }
 
-export const superAdminIds = async () => (await User.find({ superAdmin: true }).select("_id")).map((u) => u._id);
-/** Admins who moderate (every Admin except the super admin, who only forwards or skips). */
-export const moderatingAdmins = () => User.find({ roles: "admin", superAdmin: { $ne: true }, staffRemovedAt: null, suspendedAt: null }).sort({ name: 1 });
+/** Active, not removed Admins: they receive staff and moderation notifications. */
+export const activeAdmins = () => User.find({ roles: "admin", staffRemovedAt: null, suspendedAt: null }).sort({ name: 1 });
+export const adminIdList = async () => (await activeAdmins()).map((u) => u._id);
 
 /** How many items each Checker is reviewing now, by id. */
 export async function checkerLoads(ids) {
@@ -24,7 +30,14 @@ export async function checkerLoads(ids) {
   return new Map(rows.map((r) => [String(r._id), r.n]));
 }
 
+/** Active warning points per Checker id (warning 1, serious 2, critical 3), and the count of active warnings. */
 export async function activeWarnings(ids) {
-  const rows = await Warning.aggregate([{ $match: { checkerId: { $in: ids }, clearedAt: null } }, { $group: { _id: "$checkerId", n: { $sum: 1 } } }]);
-  return new Map(rows.map((r) => [String(r._id), r.n]));
+  const rows = await Warning.find({ checkerId: { $in: ids }, clearedAt: null }).select("checkerId level");
+  const out = new Map();
+  for (const w of rows) {
+    const id = String(w.checkerId);
+    const now = out.get(id) ?? { count: 0, points: 0 };
+    out.set(id, { count: now.count + 1, points: now.points + (WARNING_LEVELS[w.level] ?? 1) });
+  }
+  return out;
 }

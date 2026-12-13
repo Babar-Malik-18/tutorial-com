@@ -146,6 +146,20 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect(again).toMatchObject({ status: "Submitted", recommendation: null, checkerComments: null, checkerId: null });
   });
 
+  it("declines with the Checker's remarks when the Admin writes no message", async () => {
+    const w = await world();
+    const sub = await submit(w);
+    await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Lesson 2 uses an outdated API." }).expect(200);
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Return" }).expect(200);
+    expect((await w.tutor.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "Rejected", adminNote: "Lesson 2 uses an outdated API." });
+    const tutor = await User.findOne({ email: "tutor@example.com" });
+    expect(await Notification.findOne({ userId: tutor._id, title: /was declined/ })).toMatchObject({ body: "Lesson 2 uses an outdated API." });
+    // Without a Checker review the Admin must write the reason.
+    const direct = await submit(w);
+    await w.admin.post(`/reviews/${direct.id}/decision`, { decision: "Return" }).expect(400);
+  });
+
   it("lets the admin decide directly, without or against a checker review (D3 as revised 2026-12-12)", async () => {
     const w = await world();
     // Straight from Submitted: published without any checker

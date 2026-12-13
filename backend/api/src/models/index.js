@@ -18,10 +18,9 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
-    // Staff (Admin and Content Checker) records, managed by the super admin only (owner's request, 2026-12-12)
-    superAdmin: { type: Boolean, default: false }, // the one account that adds, removes and manages Admins and Checkers
+    // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
-    salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to the super admin only
+    salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to Admins only
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
@@ -299,14 +298,13 @@ export const SubtitleJob = mongoose.models.SubtitleJob ?? mongoose.model("Subtit
  * Staff governance and content moderation (owner's decisions, 2026-12-13). Every action records who took it and a reason.
  */
 
-/** A staff member's request to the super admin: a new password or email (staff can't change their own), or more Checkers (Admins). */
+/** A Content Checker's request to the Admin for a new password or email (Checkers can't change their own). */
 const staffRequestSchema = new Schema(
   {
     fromId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    kind: { type: String, enum: ["password", "email", "checkers"], required: true },
+    kind: { type: String, enum: ["password", "email"], required: true },
     message: { type: String, required: true, maxlength: 1000 },
     newEmail: { type: String, default: null },
-    count: { type: Number, default: null, min: 1, max: 20 },
     status: { type: String, enum: ["Pending", "Done", "Declined"], default: "Pending", index: true },
     response: { type: String, default: null, maxlength: 1000 },
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -316,12 +314,13 @@ const staffRequestSchema = new Schema(
 );
 export const StaffRequest = mongoose.models.StaffRequest ?? mongoose.model("StaffRequest", staffRequestSchema);
 
-/** An Admin's warning to a Content Checker. The Checker sees it; at 3 active warnings the super admin is asked to decide. */
+/** An Admin's warning to a Content Checker: warning (1 point), serious (2) or critical (3). At 3 active points the Admin decides to keep or remove them. */
 const warningSchema = new Schema(
   {
     checkerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     adminId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     adminName: { type: String, default: "" },
+    level: { type: String, enum: ["warning", "serious", "critical"], default: "warning" },
     reason: { type: String, required: true, maxlength: 1000 },
     clearedAt: { type: Date, default: null },
     clearedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -347,17 +346,15 @@ const reportSchema = new Schema(
 reportSchema.index({ userId: 1, contentId: 1, lessonId: 1 }, { unique: true });
 export const Report = mongoose.models.Report ?? mongoose.model("Report", reportSchema);
 
-/** The moderation record of one reported item: counters, who it is forwarded to, and what the super admin has handled. */
+/** The moderation record of one reported item: report counters and the Admin's last action. */
 const moderationCaseSchema = new Schema(
   {
     contentId: { type: Schema.Types.ObjectId, ref: "Content", required: true, unique: true },
     total: { type: Number, default: 0, min: 0 }, // every report ever made
     pending: { type: Number, default: 0, min: 0 }, // reports no Admin has acted on yet
     lastReportAt: { type: Date, default: null },
-    assignedAdminId: { type: Schema.Types.ObjectId, ref: "User", default: null }, // forwarded by the super admin: first priority
-    forwardedAt: { type: Date, default: null },
-    superHandledBand: { type: Number, default: 0 }, // the 50-report band the super admin last forwarded or skipped
-    lastAction: { type: String, enum: ["allowed", "removed", null], default: null },
+    warned: { type: Number, default: 0, min: 0 }, // times the Tutor was warned about this item
+    lastAction: { type: String, enum: ["allowed", "warned", "removed", null], default: null },
     lastActionReason: { type: String, default: null },
     lastActionBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     lastActionAt: { type: Date, default: null },
@@ -378,9 +375,6 @@ const appealSchema = new Schema(
     decisionReason: { type: String, default: null, maxlength: 2000 },
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     decidedAt: { type: Date, default: null },
-    assignedAdminId: { type: Schema.Types.ObjectId, ref: "User", default: null },
-    forwardedAt: { type: Date, default: null },
-    superHandledAt: { type: Date, default: null }, // forwarded or skipped by the super admin
   },
   { timestamps: true },
 );

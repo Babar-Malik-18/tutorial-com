@@ -300,17 +300,60 @@ paths:
   /admin/users/{id}/suspend:
     post: { tags: [Admin], summary: "Suspend an account with a reason (K07): ends its sessions, blocks sign-in, emails the user. Not for Administrator accounts. CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 5, maxLength: 300 } } } } } }, responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Already suspended } } }
   /admin/staff:
-    get: { tags: [Admin], summary: "Admins and Content Checkers with role, status, salary (US cents) and work stats (super admin only)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
-    post: { tags: [Admin], summary: "Add an Admin or Content Checker { name, email, role, password, salaryMinor? } (super admin only). CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    get: { tags: [Admin], summary: "Content Checkers (current and removed) with status, salary (US cents), warnings and work stats (Admin; no super admin since 2026-12-13)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    post: { tags: [Admin], summary: "Add a Content Checker { name, email, password, salaryMinor? } (Admin). CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /admin/staff/requests:
+    get: { tags: [Admin], summary: "Content Checkers' requests for a new password or sign-in email (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/requests/{id}/decide:
+    post: { tags: [Admin], summary: "Answer a request { status: Done|Declined, response (at least 10 characters to decline) }; the Checker is notified. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already answered } } }
   /admin/staff/{id}:
-    patch: { tags: [Admin], summary: "Change a staff member's name, role or salary (super admin only; never the super admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not a staff account } } }
+    patch: { tags: [Admin], summary: "Change a Content Checker's name, sign-in email (signs them out) or salary (Admin; never an Admin account). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not a Content Checker } } }
   /admin/staff/{id}/activity:
-    get: { tags: [Admin], summary: "The staff member's last 50 activity records (super admin only)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    get: { tags: [Admin], summary: "The staff member's last 50 activity records (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/{id}/warnings:
+    get: { tags: [Admin], summary: "A Content Checker's warnings, with level and reason (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/{id}/warnings/clear:
+    post: { tags: [Admin], summary: "Keep a warned Checker: clear the active warnings { reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: No active warnings } } }
   /admin/staff/{id}/remove:
-    post: { tags: [Admin], summary: "Remove from staff: suspended, signed out, reviews in progress go back to Submitted (super admin only). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already removed } } }
+    post: { tags: [Admin], summary: "Remove a Content Checker { reason }: suspended, signed out, told the reason; reviews in progress go back to Submitted (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already removed } } }
   /admin/staff/{id}/restore:
-    post: { tags: [Admin], summary: "Restore a removed or suspended staff member (super admin only). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already active } } }
+    post: { tags: [Admin], summary: "Restore a removed Content Checker (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already active } } }
   /admin/staff/{id}/password:
-    post: { tags: [Admin], summary: "Set a temporary password { password }; every session of theirs ends (super admin only). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    post: { tags: [Admin], summary: "Set a Content Checker's password { password }; every session of theirs ends (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /team/checkers:
+    get: { tags: [Admin], summary: "Content Checkers' workload (at most 5 items each), reviews and warning points (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/checkers/{id}/warnings:
+    get: { tags: [Admin], summary: "A Checker's warnings (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post: { tags: [Admin], summary: "Warn a Checker { level: warning|serious|critical (1, 2 or 3 points), reason }; at 3 active points the Admins are asked to decide (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /team/warnings/mine:
+    get: { tags: [Review], summary: "The signed-in Content Checker's own warnings", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/requests/mine:
+    get: { tags: [Review], summary: "The signed-in Content Checker's requests to the Admin", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/requests:
+    post: { tags: [Review], summary: "A Content Checker asks the Admin for a new password or sign-in email { kind: password|email, newEmail?, message }. CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: A request of this kind is already waiting } } }
+  /reports:
+    post: { tags: [Engagement], summary: "Report a published video, course or lesson { contentId, lessonId?, reason, details? }, once each. CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already reported } } }
+  /moderation/cases:
+    get: { tags: [Admin], summary: "Content with more than 5 unreviewed reports, by severity: warning (>5), serious (>50), critical (>1000); mostly severe reasons raise one level (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}:
+    get: { tags: [Admin], summary: "One reported item with its anonymous reports (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found } } }
+  /moderation/cases/{id}/allow:
+    post: { tags: [Admin], summary: "Keep the content and close the reports { reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}/warn:
+    post: { tags: [Admin], summary: "Keep the content, warn the Tutor with the reason and close the reports { reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}/remove:
+    post: { tags: [Admin], summary: "Remove the content { reason }; the Tutor can appeal (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not published } } }
+  /content/{id}/appeals:
+    get: { tags: [Content], summary: "Appeals for removed content and whether the owner may appeal now (owner or Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post: { tags: [Content], summary: "Appeal a removal { message }: within 30 days, then once more 30 days after a rejection; at most two (owner). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Cannot appeal now } } }
+  /moderation/appeals:
+    get: { tags: [Admin], summary: "Appeals waiting for a decision (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/appeals/{id}/decide:
+    post: { tags: [Admin], summary: "Restore the content or keep it removed { decision: Restore|Reject, reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already decided } } }
+  /course-reviews/{id}:
+    get: { tags: [Learning], summary: "A course's ratings with comments and the 1–5 distribution (the course's Tutor or an Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /course-reviews/{id}/mine:
+    get: { tags: [Learning], summary: "The signed-in learner's rating and whether they may rate (every lesson completed)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    put: { tags: [Learning], summary: "Rate a finished course { rating 1–5, comment? }; the public average updates. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "201": { $ref: "#/components/responses/Ok" }, "403": { description: Not finished or own course } } }
   /admin/users/{id}/reactivate:
     post: { tags: [Admin], summary: "Reactivate a suspended account (K07). CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not suspended } } }

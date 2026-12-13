@@ -1,21 +1,20 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Activity, AuthToken, Content, Session, StaffRequest, User, Warning } from "../models/index.js";
-import { WARNING_LIMIT } from "../lib/staff.js";
+import { WARNING_LEVELS, WARNING_LIMIT, activeWarnings } from "../lib/staff.js";
 import { authenticate, publicUser, requireCsrf, requireRole } from "../lib/auth.js";
-import { ApiError, forbidden } from "../lib/errors.js";
+import { ApiError } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { passwordIssues } from "../lib/password.js";
 import { hashPassword } from "../lib/security.js";
 
 /**
- * Staff management (owner's request, 2026-12-12): the super admin adds, edits, removes and restores Admin and Content
- * Checker accounts, sets a temporary password, records each one's monthly salary, and sees what each has been doing
- * (reviews, decisions and the activity log). Only the super admin may use these routes; the super admin account itself is
- * created on the server (npm run create-account with ACCOUNT_ROLE=superadmin) and can't be removed or demoted here.
+ * Staff management (owner's decisions, 2026-12-12 and 2026-12-13): the Admin adds, edits, removes and restores Content
+ * Checker accounts, sets their password and sign-in email (Checkers can't change their own), answers their requests,
+ * records each one's monthly salary, and sees what each has been doing. Removal always needs a reason. There is no super
+ * admin: Admin accounts are created on the server (npm run create-account) and manage their own credentials.
  */
-const STAFF_ROLES = ["admin", "checker"];
 const MAX_SALARY_MINOR = 100_000_00; // $100,000 a month: a sanity limit, not a policy
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
 const password = z.string().superRefine((value, ctx) => {
@@ -26,14 +25,12 @@ const salary = z.number().int("Enter the salary in whole cents.").min(0, "The sa
 const createBody = z.object({
   name: z.string().trim().min(2, "Enter the full name.").max(100, "Keep the name under 100 characters."),
   email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254),
-  role: z.enum(STAFF_ROLES, "Choose Admin or Content Checker."),
   password,
   salaryMinor: salary.optional(),
 });
 const updateBody = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(254).optional(),
   name: z.string().trim().min(2, "Enter the full name.").max(100, "Keep the name under 100 characters.").optional(),
-  role: z.enum(STAFF_ROLES, "Choose Admin or Content Checker.").optional(),
   salaryMinor: salary.optional(),
 });
 const reason = z.string().trim().min(10, "Give a reason of at least 10 characters.").max(300, "Keep the reason under 300 characters.");
@@ -43,23 +40,23 @@ const decideBody = z.object({ status: z.enum(["Done", "Declined"], "Choose Done 
 const passwordBody = z.object({ password });
 
 const DAY = 24 * 60 * 60 * 1000;
-const KIND_LABEL = { password: "password", email: "email", checkers: "more Content Checkers" };
+const KIND_LABEL = { password: "password", email: "email" };
 
 export const requestView = (r, from) => ({
   id: String(r._id),
   kind: r.kind,
   message: r.message,
   newEmail: r.newEmail ?? null,
-  count: r.count ?? null,
   status: r.status,
   response: r.response ?? null,
   createdAt: r.createdAt?.toISOString() ?? null,
   decidedAt: r.decidedAt?.toISOString() ?? null,
-  from: from ? { id: String(from._id), name: from.name, email: from.email, role: from.roles.includes("admin") ? "admin" : "checker" } : null,
+  from: from ? { id: String(from._id), name: from.name, email: from.email, role: "checker" } : null,
 });
 
 export const warningView = (w) => ({
   id: String(w._id),
+  level: w.level ?? "warning",
   reason: w.reason,
   adminName: w.adminName,
   createdAt: w.createdAt?.toISOString() ?? null,
@@ -67,15 +64,9 @@ export const warningView = (w) => ({
   clearReason: w.clearReason ?? null,
 });
 
-function requireSuperAdmin(req, _res, next) {
-  if (!req.user.superAdmin) return next(forbidden("Only the super admin can manage staff accounts."));
-  next();
-}
-
-const roleOf = (u) => (u.superAdmin ? "superadmin" : u.roles.includes("admin") ? "admin" : "checker");
 const iso = (d) => (d ? d.toISOString() : null);
 
-/** One staff member as the super admin sees them, with what they have been doing. */
+/** One Content Checker as the Admin sees them, with what they have been doing. */
 async function staffView(u) {
   const since = new Date(Date.now() - 30 * DAY);
   const [assigned, reviewed, actions30, lastAction, lastSession, warnings] = await Promise.all([
@@ -84,48 +75,48 @@ async function staffView(u) {
     Activity.countDocuments({ userId: u._id, createdAt: { $gte: since } }),
     Activity.findOne({ userId: u._id }).sort({ createdAt: -1 }).select("createdAt"),
     Session.findOne({ userId: u._id }).sort({ updatedAt: -1 }).select("updatedAt"),
-    Warning.countDocuments({ checkerId: u._id, clearedAt: null }),
+    activeWarnings([u._id]).then((m) => m.get(String(u._id)) ?? { count: 0, points: 0 }),
   ]);
   const last = [lastAction?.createdAt, lastSession?.updatedAt].filter(Boolean).sort((a, b) => b - a)[0];
   return {
     ...publicUser(u),
-    role: roleOf(u),
+    role: "checker",
     createdAt: iso(u.createdAt),
     suspendedAt: iso(u.suspendedAt),
     suspendReason: u.suspendReason || "",
     removedAt: iso(u.staffRemovedAt),
     salaryMinor: u.salaryMinor ?? null,
-    stats: { assigned, reviewed, actions30, lastActiveAt: iso(last), warnings, needsDecision: warnings >= WARNING_LIMIT },
+    stats: { assigned, reviewed, actions30, lastActiveAt: iso(last), warnings: warnings.count, warningPoints: warnings.points, needsDecision: warnings.points >= WARNING_LIMIT },
   };
 }
 
 export function staffRouter({ config }) {
   const router = Router();
-  router.use(authenticate(config), requireRole("admin"), requireSuperAdmin);
+  router.use(authenticate(config), requireRole("admin"));
 
   router.get(
     "/",
     handler(async (_req, res) => {
-      const staff = await User.find({ $or: [{ roles: { $in: STAFF_ROLES } }, { staffRemovedAt: { $ne: null } }] }).sort({ createdAt: 1 });
-      ok(res, { staff: await Promise.all(staff.map(staffView)) });
+      // Content Checkers, current and removed. Admin accounts are not managed here.
+      const staff = await User.find({ roles: { $ne: "admin" }, $or: [{ roles: "checker" }, { staffRemovedAt: { $ne: null } }] }).sort({ createdAt: 1 });
+      ok(res, { staff: await Promise.all(staff.map(staffView)), warningLevels: WARNING_LEVELS, warningLimit: WARNING_LIMIT });
     }),
   );
 
-  /** A staff member that the super admin may change: never the super admin's own account. */
+  /** A Content Checker (current or removed) the Admin may change. Admin accounts are never changed here. */
   const target = async (req) => {
     const { id } = parse(idParam, req.params);
     const user = await User.findById(id);
-    if (!user || (!user.roles.some((r) => STAFF_ROLES.includes(r)) && !user.staffRemovedAt)) throw new ApiError(404, "NOT_FOUND", "This staff account no longer exists.");
-    if (user.superAdmin) throw forbidden("The super admin account can't be changed here.");
+    if (!user || user.roles.includes("admin") || (!user.roles.includes("checker") && !user.staffRemovedAt)) throw new ApiError(404, "NOT_FOUND", "This Content Checker account no longer exists.");
     return user;
   };
 
-  /** Requests from staff: new passwords or emails (they can't change their own) and Admins asking for more Checkers. */
+  /** Requests from Content Checkers for a new password or email (they can't change their own). */
   router.get(
     "/requests",
     handler(async (_req, res) => {
       const rows = await StaffRequest.find().sort({ status: -1, createdAt: -1 }).limit(200);
-      const people = new Map((await User.find({ _id: { $in: rows.map((r) => r.fromId) } }).select("name email roles superAdmin")).map((u) => [String(u._id), u]));
+      const people = new Map((await User.find({ _id: { $in: rows.map((r) => r.fromId) } }).select("name email roles")).map((u) => [String(u._id), u]));
       ok(res, { items: rows.map((r) => requestView(r, people.get(String(r.fromId)))) });
     }),
   );
@@ -139,7 +130,7 @@ export function staffRouter({ config }) {
       if (input.status === "Declined" && input.response.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields.", { response: "Tell them why (at least 10 characters)." });
       const updated = await StaffRequest.findOneAndUpdate({ _id: id, status: "Pending" }, { status: input.status, response: input.response || null, decidedBy: req.user._id, decidedAt: new Date() }, { returnDocument: "after" });
       if (!updated) throw new ApiError(409, "CONFLICT", "This request was already answered.");
-      const from = await User.findById(updated.fromId).select("name email roles superAdmin");
+      const from = await User.findById(updated.fromId).select("name email roles");
       await notify(updated.fromId, { category: "account", title: `Your ${KIND_LABEL[updated.kind]} request was ${input.status === "Done" ? "completed" : "declined"}`, body: input.response, href: "/settings/account", email: true });
       await recordActivity(req.user._id, `${input.status === "Done" ? "Completed" : "Declined"} a ${KIND_LABEL[updated.kind]} request from ${from?.name ?? "a removed account"}`);
       ok(res, { request: requestView(updated, from) });
@@ -155,7 +146,7 @@ export function staffRouter({ config }) {
     }),
   );
 
-  /** The super admin keeps a warned Checker: active warnings are cleared, with the reason recorded. */
+  /** The Admin keeps a warned Checker: active warnings are cleared, with the reason recorded. */
   router.post(
     "/:id/warnings/clear",
     requireCsrf,
@@ -165,7 +156,7 @@ export function staffRouter({ config }) {
       const { modifiedCount } = await Warning.updateMany({ checkerId: user._id, clearedAt: null }, { clearedAt: new Date(), clearedBy: req.user._id, clearReason: why });
       if (!modifiedCount) throw new ApiError(409, "CONFLICT", "There are no active warnings to clear.");
       await recordActivity(req.user._id, `Cleared ${modifiedCount} warning(s) for ${user.name}: ${why}`);
-      await notify(user._id, { category: "account", title: "The super admin cleared your warnings", body: why, href: "/checker" });
+      await notify(user._id, { category: "account", title: "An administrator cleared your warnings", body: why, href: "/checker" });
       ok(res, { member: await staffView(user) });
     }),
   );
@@ -189,13 +180,13 @@ export function staffRouter({ config }) {
       if (await User.exists({ email: input.email })) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields.", { email: "An account with this email already exists." });
       let user;
       try {
-        user = await User.create({ name: input.name, email: input.email, roles: [input.role], passwordHash: await hashPassword(input.password), emailVerified: true, salaryMinor: input.salaryMinor ?? null });
+        user = await User.create({ name: input.name, email: input.email, roles: ["checker"], passwordHash: await hashPassword(input.password), emailVerified: true, salaryMinor: input.salaryMinor ?? null });
       } catch (error) {
         if (error?.code === 11000) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields.", { email: "An account with this email already exists." });
         throw error;
       }
-      await recordActivity(req.user._id, `Added ${input.role === "admin" ? "Admin" : "Content Checker"} ${user.name}`);
-      await recordActivity(user._id, "Staff account created by the super admin");
+      await recordActivity(req.user._id, `Added Content Checker ${user.name}`);
+      await recordActivity(user._id, "Content Checker account created by an administrator");
       ok(res, { member: await staffView(user) }, 201);
     }),
   );
@@ -208,9 +199,9 @@ export function staffRouter({ config }) {
       const user = await target(req);
       const changes = [];
       if (input.email !== undefined && input.email !== user.email) {
-        // The super admin changes a staff member's email (they can't themselves); they are signed out and both addresses are told.
+        // The Admin changes a Checker's email (they can't themselves); they are signed out and both addresses are told.
         if (await User.exists({ email: input.email, _id: { $ne: user._id } })) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields.", { email: "An account with this email already exists." });
-        await notify(user._id, { category: "account", title: "The super admin changed your sign-in email", body: `Sign in with ${input.email} from now on.`, email: true });
+        await notify(user._id, { category: "account", title: "An administrator changed your sign-in email", body: `Sign in with ${input.email} from now on.`, email: true });
         user.email = input.email;
         user.emailVerified = true;
         user.googleId = null;
@@ -227,13 +218,6 @@ export function staffRouter({ config }) {
         user.salaryMinor = input.salaryMinor;
         changes.push("salary");
       }
-      if (input.role && roleOf(user) !== input.role && !user.staffRemovedAt) {
-        // A role change keeps the account's student and tutor roles, and signs the person out so the new menu applies.
-        user.roles = [...user.roles.filter((r) => !STAFF_ROLES.includes(r)), input.role];
-        user.sessionVersion += 1;
-        await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
-        changes.push("role");
-      }
       if (changes.length === 0) return ok(res, { member: await staffView(user) });
       try {
         await user.save();
@@ -242,7 +226,6 @@ export function staffRouter({ config }) {
         throw error;
       }
       await recordActivity(req.user._id, `Updated ${user.name}: ${changes.join(", ")}`);
-      if (changes.includes("role")) await notify(user._id, { category: "account", title: `Your staff role is now ${input.role === "admin" ? "Admin" : "Content Checker"}`, href: "/login" });
       ok(res, { member: await staffView(user) });
     }),
   );
@@ -264,6 +247,7 @@ export function staffRouter({ config }) {
       );
       await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: now, revokedReason: "ended" });
       await recordActivity(req.user._id, `Removed ${user.name} from staff: ${reason}`);
+      await notify(user._id, { category: "account", title: "You were removed from the Tutorial.com staff", body: reason, email: true });
       ok(res, { member: await staffView(updated) });
     }),
   );
@@ -291,7 +275,8 @@ export function staffRouter({ config }) {
       const updated = await User.findOneAndUpdate({ _id: user._id }, { passwordHash: await hashPassword(next), failedLogins: 0, lockedUntil: null, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
       await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
       await recordActivity(req.user._id, `Set a new password for ${user.name}`);
-      await recordActivity(user._id, "Password reset by the super admin");
+      await recordActivity(user._id, "Password reset by an administrator");
+      await notify(user._id, { category: "account", title: "An administrator set a new password for you", body: "Use the new password the administrator gave you to sign in.", email: true });
       ok(res, { member: await staffView(updated) });
     }),
   );

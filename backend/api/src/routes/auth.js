@@ -12,7 +12,7 @@ import { passwordIssues } from "../lib/password.js";
 import { isManagedStaff, refuseManagedStaff } from "../lib/staff.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf, suspendedError } from "../lib/auth.js";
 
-/** Admins and Checkers ask the super admin to change their password or email (owner's decision, 2026-12-13). */
+/** Content Checkers ask the Admin to change their password or email (owner's decision, 2026-12-13). */
 const ownCredentials = (what) => (req, _res, next) => {
   try {
     refuseManagedStaff(req.user, what);
@@ -294,8 +294,8 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const { email: address } = parse(emailBody, req.body);
       const user = await User.findOne({ email: address });
       if (user && isManagedStaff(user)) {
-        // Staff passwords are set by the super admin; the email says so instead of sending a reset link.
-        await mailer.send({ to: user.email, kind: "notification", title: "Staff passwords are reset by the super admin", body: "Forgot your password? Ask the super admin, who will set a new one for you.", href: null }).catch(() => console.error("Email delivery failed (staff reset)."));
+        // Checker passwords are set by the Admin; the email says so instead of sending a reset link.
+        await mailer.send({ to: user.email, kind: "notification", title: "Content Checker passwords are reset by the administrator", body: "Forgot your password? Ask the administrator, who will set a new one for you.", href: null }).catch(() => console.error("Email delivery failed (staff reset)."));
       } else if (user) {
         const token = randomToken();
         await issueToken("reset", user, token, RESET_TTL);

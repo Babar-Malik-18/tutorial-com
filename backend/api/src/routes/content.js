@@ -425,8 +425,12 @@ export function contentRouter({ config }) {
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
         patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, directDecision: direct, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {
-        if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
-        patch = { status: "Rejected", adminNote: note, decidedAt: now, directDecision: direct };
+        // Declined (owner's decision, 2026-12-13): the Checker's remarks are sent to the Tutor as the reason, unless the
+        // Admin writes their own message. Without a Checker review the Admin must write one.
+        const checkerSays = stage === "AwaitingAdmin" && c.checkerComments ? c.checkerComments : "";
+        if (note.length < REVIEW_COMMENT_MIN && !checkerSays) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
+        if (note && note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`, { note: `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.` });
+        patch = { status: "Rejected", adminNote: note || checkerSays, decidedAt: now, directDecision: direct };
       } else {
         const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
@@ -443,7 +447,7 @@ export function contentRouter({ config }) {
         await releaseChecker(c, stage);
       }
       if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
-      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio", email: true });
+      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was declined`, body: updated.adminNote, href: "/studio", email: true });
       if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(updated));
     }),
