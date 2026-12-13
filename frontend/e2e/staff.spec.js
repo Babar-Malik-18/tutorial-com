@@ -31,6 +31,9 @@ test("the super admin adds a Content Checker, sets a salary, sees their ID and w
   await manage.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Zara Reviewer's details were saved.")).toBeVisible();
   await manage.getByRole("button", { name: "Remove from staff" }).click();
+  await expect(manage.getByText("Give a reason of at least 10 characters.")).toBeVisible(); // a reason is required
+  await manage.getByLabel("Reason for removal").fill("Contract ended in December.");
+  await manage.getByRole("button", { name: "Remove from staff" }).click();
   await expect(page.getByText("Zara Reviewer was removed from staff.")).toBeVisible();
   await manage.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("tab", { name: /Removed/ }).click();

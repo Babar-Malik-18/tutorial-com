@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { signIn, signOut, watchErrors } from "./helpers";
+import { chooseChecker, signIn, signOut, watchErrors } from "./helpers";
 
 const MP4 = { name: "lesson.mp4", mimeType: "video/mp4", buffer: Buffer.from("mock video bytes") };
 const DESCRIPTION = "A short, clear walkthrough written for the end-to-end test suite of the platform.";
@@ -110,7 +110,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
-    await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: "Demo Content Checker" });
+    await chooseChecker(page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker"), "Demo Content Checker");
     await page.getByRole("button", { name: "Forward", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0); // saved before leaving
     await signOut(page);
@@ -198,7 +198,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await forward(page, title);
     await checkerReview(page, title, /^Recommend rejection/, "Needs a second opinion on accuracy.");
     await adminDecision(page, title, /^Reassign/);
-    await page.getByRole("dialog").getByLabel("New Content Checker").selectOption({ label: "Farah Iqbal" });
+    await chooseChecker(page.getByRole("dialog").getByLabel("New Content Checker"), "Farah Iqbal");
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /With checker/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) }).getByText("Farah Iqbal")).toBeVisible();
@@ -218,7 +218,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
 
     await signIn(page, "tutor");
     await page.goto("/studio/content");
-    await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Revise" }).click();
+    await page.getByRole("row", { name: new RegExp(title) }).getByRole("link", { name: "Revise", exact: true }).click();
     await expect(page.getByText("Returned with feedback")).toBeVisible();
     await expect(page.getByText("Correct the examples and resubmit.")).toBeVisible();
     await page.getByRole("button", { name: "Continue" }).click();
@@ -266,7 +266,7 @@ test.describe("published standalone videos (M3-FE-1, M4-FE-1)", () => {
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
-    await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: "Demo Content Checker" });
+    await chooseChecker(page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker"), "Demo Content Checker");
     await page.getByRole("button", { name: "Forward", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0);
     await signOut(page);

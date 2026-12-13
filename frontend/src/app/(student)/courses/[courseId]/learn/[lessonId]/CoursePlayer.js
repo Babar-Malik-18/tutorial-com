@@ -14,6 +14,7 @@ import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Engagement } from "@/components/watch/Engagement";
 import { MoreVideos } from "@/components/watch/UpNext";
 import { PlaylistQueue } from "@/components/watch/PlaylistQueue";
+import { RateCourse } from "@/components/course/Rating";
 import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
@@ -165,7 +166,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             {enrollment && progress.isComplete && (
               <Alert tone="success" className="mt-4" title="Course completed">
                 <span className="inline-flex items-center gap-1.5">
-                  <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course.
+                  <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course. Rate it below the video.
                 </span>
               </Alert>
             )}
@@ -198,6 +199,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
                 <Suspense fallback={null}>
                   <PlaylistQueue userId={user.id} lessonId={lesson.id} />
                 </Suspense>
+                {enrollment && progress.isComplete && <RateCourse course={course} user={user} />}
                 {syllabus}
               </>
             }

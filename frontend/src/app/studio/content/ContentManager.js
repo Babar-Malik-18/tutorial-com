@@ -9,20 +9,24 @@ import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
-import { Modal } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { PreviewModal } from "@/components/watch/ContentPreview";
+import { CourseReviewsModal, StarRating, useCourseRating } from "@/components/course/Rating";
+import { AppealModal } from "./AppealModal";
 
 /** Tutor content manager: own published courses and every submission, with edit and remove (M3-FE-6/8/10). Own records only. */
 export function ContentManager() {
   useCatalog(); // re-render when the live catalog loads or changes
   const { user } = useSession();
   const published = api.catalog.listByTutor(user.tutorId);
-  const items = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Removed");
+  const mine = useSubmissions().filter((s) => s.tutorId === user.tutorId);
+  const items = mine.filter((s) => s.status !== "Removed");
+  // Removed by an administrator (after reports or directly): the Tutor sees the reason and can appeal (owner's decision, 2026-12-13).
+  const removedByAdmin = mine.filter((s) => s.status === "Removed" && (s.removedByAdmin ?? Boolean(s.removedBy && s.removedBy !== user.id)));
   const [previewing, setPreviewing] = useState(null);
-  const [confirming, setConfirming] = useState(null);
-  const [busy, setBusy] = useState(false);
+  const [ratingsFor, setRatingsFor] = useState(null);
+  const [appealing, setAppealing] = useState(null);
   const [notice, setNotice] = useState(null);
   const [opening, setOpening] = useState(null);
   const router = useRouter();
@@ -37,19 +41,6 @@ export function ContentManager() {
     } catch (error) {
       setNotice({ tone: "danger", text: error.message });
       setOpening(null);
-    }
-  };
-
-  const remove = async () => {
-    setBusy(true);
-    try {
-      await api.review.remove(user, confirming.id);
-      setNotice({ tone: "success", text: `“${confirming.title}” was removed.` });
-    } catch (error) {
-      setNotice({ tone: "danger", text: error.message });
-    } finally {
-      setConfirming(null);
-      setBusy(false);
     }
   };
 
@@ -80,6 +71,16 @@ export function ContentManager() {
           { key: "students", header: "Students", render: (c) => formatCount(c.enrolledCount) },
           { key: "views", header: "Views", render: (c) => formatCount(c.views) },
           { key: "price", header: "Price", render: (c) => formatPrice(c.priceMinor) },
+          { key: "rating", header: "Rating", render: (c) => <CourseRatingCell course={c} /> },
+          {
+            key: "ratings",
+            header: <span className="sr-only">Ratings</span>,
+            render: (c) => (
+              <Button size="sm" variant="ghost" aria-label={`Ratings and comments for ${c.title}`} onClick={() => setRatingsFor(c.id)}>
+                Ratings
+              </Button>
+            ),
+          },
         ]}
       />
 
@@ -119,7 +120,7 @@ export function ContentManager() {
                   </Button>
                 )}
                 {canRemove(s) && (
-                  <Button size="sm" variant="ghost" aria-label={`Remove ${s.title}`} onClick={() => setConfirming(s)}>
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${s.title}`} href={`/studio/content/remove?id=${encodeURIComponent(s.id)}`}>
                     Remove
                   </Button>
                 )}
@@ -128,23 +129,38 @@ export function ContentManager() {
           },
         ]}
       />
+      {removedByAdmin.length > 0 && (
+        <>
+          <h2 className="mt-8 mb-1 text-headline-sm">Removed by an administrator</h2>
+          <p className="mb-3 text-body-md text-muted">You can appeal a removal within 30 days. If the first appeal is rejected, you can appeal once more 30 days after that decision.</p>
+          <DataTable
+            caption="Content removed by an administrator"
+            rows={removedByAdmin}
+            columns={[
+              { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
+              { key: "removedAt", header: "Removed", render: (s) => formatDate(s.removedAt) },
+              { key: "reason", header: "Reason", render: (s) => <span className="text-body">{s.removalReason || "No reason recorded."}</span> },
+              {
+                key: "appeal",
+                header: <span className="sr-only">Appeal</span>,
+                render: (s) => (
+                  <Button size="sm" variant="secondary" aria-label={`Appeal the removal of ${s.title}`} onClick={() => setAppealing(s)}>
+                    Appeal
+                  </Button>
+                ),
+              },
+            ]}
+          />
+        </>
+      )}
       <PreviewModal submission={previewing} onClose={() => setPreviewing(null)} />
-      <Modal
-        open={Boolean(confirming)}
-        onClose={() => setConfirming(null)}
-        title="Remove this content?"
-        description={confirming ? `“${confirming.title}” will no longer be available${confirming.status === "Published" ? " to students" : ""}. This cannot be undone here.` : undefined}
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirming(null)}>
-              Cancel
-            </Button>
-            <Button variant="danger" loading={busy} onClick={remove}>
-              Remove
-            </Button>
-          </>
-        }
-      />
+      <CourseReviewsModal key={ratingsFor ?? "none"} courseId={ratingsFor} actor={user} onClose={() => setRatingsFor(null)} />
+      <AppealModal key={appealing?.id ?? "none"} content={appealing} actor={user} onClose={() => setAppealing(null)} onSent={(text) => setNotice({ tone: "success", text })} />
     </div>
   );
+}
+
+function CourseRatingCell({ course }) {
+  const rating = useCourseRating(course);
+  return <StarRating rating={rating} size="sm" />;
 }

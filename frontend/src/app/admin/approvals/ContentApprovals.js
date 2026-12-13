@@ -14,6 +14,7 @@ import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 import { PreviewModal } from "@/components/watch/ContentPreview";
+import { CHECKER_LIMIT } from "@/lib/governance";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -42,11 +43,15 @@ export function ContentApprovals() {
   useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
+  // At most CHECKER_LIMIT items per Checker (owner's decision, 2026-12-13): full Checkers can't be chosen.
+  const loadOf = (c) => c.load ?? api.team.checkerLoad?.(c.id) ?? 0;
+  const isFull = (c) => loadOf(c) >= CHECKER_LIMIT;
+  const checkerOption = (c) => ({ value: c.id, label: `${c.name} (${loadOf(c)}/${CHECKER_LIMIT}${isFull(c) ? ", full" : ""})`, disabled: isFull(c) });
   // Open on the stage that needs the Admin: a decision first, then forwarding.
   const [tab, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin") ? "AwaitingAdmin" : "Submitted"));
   const [forwarding, setForwarding] = useState(null);
   const [pickedChecker, setCheckerId] = useState("");
-  const checkerId = pickedChecker || checkers[0]?.id || ""; // the list can still be loading when the API supplies it
+  const checkerId = pickedChecker || checkers.find((c) => !isFull(c))?.id || ""; // the list can still be loading when the API supplies it
   const [deciding, setDeciding] = useState(null);
   const [decision, setDecision] = useState({ decision: "", note: "", checkerId: "" });
   const [errors, setErrors] = useState({});
@@ -76,7 +81,7 @@ export function ContentApprovals() {
 
   const openDecision = (submission) => {
     setDeciding(submission);
-    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => c.id !== submission.checkerId)?.id ?? "" });
+    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => c.id !== submission.checkerId && !isFull(c))?.id ?? "" });
     setErrors({});
   };
 
@@ -167,7 +172,8 @@ export function ContentApprovals() {
           </>
         }
       >
-        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map((c) => ({ value: c.id, label: c.name }))} />
+        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map(checkerOption)} hint={`Each Checker reviews at most ${CHECKER_LIMIT} items at a time. If everyone is full, ask the super admin for more Checkers from the Content Checkers page.`} />
+        {checkers.length > 0 && checkers.every(isFull) && <Alert tone="warning" className="mt-3">Every Content Checker is full right now. Decide directly, wait for a review to finish, or request more Checkers.</Alert>}
       </Modal>
 
       <Modal
@@ -230,7 +236,7 @@ export function ContentApprovals() {
                 label="New Content Checker"
                 value={decision.checkerId}
                 onChange={(e) => setDecision((d) => ({ ...d, checkerId: e.target.value }))}
-                options={checkers.filter((c) => c.id !== deciding.checkerId).map((c) => ({ value: c.id, label: c.name }))}
+                options={checkers.filter((c) => c.id !== deciding.checkerId).map(checkerOption)}
                 error={errors.checkerId}
               />
             )}

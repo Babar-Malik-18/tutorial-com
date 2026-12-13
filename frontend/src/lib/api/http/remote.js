@@ -140,6 +140,7 @@ export const refresh = {
   applications: async () => put(cacheKey("applications"), (await request("/tutor-applications")).items),
   adminUsers: async () => put(cacheKey("adminusers"), (await request("/admin/users?limit=500")).users),
   content: async () => put(cacheKey("content"), (await request("/content")).items),
+  checkers: async () => put(cacheKey("checkers"), (await request("/reviews/checkers")).items),
   learning: async (userId) => put(cacheKey("learning", userId), await request("/learning")),
 };
 export { put as putCache };

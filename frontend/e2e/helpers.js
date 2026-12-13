@@ -5,6 +5,7 @@ export const ACCOUNTS = {
   tutor: "tutor@demo.tutorial.com",
   checker: "checker@demo.tutorial.com",
   admin: "admin@demo.tutorial.com",
+  ops: "ops@demo.tutorial.com",
 };
 
 /** Signs in through the real form. The demo sign-in accepts any password that passes validation. */
@@ -33,4 +34,10 @@ export async function signOut(page) {
     if (await button.isVisible()) await button.click();
     await expect(page).toHaveURL(/\/login/, { timeout: 1500 }); // sign-out redirects to sign-in
   }).toPass({ timeout: 15_000 });
+}
+
+/** Chooses a Content Checker by name in a select whose options read "Name (load/5)" (owner's decision, 2026-12-13). */
+export async function chooseChecker(select, name) {
+  const value = await select.locator("option", { hasText: name }).first().getAttribute("value");
+  await select.selectOption(value);
 }

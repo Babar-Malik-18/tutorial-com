@@ -23,6 +23,9 @@ import {
   GraduationCap,
   CircleDollarSign,
   UserCog,
+  Flag,
+  Scale,
+  UserCheck,
 } from "lucide-react";
 
 /**
@@ -103,8 +106,16 @@ export const navigation = {
         { label: "All Content", href: "/admin/content", icon: FileText },
         { label: "Tutor Applications", href: "/admin/applications", icon: GraduationCap },
         { label: "Users", href: "/admin/users", icon: Users },
+        { label: "Content Checkers", href: "/admin/checkers", icon: UserCheck },
         // Only the super admin manages the Admin and Checker accounts (staff).
         { label: "Staff", href: "/admin/staff", icon: UserCog, superOnly: true },
+      ],
+    },
+    {
+      title: "Moderation",
+      items: [
+        { label: "Reports", href: "/admin/reports", icon: Flag },
+        { label: "Appeals", href: "/admin/appeals", icon: Scale },
       ],
     },
     {

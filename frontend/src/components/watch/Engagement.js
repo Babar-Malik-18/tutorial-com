@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Download, Eye, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
 import { ShareDialog } from "@/components/watch/ShareDialog";
+import { ReportButton } from "@/components/watch/ReportDialog";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
@@ -135,6 +136,7 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
             <Download className="size-4" aria-hidden="true" /> Notes
           </Button>
         )}
+        <ReportButton user={user} contentId={course.id} lessonId={lesson.id === course.id ? null : lesson.id} title={lesson.id === course.id ? lesson.title : `${course.title}: ${lesson.title}`} />
       </div>
       {notice && (
         <Alert tone={notice.tone} className="mt-3">

@@ -9,6 +9,7 @@ const allDemoUsers = [
   { id: "u-tutor", name: "Dr. Alan Smith", email: "tutor@demo.tutorial.com", roles: ["student", "tutor"], tutorId: "t-alan-smith" },
   { id: "u-checker", name: "Demo Content Checker", email: "checker@demo.tutorial.com", roles: ["checker"] },
   { id: "u-admin", name: "Demo Administrator", email: "admin@demo.tutorial.com", roles: ["admin"], superAdmin: true }, // the super admin: also manages staff
+  { id: "u-ops", name: "Demo Moderator", email: "ops@demo.tutorial.com", roles: ["admin"] }, // a regular Admin: decides on reports and appeals
 ];
 
 /**

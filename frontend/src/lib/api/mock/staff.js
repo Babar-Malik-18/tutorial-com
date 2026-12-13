@@ -14,7 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * Demo staff management for the super admin (mirrors /admin/staff). Accounts added here are demo users that can sign in;
  * a role change or a new name is applied through the same per-user grants the Tutor approval uses.
  */
-export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSubmissions }) {
+export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSubmissions, warningCount = () => 0 }) {
   const records = () => readKey(STAFF_KEY, NONE);
   const setRecord = (id, patch) => writeKey(STAFF_KEY, { ...records(), [id]: { ...records()[id], ...patch } });
   const requireSuper = (actor) => {
@@ -44,6 +44,8 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
         reviewed: submissions.filter((s) => s.checkerId === u.id && s.reviewedAt).length,
         actions30: log.filter((a) => Date.parse(a.at) >= since).length,
         lastActiveAt: log[0]?.at ?? null,
+        warnings: warningCount(u.id),
+        needsDecision: warningCount(u.id) >= 3,
       },
     };
   }
@@ -87,10 +89,17 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
       activity.record(user.id, "Staff account created by the super admin");
       return view(allUsers().find((u) => u.id === user.id));
     },
-    async update(actor, id, { name, role, salaryMinor }) {
+    async update(actor, id, { name, role, salaryMinor, email }) {
       requireSuper(actor);
       const user = target(id);
       const changes = [];
+      if (email !== undefined && email.trim().toLowerCase() !== user.email) {
+        const address = email.trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { email: "Enter a valid email address." });
+        if (allUsers().some((u) => u.id !== id && u.email.toLowerCase() === address)) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { email: "An account with this email already exists." });
+        grant(id, { email: address });
+        changes.push("email");
+      }
       if (name !== undefined && name.trim() !== user.name) {
         if (name.trim().length < 2) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { name: "Enter the full name." });
         grant(id, { name: name.trim() });
@@ -110,11 +119,12 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
     async remove(actor, id, reason = "") {
       requireSuper(actor);
       const user = target(id);
+      if (String(reason).trim().length < 10) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { reason: "Give a reason of at least 10 characters." });
       if (records()[id]?.removedAt) throw new ApiError("CONFLICT", "This person is already removed from staff.");
       const at = new Date().toISOString();
       setRecord(id, { removedAt: at });
-      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [id]: { suspendedAt: at, suspendReason: reason.trim() || "Removed from staff" } });
-      activity.record(actor.id, `Removed ${user.name} from staff`);
+      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [id]: { suspendedAt: at, suspendReason: reason.trim() } });
+      activity.record(actor.id, `Removed ${user.name} from staff: ${reason.trim()}`);
       return view(user);
     },
     async restore(actor, id) {

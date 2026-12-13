@@ -7,6 +7,8 @@ import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
 import { createStaffApi } from "./staff";
+import { createGovernanceApi } from "./governance";
+import { isManagedStaff } from "@/lib/governance";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
@@ -272,7 +274,7 @@ export const auth = {
   async requestPasswordReset(email) {
     await wait();
     const user = findByEmail(email);
-    if (!user) return;
+    if (!user || isManagedStaff(user)) return; // staff passwords are reset by the super admin
     const secret = randomHex(32);
     await issueToken("reset", user.id, secret, RESET_TTL_MS);
     deliverDev(user.email, "reset", { token: secret });
@@ -291,6 +293,7 @@ export const auth = {
     await wait();
     const user = auth.findUser(userId);
     if (!user) throw new ApiError("UNAUTHENTICATED", "Sign in again to change your password.");
+    if (isManagedStaff(user)) throw new ApiError("FORBIDDEN", "Staff accounts can't change their own password. Send a request to the super admin from Account settings.");
     if (!currentPassword) throw new ApiError("VALIDATION_ERROR", "Enter your current password.", { currentPassword: "Enter your current password." });
     const code = randomCode();
     await issueToken("password", user.id, code, CODE_TTL_MS);
@@ -595,6 +598,7 @@ export const review = {
     const current = requireSubmission(submissionId);
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
+    governance.team.ensureRoom(checkerId);
     patchSubmission(submissionId, { status: "WithChecker", checkerId });
     notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
@@ -639,6 +643,7 @@ export const review = {
     if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
+    if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId);
     const decidedAt = new Date().toISOString();
     const directDecision = current.status !== "AwaitingAdmin" || (input.decision === "Publish" && current.recommendation !== "Approve");
     if (input.decision !== "Reassign" && current.status === "WithChecker" && current.checkerId) {
@@ -820,6 +825,11 @@ export const analytics = {
 };
 
 /** Staff management for the super admin (Admins and Content Checkers). */
-export const staff = createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions() });
+const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
+export const { team, moderation, courseReviews } = governance;
+export const staff = {
+  ...createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions(), warningCount: (id) => governance.staffExtras.warningCount(id) }),
+  ...governance.staffExtras,
+};
 
-export const mockApi = { staff, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+export const mockApi = { staff, team, moderation, courseReviews, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

@@ -24,7 +24,8 @@ async function forward(page, title, checkerName = "Demo Content Checker") {
   await page.goto("/admin/approvals");
   await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
   await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Forward to checker" }).click();
-  await page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker").selectOption({ label: checkerName });
+  const select = page.getByRole("dialog", { name: "Forward to Content Checker" }).getByLabel("Content Checker");
+  await select.selectOption(await select.locator("option", { hasText: checkerName }).first().getAttribute("value"));
   await page.getByRole("button", { name: "Forward", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Forward to Content Checker" })).toHaveCount(0);
   await signOut(page);

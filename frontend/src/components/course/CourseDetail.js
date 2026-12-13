@@ -12,10 +12,16 @@ import { CourseCard } from "@/components/course/CourseCard";
 import { CourseEnrollment } from "@/components/course/EnrollPanel";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 import { TutorLink } from "@/components/tutor/TutorLink";
+import { RateCourse, StarRating, useCourseRating } from "@/components/course/Rating";
+import { ReportButton } from "@/components/watch/ReportDialog";
+import { useSession } from "@/lib/session/SessionProvider";
 
 /** Course detail, paid and free (D01, D02): SRS M5-FE-1, M10-FE-1, M8-FE-5. */
 export function CourseDetail({ courseId }) {
   const { course, status, error } = useCourse(courseId);
+  const { user } = useSession();
+  const rating = useCourseRating(course);
+  const enrolled = Boolean(user && course && api.learning.getMyLearning(user.id)?.enrollments?.[course.id]);
   useEffect(() => {
     if (course) document.title = `${course.title} · Tutorial.com`;
   }, [course?.title]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -61,6 +67,10 @@ export function CourseDetail({ courseId }) {
         </div>
         <h1 className="mt-3 max-w-3xl text-[1.6rem] leading-tight font-bold text-white sm:text-display">{course.title}</h1>
         <p className="mt-2 max-w-3xl text-body-lg text-white/85">{course.subtitle}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <StarRating rating={rating} tone="inverse" />
+          <ReportButton user={user} contentId={course.id} title={course.title} label="Report course" />
+        </div>
         <div className="mt-4 flex items-center gap-3">
           <Avatar name={tutor.name} className="bg-white text-navy" />
           <div>
@@ -103,6 +113,12 @@ export function CourseDetail({ courseId }) {
           </Card>
         </CourseEnrollment>
       </div>
+
+      {enrolled && (
+        <div className="mt-6 lg:mr-[364px]">
+          <RateCourse course={course} user={user} />
+        </div>
+      )}
 
       <Card className="mt-6 p-5 sm:p-6 lg:mr-[364px]">
         <h2 className="mb-4 text-headline-md">About the tutor</h2>
