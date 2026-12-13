@@ -107,8 +107,8 @@ export const navigation = {
         { label: "Tutor Applications", href: "/admin/applications", icon: GraduationCap },
         { label: "Users", href: "/admin/users", icon: Users },
         { label: "Content Checkers", href: "/admin/checkers", icon: UserCheck },
-        // Only the super admin manages the Admin and Checker accounts (staff).
-        { label: "Staff", href: "/admin/staff", icon: UserCog, superOnly: true },
+        // The Admin manages the Content Checker accounts: add, password, email, remove (owner's decision, 2026-12-13).
+        { label: "Staff", href: "/admin/staff", icon: UserCog },
       ],
     },
     {

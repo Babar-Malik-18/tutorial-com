@@ -86,7 +86,22 @@ test.describe("Tutor wizards (M3-FE-1, M3-FE-9, M3-FE-10)", () => {
     await expect(page.getByText(/section|lesson/i).first()).toBeVisible();
     await page.getByLabel("Section title").fill("Getting started");
     await page.getByLabel("Lesson 1 title").fill("Welcome");
+    // Reordering: the move buttons (keyboard) and drag and drop give the same result.
+    await page.getByRole("button", { name: "Add lesson" }).click();
+    await page.getByLabel("Lesson 2 title").fill("Setup");
+    await page.getByRole("button", { name: "Move lesson 2 of section 1 up" }).click();
+    await expect(page.getByLabel("Lesson 1 title")).toHaveValue("Setup");
+    await page.getByTestId("drag-lesson-1-2").dragTo(page.getByLabel("Lesson 1 title"));
+    await expect(page.getByLabel("Lesson 1 title")).toHaveValue("Welcome");
+    await page.getByRole("button", { name: "Add section" }).click();
+    await page.getByLabel("Section title").nth(1).fill("Going further");
+    await page.getByLabel("Lesson 1 title").nth(1).fill("Next steps");
+    await page.getByRole("button", { name: "Move section 2 up" }).click();
+    await expect(page.getByLabel("Section title").first()).toHaveValue("Going further");
+    await page.getByTestId("drag-section-2").dragTo(page.getByLabel("Section title").first());
+    await expect(page.getByLabel("Section title").first()).toHaveValue("Getting started");
     await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Getting started (2), Going further (1)")).toBeVisible();
     await page.getByRole("button", { name: "Submit for review" }).click();
     await expect(page.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
   });
@@ -144,7 +159,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await submitVideo(page, title);
     await forward(page, title);
     await checkerReview(page, title, /^Recommend approval/, "Accurate and well structured for learners.");
-    await adminDecision(page, title, /^Publish/);
+    await adminDecision(page, title, /^Approve and publish/);
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /Published/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
@@ -156,14 +171,16 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await submitVideo(page, title);
     await forward(page, title);
     await checkerReview(page, title, /^Recommend rejection/, "The audio is unclear in the second half.");
-    await adminDecision(page, title, /^Publish/);
+    await adminDecision(page, title, /^Approve and publish/);
     await expect(page.getByText(/recommended rejection.*direct decision/)).toBeVisible(); // D3 as revised: allowed, with a warning
-    await page.getByLabel(/^Return to tutor/).check();
+    await page.getByLabel(/^Decline/).check();
+    await expect(page.getByText(/remarks above are sent to the Tutor/)).toBeVisible();
+    await page.getByLabel(/Your message instead/).fill("short");
     await page.getByRole("button", { name: "Confirm decision" }).click();
-    await expect(page.getByText(/at least|note/i).first()).toBeVisible();
-    await page.getByLabel(/Note for the tutor/).fill("Please re-record the audio and resubmit.");
+    await expect(page.getByText(/at least/i).first()).toBeVisible();
+    await page.getByLabel(/Your message instead/).fill(""); // declined with the Checker's remarks
     await page.getByRole("button", { name: "Confirm decision" }).click();
-    await page.getByRole("tab", { name: /Returned/ }).click();
+    await page.getByRole("tab", { name: /Declined/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
     await signOut(page);
     await signIn(page, "tutor");
@@ -184,7 +201,7 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await page.getByRole("dialog", { name: `Preview: ${title}` }).getByRole("button", { name: "Close dialog" }).click();
     await row.getByRole("button", { name: "Decide now" }).click();
     await expect(page.getByText("No Content Checker has reviewed this yet.")).toBeVisible();
-    await page.getByLabel(/^Publish/).check();
+    await page.getByLabel(/^Approve and publish/).check();
     await expect(page.getByText(/direct decision/)).toBeVisible();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /Published/ }).click();
@@ -209,10 +226,10 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await submitVideo(page, title);
     await forward(page, title);
     await checkerReview(page, title, /^Recommend rejection/, "The examples contain mistakes.");
-    await adminDecision(page, title, /^Return to tutor/);
-    await page.getByLabel(/Note for the tutor/).fill("Correct the examples and resubmit.");
+    await adminDecision(page, title, /^Decline/);
+    await page.getByLabel(/Your message instead/).fill("Correct the examples and resubmit.");
     await page.getByRole("button", { name: "Confirm decision" }).click();
-    await page.getByRole("tab", { name: /Returned/ }).click();
+    await page.getByRole("tab", { name: /Declined/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
     await signOut(page);
 
@@ -283,7 +300,7 @@ test.describe("published standalone videos (M3-FE-1, M4-FE-1)", () => {
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
-    await page.getByLabel(/^Publish/).check();
+    await page.getByLabel(/^Approve and publish/).check();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /Published/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();

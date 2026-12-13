@@ -39,10 +39,9 @@ function SidebarNav({ area, pathname, onNavigate, mini = false }) {
   const { ready, user } = useSession();
   const guest = ready && !user;
   // Visitors see only public pages; personal ones would only send them to the sign-in page.
-  // Staff management is for the super admin only; the API enforces it too.
   const sections = navigation[area]
     .filter((s) => !(guest && s.private))
-    .map((s) => ({ ...s, items: s.items.filter((i) => !(guest && i.private) && !(i.superOnly && !user?.superAdmin)) }));
+    .map((s) => ({ ...s, items: s.items.filter((i) => !(guest && i.private)) }));
   const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
     <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className={cn("flex flex-col", mini ? "gap-2 p-1.5" : "gap-4 p-3")}>

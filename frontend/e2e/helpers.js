@@ -5,7 +5,6 @@ export const ACCOUNTS = {
   tutor: "tutor@demo.tutorial.com",
   checker: "checker@demo.tutorial.com",
   admin: "admin@demo.tutorial.com",
-  ops: "ops@demo.tutorial.com",
 };
 
 /** Signs in through the real form. The demo sign-in accepts any password that passes validation. */

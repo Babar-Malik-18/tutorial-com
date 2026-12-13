@@ -34,7 +34,7 @@ export function SessionProvider({ children }) {
       writeKey(SESSION_KEY, null);
       return;
     }
-    if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId || fresh.name !== session.user.name || Boolean(fresh.superAdmin) !== Boolean(session.user.superAdmin))) {
+    if (fresh && (fresh.roles.join() !== session.user.roles.join() || fresh.tutorId !== session.user.tutorId || fresh.name !== session.user.name)) {
       writeKey(SESSION_KEY, { user: fresh, activeMode: fresh.roles.includes(session.activeMode) ? session.activeMode : "student" });
     }
   }, [session, accounts, grants]);

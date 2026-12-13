@@ -22,7 +22,7 @@ export function AccountInfo() {
             <Badge tone={user.emailVerified === false ? "warning" : "success"}>{user.emailVerified === false ? "Not verified" : "Verified"}</Badge>
           </dd>
           <dd>
-            {isManagedStaff(user) ? <p className="mt-1 text-caption-md text-muted">Staff emails are changed by the super admin. Use Requests to the super admin below.</p> : <ChangeEmail currentEmail={user.email} />}
+            {isManagedStaff(user) ? <p className="mt-1 text-caption-md text-muted">Content Checker emails are changed by the administrator. Use Requests to the administrator below.</p> : <ChangeEmail currentEmail={user.email} />}
           </dd>
         </div>
         <div>

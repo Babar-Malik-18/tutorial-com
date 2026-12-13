@@ -12,8 +12,8 @@ import { TextAreaField } from "@/components/ui/Field";
 const TONE = { Pending: "warning", Done: "success", Declined: "neutral" };
 
 /**
- * Requests to the super admin (owner's decision, 2026-12-13): Admins and Checkers can't change their own password or email,
- * and Admins ask here for more Content Checkers. The super admin does the work (Manage: set a password or email; Add staff)
+ * Requests to the Admin (owner's decision, 2026-12-13): Content Checkers can't change their own password or email. The
+ * Admin does the work (Manage: set a password or email)
  * and then marks the request done, or declines it with a reason.
  */
 export function StaffRequests({ actor, staff, onChanged, onManage }) {
@@ -65,13 +65,12 @@ export function StaffRequests({ actor, staff, onChanged, onManage }) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-semibold text-ink">
                   {REQUEST_KINDS[r.kind]}
-                  {r.kind === "checkers" && r.count ? `: ${r.count}` : ""}
                   {r.kind === "email" && r.newEmail ? `: ${r.newEmail}` : ""}
                 </p>
                 <Badge tone={TONE[r.status]}>{r.status}</Badge>
               </div>
               <p className="text-caption-md text-muted">
-                From {r.from ? `${r.from.name} (${r.from.role === "admin" ? "Admin" : "Content Checker"}, ${r.from.email})` : "a removed account"} ·{" "}
+                From {r.from ? `${r.from.name} (Content Checker, ${r.from.email})` : "a removed account"} ·{" "}
                 <time dateTime={r.createdAt} title={formatDate(r.createdAt)}>
                   {formatTimeAgo(r.createdAt)}
                 </time>
@@ -80,11 +79,11 @@ export function StaffRequests({ actor, staff, onChanged, onManage }) {
               {r.status === "Pending" ? (
                 <>
                   <p className="text-caption-md text-muted">
-                    {r.kind === "checkers" ? "Add the new Content Checkers with Add staff, then mark this done." : `Open Manage to set the new ${r.kind === "email" ? "email" : "password"}, then mark this done.`}
+                    {`Open Manage to set the new ${r.kind === "email" ? "email" : "password"}, then mark this done.`}
                   </p>
                   <TextAreaField label="Reply (required to decline)" rows={2} maxLength={1000} value={replies[r.id] ?? ""} onChange={(e) => setReplies((all) => ({ ...all, [r.id]: e.target.value }))} error={fieldErrors[r.id]} />
                   <div className="flex flex-wrap gap-2">
-                    {member && r.kind !== "checkers" && (
+                    {member && (
                       <Button variant="secondary" size="sm" onClick={() => onManage(member.id)}>
                         Manage {member.name}
                       </Button>

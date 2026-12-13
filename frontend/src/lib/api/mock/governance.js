@@ -1,10 +1,10 @@
 import { readKey, writeKey } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
-import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, MODERATION, WARNING_LIMIT } from "@/lib/governance";
+import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, REPORT_THRESHOLD, SEVERITY, WARNING_LEVELS, WARNING_LIMIT, isManagedStaff, severityOf, severityRank, warningLevel } from "@/lib/governance";
 
 /*
  * Demo (browser-only) staff governance, reports, appeals and course ratings. Mirrors backend/api routes team.js,
- * moderation.js, reviews.js and the request and warning routes of staff.js (owner's decisions, 2026-12-13).
+ * moderation.js, reviews.js and the request and warning routes of staff.js (owner's decisions, 2026-12-13; no super admin).
  */
 const WARNINGS_KEY = "tutorial-com:mock-warnings";
 const REQUESTS_KEY = "tutorial-com:mock-staff-requests";
@@ -27,27 +27,25 @@ const needReason = (text, field = "reason", min = 10) => {
   if (value.length < min) fail("VALIDATION_ERROR", "Fix the highlighted fields.", { [field]: `Give a reason of at least ${min} characters.` });
   return value;
 };
-const isManagedStaff = (u) => Boolean(u) && !u.superAdmin && (u.roles.includes("admin") || u.roles.includes("checker"));
-const bandOf = (total) => Math.max(0, Math.floor((total - 1) / 50));
-const superSees = (m) => m.total > MODERATION.superAdmin && (m.total > MODERATION.noSkip || bandOf(m.total) > (m.superHandledBand ?? 0));
+const LEVEL_IDS = WARNING_LEVELS.map((l) => l.id);
+const LEVEL_PHRASE = { warning: "a warning", serious: "a serious warning", critical: "a critical warning" };
 
 export function createGovernanceApi({ allUsers, notify, activity, review, catalog, learning, patchSubmission, contentCheckers }) {
   const users = () => allUsers();
   const userById = (id) => users().find((u) => u.id === id);
-  const superIds = () => users().filter((u) => u.superAdmin).map((u) => u.id);
-  const moderators = () => users().filter((u) => u.roles.includes("admin") && !u.superAdmin);
+  const adminIds = () => users().filter((u) => u.roles.includes("admin")).map((u) => u.id);
   const requireAdmin = (actor) => (actor?.roles?.includes("admin") ? actor : fail("FORBIDDEN", "Only administrators can do this."));
-  const requireSuper = (actor) => (actor?.superAdmin ? actor : fail("FORBIDDEN", "Only the super admin can do this."));
-  const requireModerator = (actor) => (requireAdmin(actor).superAdmin ? fail("FORBIDDEN", "The super admin forwards or skips; an Admin decides.") : actor);
 
   /* ---------- Checkers, warnings, requests ---------- */
   const warnings = () => readKey(WARNINGS_KEY, EMPTY);
-  const activeWarnings = (checkerId) => warnings().filter((w) => w.checkerId === checkerId && !w.clearedAt).length;
+  const activeList = (checkerId) => warnings().filter((w) => w.checkerId === checkerId && !w.clearedAt);
+  const activeWarnings = (checkerId) => activeList(checkerId).length;
+  const activePoints = (checkerId) => activeList(checkerId).reduce((n, w) => n + warningLevel(w.level).points, 0);
   const loadOf = (checkerId) => review.listSubmissions().filter((s) => s.status === "WithChecker" && s.checkerId === checkerId).length;
   const requests = () => readKey(REQUESTS_KEY, EMPTY);
   const requestView = (r) => {
     const from = userById(r.fromId);
-    return { ...r, from: from ? { id: from.id, name: from.name, email: from.email, role: from.roles.includes("admin") ? "admin" : "checker" } : null };
+    return { ...r, from: from ? { id: from.id, name: from.name, email: from.email, role: "checker" } : null };
   };
 
   const team = {
@@ -67,7 +65,8 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
         items: contentCheckers.map((c) => {
           const load = loadOf(c.id);
           const reviewed = review.listSubmissions().filter((s) => s.checkerId === c.id && s.reviewedAt).length;
-          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", load, available: load < CHECKER_LIMIT, suspended: false, warnings: activeWarnings(c.id), reviewed };
+          const points = activePoints(c.id);
+          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", load, available: load < CHECKER_LIMIT, suspended: false, warnings: activeWarnings(c.id), warningPoints: points, needsDecision: points >= WARNING_LIMIT, reviewed };
         }),
       };
     },
@@ -75,81 +74,77 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       requireAdmin(actor);
       return warnings().filter((w) => w.checkerId === checkerId).toReversed();
     },
-    async warnChecker(actor, checkerId, reason) {
+    async warnChecker(actor, checkerId, reason, level = "warning") {
       requireAdmin(actor);
       await wait();
+      if (!LEVEL_IDS.includes(level)) fail("VALIDATION_ERROR", "Choose the warning level.", { level: "Choose the warning level." });
       const why = needReason(reason);
       const checker = contentCheckers.find((c) => c.id === checkerId);
       if (!checker) fail("NOT_FOUND", "This Content Checker no longer exists.");
-      writeKey(WARNINGS_KEY, [...warnings(), { id: newId("w"), checkerId, adminId: actor.id, adminName: actor.name, reason: why, createdAt: now(), clearedAt: null, clearReason: null }]);
-      const active = activeWarnings(checkerId);
-      notify(checkerId, { category: "account", title: "You received a warning from an administrator", body: why, href: "/checker" });
-      activity.record(actor.id, `Warned ${checker.name}: ${why}`);
-      if (active >= WARNING_LIMIT) notify(superIds(), { category: "account", title: `${checker.name} has ${active} warnings: decide whether to keep them`, body: why, href: "/admin/staff" });
-      return { warnings: active, needsDecision: active >= WARNING_LIMIT };
+      writeKey(WARNINGS_KEY, [...warnings(), { id: newId("w"), checkerId, adminId: actor.id, adminName: actor.name, level, reason: why, createdAt: now(), clearedAt: null, clearReason: null }]);
+      const points = activePoints(checkerId);
+      notify(checkerId, { category: "account", title: `You received ${LEVEL_PHRASE[level]} from an administrator`, body: why, href: "/checker" });
+      activity.record(actor.id, `Gave ${checker.name} ${LEVEL_PHRASE[level]}: ${why}`);
+      if (points >= WARNING_LIMIT) notify(adminIds(), { category: "account", title: `${checker.name} has ${points} warning points: decide whether to keep them`, body: why, href: "/admin/staff" });
+      return { warnings: activeWarnings(checkerId), warningPoints: points, needsDecision: points >= WARNING_LIMIT };
     },
     async myWarnings(actor) {
       if (!actor?.roles?.includes("checker")) fail("FORBIDDEN", "Only Content Checkers have warnings.");
       return { limit: WARNING_LIMIT, items: warnings().filter((w) => w.checkerId === actor.id).toReversed() };
     },
     async myRequests(actor) {
-      if (!isManagedStaff(actor)) fail("FORBIDDEN", "Only Admins and Content Checkers send requests to the super admin.");
+      if (!isManagedStaff(actor)) fail("FORBIDDEN", "Only Content Checkers send requests to the administrator.");
       return requests().filter((r) => r.fromId === actor.id).toReversed().map(requestView);
     },
     async sendRequest(actor, body) {
-      if (!isManagedStaff(actor)) fail("FORBIDDEN", "Only Admins and Content Checkers send requests to the super admin.");
+      if (!isManagedStaff(actor)) fail("FORBIDDEN", "Only Content Checkers send requests to the administrator.");
       await wait();
       const kind = body?.kind;
-      if (!["password", "email", "checkers"].includes(kind)) fail("VALIDATION_ERROR", "Choose what you need.");
-      if (kind === "checkers" && !actor.roles.includes("admin")) fail("FORBIDDEN", "Only Admins can ask for more Content Checkers.");
+      if (!["password", "email"].includes(kind)) fail("VALIDATION_ERROR", "Choose what you need.");
       const message = needReason(body.message, "message");
-      const details = {};
-      if (kind === "email" && !/^\S+@\S+\.\S+$/.test(body.newEmail ?? "")) details.newEmail = "Enter a valid email address.";
-      const count = Number(body.count);
-      if (kind === "checkers" && !(Number.isInteger(count) && count >= 1 && count <= 20)) details.count = "Ask for 1 to 20 Checkers.";
-      if (Object.keys(details).length) fail("VALIDATION_ERROR", "Fix the highlighted fields.", details);
-      if (requests().some((r) => r.fromId === actor.id && r.kind === kind && r.status === "Pending")) fail("CONFLICT", "You already have a request like this waiting. The super admin will answer it soon.");
-      const made = { id: newId("rq"), fromId: actor.id, kind, message, newEmail: kind === "email" ? body.newEmail.trim().toLowerCase() : null, count: kind === "checkers" ? count : null, status: "Pending", response: null, createdAt: now(), decidedAt: null };
+      if (kind === "email" && !/^\S+@\S+\.\S+$/.test(body.newEmail ?? "")) fail("VALIDATION_ERROR", "Fix the highlighted fields.", { newEmail: "Enter a valid email address." });
+      if (requests().some((r) => r.fromId === actor.id && r.kind === kind && r.status === "Pending")) fail("CONFLICT", "You already have a request like this waiting. The administrator will answer it soon.");
+      const made = { id: newId("rq"), fromId: actor.id, kind, message, newEmail: kind === "email" ? body.newEmail.trim().toLowerCase() : null, status: "Pending", response: null, createdAt: now(), decidedAt: null };
       writeKey(REQUESTS_KEY, [...requests(), made]);
-      const what = kind === "checkers" ? `${count} more Content Checker${count === 1 ? "" : "s"}` : `a new ${kind}`;
-      notify(superIds(), { category: "account", title: `${actor.name} asks for ${what}`, body: message, href: "/admin/staff" });
-      activity.record(actor.id, `Asked the super admin for ${what}`);
+      const what = `a new ${kind}`;
+      notify(adminIds(), { category: "account", title: `${actor.name} asks for ${what}`, body: message, href: "/admin/staff?section=requests" });
+      activity.record(actor.id, `Asked the administrator for ${what}`);
       return requestView(made);
     },
   };
 
-  /** The super admin's side of requests and warnings (merged into api.staff). */
+  /** The Admin's side of requests and warnings (merged into api.staff). */
   const staffExtras = {
     async requests(actor) {
-      requireSuper(actor);
+      requireAdmin(actor);
       return requests()
         .toSorted((a, b) => (a.status === "Pending") - (b.status === "Pending") || a.createdAt.localeCompare(b.createdAt))
         .toReversed()
         .map(requestView);
     },
     async decideRequest(actor, id, { status, response = "" }) {
-      requireSuper(actor);
+      requireAdmin(actor);
       await wait();
       if (status === "Declined") needReason(response, "response");
       const found = requests().find((r) => r.id === id);
       if (!found || found.status !== "Pending") fail("CONFLICT", "This request was already answered.");
       const updated = { ...found, status, response: response.trim() || null, decidedAt: now() };
       writeKey(REQUESTS_KEY, requests().map((r) => (r.id === id ? updated : r)));
-      notify(found.fromId, { category: "account", title: `Your ${found.kind === "checkers" ? "more Content Checkers" : found.kind} request was ${status === "Done" ? "completed" : "declined"}`, body: response, href: "/settings/account" });
+      notify(found.fromId, { category: "account", title: `Your ${found.kind} request was ${status === "Done" ? "completed" : "declined"}`, body: response, href: "/settings/account" });
       return requestView(updated);
     },
     async warnings(actor, id) {
-      requireSuper(actor);
+      requireAdmin(actor);
       return warnings().filter((w) => w.checkerId === id).toReversed();
     },
     async clearWarnings(actor, id, reason) {
-      requireSuper(actor);
+      requireAdmin(actor);
       const why = needReason(reason);
       if (!activeWarnings(id)) fail("CONFLICT", "There are no active warnings to clear.");
       writeKey(WARNINGS_KEY, warnings().map((w) => (w.checkerId === id && !w.clearedAt ? { ...w, clearedAt: now(), clearReason: why } : w)));
-      notify(id, { category: "account", title: "The super admin cleared your warnings", body: why, href: "/checker" });
+      notify(id, { category: "account", title: "An administrator cleared your warnings", body: why, href: "/checker" });
     },
-    warningCount: activeWarnings,
+    warningCount: (id) => ({ count: activeWarnings(id), points: activePoints(id) }),
   };
 
   /* ---------- Reports and moderation ---------- */
@@ -164,10 +159,9 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     if (course && !cases()[contentId]?.removed) return { id: course.id, type: "Course", title: course.title, tutorId: course.tutorId, tutorName: course.tutor?.name ?? "", sections: course.sections ?? [], submission: false };
     return null;
   }
-  const caseView = (m, actor) => {
+  const caseView = (m) => {
     const pending = reports().filter((r) => r.contentId === m.contentId && !r.reviewedAt);
     const reasons = pending.reduce((acc, r) => ({ ...acc, [r.reason]: (acc[r.reason] ?? 0) + 1 }), {});
-    const assigned = m.assignedAdminId ? userById(m.assignedAdminId) : null;
     return {
       id: m.contentId,
       contentId: m.contentId,
@@ -178,9 +172,8 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       pending: m.pending,
       lastReportAt: m.lastReportAt ?? null,
       reasons,
-      assignedAdmin: assigned ? { id: assigned.id, name: assigned.name } : null,
-      priority: Boolean(actor && m.assignedAdminId === actor.id),
-      cannotSkip: m.total > MODERATION.noSkip,
+      level: severityOf(m.pending, reasons),
+      warned: m.warned ?? 0,
       lastAction: m.lastAction ?? null,
       lastActionReason: m.lastActionReason ?? null,
       lastActionAt: m.lastActionAt ?? null,
@@ -198,19 +191,20 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       if (!reason) fail("VALIDATION_ERROR", "Choose a reason.", { reason: "Choose a reason." });
       if (reports().some((r) => r.userId === actor.id && r.contentId === contentId && (r.lessonId ?? null) === (lessonId ?? null))) fail("ALREADY_REPORTED", "You already reported this. Thank you: our team will review it.");
       writeKey(REPORTS_KEY, [...reports(), { id: newId("rp"), userId: actor.id, contentId, lessonId: lessonId ?? null, reason, details: String(details).trim().slice(0, 500), createdAt: now(), reviewedAt: null }]);
-      const before = cases()[contentId] ?? { contentId, total: 0, pending: 0, superHandledBand: 0 };
+      const before = cases()[contentId] ?? { contentId, total: 0, pending: 0, warned: 0 };
       setCase(contentId, { ...before, type: item.type, title: item.title, tutorName: item.tutorName, tutorId: item.tutorId, total: before.total + 1, pending: before.pending + 1, lastReportAt: now() });
-      if (before.pending + 1 === MODERATION.admin + 1) notify(moderators().map((u) => u.id), { category: "content", title: `“${item.title}” was reported ${before.pending + 1} times`, href: "/admin/reports" });
+      const crossed = SEVERITY.find((s) => before.pending + 1 === s.over + 1);
+      if (crossed) notify(adminIds(), { category: "content", title: `${crossed.label}: “${item.title}” was reported ${before.pending + 1} times`, href: "/admin/reports" });
     },
     async cases(actor) {
       requireAdmin(actor);
       await wait();
-      const rows = actor.superAdmin
-        ? liveCases().filter(superSees).toSorted((a, b) => b.total - a.total)
-        : liveCases()
-            .filter((m) => m.pending > MODERATION.admin || m.assignedAdminId)
-            .toSorted((a, b) => (b.assignedAdminId === actor.id) - (a.assignedAdminId === actor.id) || b.pending - a.pending);
-      return { thresholds: MODERATION, items: rows.map((m) => caseView(m, actor)) };
+      const items = liveCases()
+        .filter((m) => m.pending > REPORT_THRESHOLD)
+        .map((m) => caseView(m))
+        .toSorted((a, b) => severityRank(b.level) - severityRank(a.level) || b.pending - a.pending);
+      const counts = Object.fromEntries(SEVERITY.map((s) => [s.id, items.filter((i) => i.level === s.id).length]));
+      return { thresholds: Object.fromEntries(SEVERITY.map((s) => [s.id, s.over])), counts, items };
     },
     async caseDetail(actor, id) {
       requireAdmin(actor);
@@ -219,48 +213,41 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const item = published(id);
       const lessons = new Map((item?.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => [l.id, l.title])));
       const list = reports().filter((r) => r.contentId === id && !r.reviewedAt).toReversed();
-      return { ...caseView(m, actor), reports: list.map((r) => ({ id: r.id, reason: r.reason, details: r.details, lessonTitle: r.lessonId ? (lessons.get(r.lessonId) ?? null) : null, createdAt: r.createdAt })) };
+      return { ...caseView(m), reports: list.map((r) => ({ id: r.id, reason: r.reason, details: r.details, lessonTitle: r.lessonId ? (lessons.get(r.lessonId) ?? null) : null, createdAt: r.createdAt })) };
     },
     async allow(actor, id, reason) {
-      requireModerator(actor);
+      requireAdmin(actor);
       const why = needReason(reason);
       await wait();
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
-      setCase(id, { pending: 0, assignedAdminId: null, lastAction: "allowed", lastActionReason: why, lastActionAt: now() });
+      setCase(id, { pending: 0, lastAction: "allowed", lastActionReason: why, lastActionAt: now() });
       activity.record(actor.id, `Allowed reported content “${cases()[id]?.title}”: ${why}`);
     },
+    /** The item stays up; the Tutor is warned with the reason and the reports are closed. */
+    async warnTutor(actor, id, reason) {
+      requireAdmin(actor);
+      const why = needReason(reason);
+      await wait();
+      const item = published(id);
+      if (!item) fail("INVALID_STATE", "This content is no longer published.");
+      writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
+      setCase(id, { pending: 0, warned: (cases()[id]?.warned ?? 0) + 1, lastAction: "warned", lastActionReason: why, lastActionAt: now() });
+      const owner = users().find((u) => u.tutorId && u.tutorId === item.tutorId);
+      if (owner) notify(owner.id, { category: "content", title: `Warning about “${item.title}” after reports`, body: `${why} Please fix this; content that keeps being reported can be removed.`, href: "/studio/content" });
+      activity.record(actor.id, `Warned the Tutor about reported content “${item.title}”: ${why}`);
+    },
     async remove(actor, id, reason) {
-      requireModerator(actor);
+      requireAdmin(actor);
       const why = needReason(reason);
       await wait();
       const item = published(id);
       if (!item) fail("INVALID_STATE", "This content is no longer published.");
       if (item.submission) patchSubmission(id, { status: "Removed", previousStatus: "Published", removedAt: now(), removedBy: actor.id, removalReason: why });
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
-      setCase(id, { pending: 0, assignedAdminId: null, removed: !item.submission, lastAction: "removed", lastActionReason: why, lastActionAt: now() });
+      setCase(id, { pending: 0, removed: !item.submission, lastAction: "removed", lastActionReason: why, lastActionAt: now() });
       const owner = users().find((u) => u.tutorId && u.tutorId === item.tutorId);
       if (owner) notify(owner.id, { category: "content", title: `“${item.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content" });
       activity.record(actor.id, `Removed reported content “${item.title}”: ${why}`);
-    },
-    async admins(actor) {
-      requireSuper(actor);
-      return moderators().map((u) => ({ id: u.id, name: u.name }));
-    },
-    async forward(actor, id, adminId) {
-      requireSuper(actor);
-      const m = cases()[id];
-      if (!m || !superSees(m)) fail("INVALID_STATE", "This item is not on your dashboard.");
-      const admin = moderators().find((u) => u.id === adminId);
-      if (!admin) fail("VALIDATION_ERROR", "Choose an administrator.", { adminId: "Choose an administrator." });
-      setCase(id, { assignedAdminId: admin.id, superHandledBand: bandOf(m.total) });
-      notify(admin.id, { category: "content", title: `First priority from the super admin: “${m.title}” (${m.total} reports)`, href: "/admin/reports" });
-    },
-    async skip(actor, id) {
-      requireSuper(actor);
-      const m = cases()[id];
-      if (m?.total > MODERATION.noSkip) fail("CANNOT_SKIP", `Content with more than ${MODERATION.noSkip} reports stays on your dashboard. Forward it to an administrator.`);
-      if (!m || !superSees(m)) fail("INVALID_STATE", "This item is not on your dashboard.");
-      setCase(id, { superHandledBand: bandOf(m.total) });
     },
 
     /* Appeals */
@@ -293,22 +280,17 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const state = moderation.appealState(sub, all.filter((a) => a.contentId === contentId));
       if (!state.canAppeal) fail("CANNOT_APPEAL", state.why);
       const number = all.filter((a) => a.contentId === contentId && a.removedAt === sub.removedAt).length + 1;
-      const made = { id: newId("ap"), contentId, title: sub.title, type: sub.type, tutorName: sub.tutorName ?? actor.name, number, message: text, status: "Pending", createdAt: now(), removedAt: sub.removedAt, removalReason: sub.removalReason, decisionReason: null, decidedAt: null, assignedAdminId: null, superHandledAt: null };
+      const made = { id: newId("ap"), contentId, title: sub.title, type: sub.type, tutorName: sub.tutorName ?? actor.name, number, message: text, status: "Pending", createdAt: now(), removedAt: sub.removedAt, removalReason: sub.removalReason, decisionReason: null, decidedAt: null };
       writeKey(APPEALS_KEY, [...all, made]);
-      notify([...moderators().map((u) => u.id), ...superIds()], { category: "content", title: `Appeal ${number} of 2: “${sub.title}”`, body: text, href: "/admin/appeals" });
+      notify(adminIds(), { category: "content", title: `Appeal ${number} of 2: “${sub.title}”`, body: text, href: "/admin/appeals" });
       return made;
     },
     async appeals(actor) {
       requireAdmin(actor);
-      const pending = readKey(APPEALS_KEY, EMPTY).filter((a) => a.status === "Pending" && (!actor.superAdmin || !a.superHandledAt));
-      const ordered = actor.superAdmin ? pending : pending.toSorted((a, b) => (b.assignedAdminId === actor.id) - (a.assignedAdminId === actor.id));
-      return ordered.map((a) => {
-        const assigned = a.assignedAdminId ? userById(a.assignedAdminId) : null;
-        return { ...a, assignedAdmin: assigned ? { id: assigned.id, name: assigned.name } : null, priority: a.assignedAdminId === actor.id };
-      });
+      return readKey(APPEALS_KEY, EMPTY).filter((a) => a.status === "Pending");
     },
     async decideAppeal(actor, id, { decision, reason }) {
-      requireModerator(actor);
+      requireAdmin(actor);
       const why = needReason(reason);
       await wait();
       const all = readKey(APPEALS_KEY, EMPTY);
@@ -321,17 +303,6 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const owner = users().find((u) => u.tutorId && u.tutorId === sub?.tutorId);
       if (owner) notify(owner.id, { category: "content", title: restored ? `Your appeal was accepted: “${found.title}” is back` : `Your appeal for “${found.title}” was rejected`, body: why, href: "/studio/content" });
       activity.record(actor.id, `${restored ? "Accepted" : "Rejected"} the appeal for “${found.title}”: ${why}`);
-    },
-    async forwardAppeal(actor, id, adminId) {
-      requireSuper(actor);
-      const admin = moderators().find((u) => u.id === adminId);
-      if (!admin) fail("VALIDATION_ERROR", "Choose an administrator.", { adminId: "Choose an administrator." });
-      writeKey(APPEALS_KEY, readKey(APPEALS_KEY, EMPTY).map((a) => (a.id === id ? { ...a, assignedAdminId: admin.id, superHandledAt: now() } : a)));
-      notify(admin.id, { category: "content", title: "First priority from the super admin: an appeal to decide", href: "/admin/appeals" });
-    },
-    async skipAppeal(actor, id) {
-      requireSuper(actor);
-      writeKey(APPEALS_KEY, readKey(APPEALS_KEY, EMPTY).map((a) => (a.id === id ? { ...a, superHandledAt: now() } : a)));
     },
   };
 

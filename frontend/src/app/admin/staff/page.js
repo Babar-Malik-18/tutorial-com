@@ -1,8 +1,13 @@
+import { Suspense } from "react";
 import { StaffManager } from "./StaffManager";
 
 export const metadata = { title: "Staff" };
 
-/** Staff management for the super admin: Admins and Content Checkers (owner's request, 2026-12-12). */
+/** Staff management for the Admin: the Content Checker accounts (owner's decisions, 2026-12-12 and 2026-12-13). */
 export default function AdminStaffPage() {
-  return <StaffManager />;
+  return (
+    <Suspense>
+      <StaffManager />
+    </Suspense>
+  );
 }

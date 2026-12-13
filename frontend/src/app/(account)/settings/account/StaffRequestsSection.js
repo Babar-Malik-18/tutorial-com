@@ -11,15 +11,15 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 
 const TONE = { Pending: "warning", Done: "success", Declined: "neutral" };
-const BLANK = { kind: "password", message: "", newEmail: "", count: "1" };
+const BLANK = { kind: "password", message: "", newEmail: "" };
 
 /**
- * Requests to the super admin, for Admins and Content Checkers: a new password or sign-in email (staff can't change their
- * own), and for Admins, more Content Checkers. The super admin answers each one; the answer shows here and as a notification.
+ * Requests to the administrator, for Content Checkers: a new password or sign-in email (Checkers can't change their own,
+ * owner's decision 2026-12-13). The Admin answers each one; the answer shows here and as a notification.
  */
-export function StaffRequestsSection({ kinds }) {
+export function StaffRequestsSection() {
   const { user } = useSession();
-  const allowed = kinds ?? (user.roles.includes("admin") ? ["password", "email", "checkers"] : ["password", "email"]);
+  const allowed = ["password", "email"];
   const [form, setForm] = useState({ ...BLANK, kind: allowed[0] });
   const [errors, setErrors] = useState({});
   const [items, setItems] = useState(null);
@@ -43,18 +43,16 @@ export function StaffRequestsSection({ kinds }) {
     const found = {};
     if (form.message.trim().length < 10) found.message = "Explain your request (at least 10 characters).";
     if (form.kind === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.newEmail.trim())) found.newEmail = "Enter a valid email address.";
-    const count = Number(form.count);
-    if (form.kind === "checkers" && !(Number.isInteger(count) && count >= 1 && count <= 20)) found.count = "Ask for 1 to 20 Checkers.";
     setErrors(found);
     if (Object.keys(found).length) return;
     setBusy(true);
     setSent(null);
     try {
-      const body = { kind: form.kind, message: form.message.trim(), ...(form.kind === "email" ? { newEmail: form.newEmail.trim() } : {}), ...(form.kind === "checkers" ? { count } : {}) };
+      const body = { kind: form.kind, message: form.message.trim(), ...(form.kind === "email" ? { newEmail: form.newEmail.trim() } : {}) };
       const made = await api.team.sendRequest(user, body);
       setItems((list) => [made, ...(list ?? [])]);
       setForm({ ...BLANK, kind: form.kind });
-      setSent("Your request was sent to the super admin. You will get a notification when they answer.");
+      setSent("Your request was sent to the administrator. You will get a notification when they answer.");
     } catch (e) {
       setErrors(e.details && Object.keys(e.details).length ? e.details : { form: e.message });
     } finally {
@@ -64,14 +62,13 @@ export function StaffRequestsSection({ kinds }) {
 
   return (
     <Card className="p-5 sm:p-6">
-      <h2 className="text-headline-sm">Requests to the super admin</h2>
-      <p className="mt-1 text-body-md text-body">Staff accounts can&apos;t change their own password or sign-in email, so nobody can take over a staff account from a stolen session. Ask the super admin here.</p>
+      <h2 className="text-headline-sm">Requests to the administrator</h2>
+      <p className="mt-1 text-body-md text-body">Content Checkers can&apos;t change their own password or sign-in email, so nobody can take over a Checker account from a stolen session. Ask the administrator here.</p>
       <form noValidate onSubmit={submit} className="mt-4 flex flex-col gap-4">
         {errors.form && <Alert tone="danger">{errors.form}</Alert>}
         {sent && <Alert tone="success">{sent}</Alert>}
         <SelectField label="What do you need?" value={form.kind} onChange={set("kind")} options={allowed.map((k) => ({ value: k, label: REQUEST_KINDS[k] }))} />
         {form.kind === "email" && <TextField label="New sign-in email" type="email" value={form.newEmail} onChange={set("newEmail")} error={errors.newEmail} autoComplete="email" />}
-        {form.kind === "checkers" && <TextField label="How many Checkers?" inputMode="numeric" value={form.count} onChange={set("count")} error={errors.count} />}
         <TextAreaField label="Why?" rows={3} maxLength={1000} value={form.message} onChange={set("message")} error={errors.message} hint="At least 10 characters." />
         <Button type="submit" className="self-start" loading={busy}>
           <Send className="size-4" aria-hidden="true" /> Send request
@@ -89,13 +86,12 @@ export function StaffRequestsSection({ kinds }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium text-ink">
                   {REQUEST_KINDS[r.kind]}
-                  {r.count ? `: ${r.count}` : ""}
                   {r.newEmail ? `: ${r.newEmail}` : ""}
                 </span>
                 <Badge tone={TONE[r.status]}>{r.status}</Badge>
               </div>
               <span className="text-caption-md text-muted">Sent {formatTimeAgo(r.createdAt)}</span>
-              {r.response && <span className="text-caption-md text-body">Super admin: {r.response}</span>}
+              {r.response && <span className="text-caption-md text-body">Administrator: {r.response}</span>}
             </li>
           ))}
         </ul>

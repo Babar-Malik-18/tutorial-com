@@ -49,11 +49,16 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     expect(review.getSubmission("sub-103")).toMatchObject({ status: "AwaitingAdmin", recommendation: "Approve", checkerComments: "Looks accurate overall." });
   });
 
-  it("returns content to the tutor after a Reject recommendation, with a note", async () => {
+  it("declines content after a Reject recommendation, with a note", async () => {
     expect(status("sub-106")).toBe("AwaitingAdmin");
-    await expect(review.decide("sub-106", { decision: "Return", note: "" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(review.decide("sub-106", { decision: "Return", note: "short" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.decide("sub-106", { decision: "Return", note: "Please update the session fixation section." });
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "Rejected", adminNote: "Please update the session fixation section." });
+  });
+
+  it("declines with the Checker's remarks when the Admin writes no message (2026-12-13)", async () => {
+    await review.decide("sub-106", { decision: "Return", note: "" });
+    expect(review.getSubmission("sub-106")).toMatchObject({ status: "Rejected", adminNote: "Session fixation advice is outdated; audio is unclear between 04:10 and 06:30." });
   });
 
   it("lets the admin decide directly, without a checker or against a Reject (D3 as revised 2026-12-12)", async () => {

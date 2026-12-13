@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AudioLines, CheckCircle2, FileVideo, Library, LoaderCircle, Plus, Trash2, UploadCloud } from "lucide-react";
+import { ArrowDown, ArrowUp, AudioLines, CheckCircle2, FileVideo, GripVertical, Library, LoaderCircle, Plus, Trash2, UploadCloud } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useIsClient, useSubmissions } from "@/lib/hooks";
@@ -320,31 +320,151 @@ function DetailsStep({ form, errors, set, categories, videoFile }) {
   );
 }
 
+/** Moves one item of a list to another position. */
+const moveItem = (list, from, to) => {
+  const next = [...list];
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item);
+  return next;
+};
+
+/**
+ * H07 curriculum builder (M3-FE-9): sections and lessons, reordered by drag and drop or with the move buttons (keyboard and
+ * screen reader friendly). With real storage each lesson gets its video and, optionally, subtitles: generated from the audio,
+ * uploaded, or translated by AI, exactly as for a single video (M7-FE-4).
+ */
 function CurriculumStep({ sections, error, onChange, withFiles, uploading, progress, onUpload }) {
+  const [drag, setDrag] = useState(null); // { kind: "section", i } or { kind: "lesson", i, k }
+  const [over, setOver] = useState(null);
+  const [announce, setAnnounce] = useState("");
   const updateSection = (i, patch) => onChange(sections.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-  const updateLesson = (i, k, title) => updateSection(i, { lessons: sections[i].lessons.map((l, m) => (m === k ? { ...l, title } : l)) });
+  const updateLesson = (i, k, patch) => updateSection(i, { lessons: sections[i].lessons.map((l, m) => (m === k ? { ...l, ...patch } : l)) });
+  const moveSection = (from, to) => {
+    if (to < 0 || to >= sections.length || from === to) return;
+    onChange(moveItem(sections, from, to));
+    setAnnounce(`Section ${from + 1} moved to position ${to + 1}.`);
+  };
+  /** Moves a lesson within its section or into another section (by drag and drop). */
+  const moveLesson = (i, k, toSection, toIndex) => {
+    if (toSection === i) {
+      if (toIndex < 0 || toIndex >= sections[i].lessons.length || toIndex === k) return;
+      updateSection(i, { lessons: moveItem(sections[i].lessons, k, toIndex) });
+      setAnnounce(`Lesson ${k + 1} moved to position ${toIndex + 1} in section ${i + 1}.`);
+      return;
+    }
+    if (sections[i].lessons.length === 1) return setAnnounce("A section needs at least one lesson.");
+    const lesson = sections[i].lessons[k];
+    onChange(
+      sections.map((s, j) => {
+        if (j === i) return { ...s, lessons: s.lessons.filter((_, m) => m !== k) };
+        if (j === toSection) return { ...s, lessons: [...s.lessons.slice(0, toIndex), lesson, ...s.lessons.slice(toIndex)] };
+        return s;
+      }),
+    );
+    setAnnounce(`Lesson moved to section ${toSection + 1}, position ${toIndex + 1}.`);
+  };
+  const endDrag = () => {
+    setDrag(null);
+    setOver(null);
+  };
+  const dropOnSection = (j) => (e) => {
+    e.preventDefault();
+    if (drag?.kind === "section") moveSection(drag.i, j);
+    else if (drag?.kind === "lesson" && drag.i !== j) moveLesson(drag.i, drag.k, j, sections[j].lessons.length);
+    endDrag();
+  };
+  const dropOnLesson = (j, m) => (e) => {
+    if (drag?.kind !== "lesson") return;
+    e.preventDefault();
+    e.stopPropagation();
+    moveLesson(drag.i, drag.k, j, m);
+    endDrag();
+  };
+  const allowDrop = (key) => (e) => {
+    if (!drag) return;
+    e.preventDefault();
+    if (over !== key) setOver(key);
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <h2 className="text-headline-sm">Curriculum</h2>
+      <p className="-mt-3 text-caption-md text-muted">Drag sections and lessons by the handle to reorder them, or use the arrow buttons. A lesson can also be dragged into another section.</p>
+      <p className="sr-only" role="status" aria-live="polite">
+        {announce}
+      </p>
       {error && (
         <p className="text-caption-md font-medium text-danger-fg" role="alert">
           {error}
         </p>
       )}
       {sections.map((section, i) => (
-        <fieldset key={i} className="rounded-control border border-line p-4">
+        <fieldset
+          key={i}
+          onDragOver={allowDrop(`s-${i}`)}
+          onDrop={dropOnSection(i)}
+          className={`rounded-control border p-4 transition-colors ${over === `s-${i}` && drag ? "border-primary bg-primary/5" : "border-line"} ${drag?.kind === "section" && drag.i === i ? "opacity-60" : ""}`}
+        >
           <legend className="px-1 text-body-md font-semibold">Section {i + 1}</legend>
           <div className="flex items-end gap-2">
+            <span
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("text/plain", `section-${i}`);
+                setDrag({ kind: "section", i });
+              }}
+              onDragEnd={endDrag}
+              className="mb-2 cursor-grab text-muted active:cursor-grabbing"
+              title="Drag to reorder this section"
+              aria-hidden="true"
+              data-testid={`drag-section-${i + 1}`}
+            >
+              <GripVertical className="size-5" />
+            </span>
             <TextField label="Section title" className="flex-1" value={section.title} onChange={(e) => updateSection(i, { title: e.target.value })} />
+            <Button variant="ghost" size="sm" aria-label={`Move section ${i + 1} up`} disabled={i === 0} onClick={() => moveSection(i, i - 1)}>
+              <ArrowUp className="size-4" aria-hidden="true" />
+            </Button>
+            <Button variant="ghost" size="sm" aria-label={`Move section ${i + 1} down`} disabled={i === sections.length - 1} onClick={() => moveSection(i, i + 1)}>
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </Button>
             <Button variant="ghost" size="sm" aria-label={`Remove section ${i + 1}`} disabled={sections.length === 1} onClick={() => onChange(sections.filter((_, j) => j !== i))}>
               <Trash2 className="size-4" aria-hidden="true" />
             </Button>
           </div>
           <div className="mt-3 flex flex-col gap-2">
             {section.lessons.map((lesson, k) => (
-              <div key={k} className="flex flex-col gap-1.5">
+              <div
+                key={k}
+                onDragOver={drag?.kind === "lesson" ? allowDrop(`l-${i}-${k}`) : undefined}
+                onDrop={dropOnLesson(i, k)}
+                className={`flex flex-col gap-1.5 rounded-control p-1 ${over === `l-${i}-${k}` && drag?.kind === "lesson" ? "outline-2 outline-primary outline-dashed" : ""} ${drag?.kind === "lesson" && drag.i === i && drag.k === k ? "opacity-60" : ""}`}
+              >
                 <div className="flex items-end gap-2">
-                  <TextField label={`Lesson ${k + 1} title`} className="flex-1" value={lesson.title} onChange={(e) => updateLesson(i, k, e.target.value)} />
+                  <span
+                    draggable
+                    onDragStart={(e) => {
+                      e.stopPropagation();
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", `lesson-${i}-${k}`);
+                      setDrag({ kind: "lesson", i, k });
+                    }}
+                    onDragEnd={endDrag}
+                    className="mb-2 cursor-grab text-muted active:cursor-grabbing"
+                    title="Drag to reorder this lesson"
+                    aria-hidden="true"
+                    data-testid={`drag-lesson-${i + 1}-${k + 1}`}
+                  >
+                    <GripVertical className="size-4" />
+                  </span>
+                  <TextField label={`Lesson ${k + 1} title`} className="flex-1" value={lesson.title} onChange={(e) => updateLesson(i, k, { title: e.target.value })} />
+                  <Button variant="ghost" size="sm" aria-label={`Move lesson ${k + 1} of section ${i + 1} up`} disabled={k === 0} onClick={() => moveLesson(i, k, i, k - 1)}>
+                    <ArrowUp className="size-4" aria-hidden="true" />
+                  </Button>
+                  <Button variant="ghost" size="sm" aria-label={`Move lesson ${k + 1} of section ${i + 1} down`} disabled={k === section.lessons.length - 1} onClick={() => moveLesson(i, k, i, k + 1)}>
+                    <ArrowDown className="size-4" aria-hidden="true" />
+                  </Button>
                   <Button variant="ghost" size="sm" aria-label={`Remove lesson ${k + 1} from section ${i + 1}`} disabled={section.lessons.length === 1} onClick={() => updateSection(i, { lessons: section.lessons.filter((_, m) => m !== k) })}>
                     <Trash2 className="size-4" aria-hidden="true" />
                   </Button>
@@ -354,7 +474,7 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                     {lesson.file ? (
                       <span className="flex items-center gap-2 text-muted">
                         <FileVideo className="size-4 text-primary" aria-hidden="true" /> {lesson.file.name} ({(lesson.file.sizeBytes / 1048576).toFixed(1)} MB)
-                        <Button variant="ghost" size="sm" onClick={() => updateSection(i, { lessons: section.lessons.map((l, m) => (m === k ? { ...l, file: null, durationSec: 0 } : l)) })}>
+                        <Button variant="ghost" size="sm" onClick={() => updateLesson(i, k, { file: null, durationSec: 0, subtitles: null })}>
                           Remove video
                         </Button>
                       </span>
@@ -366,6 +486,7 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                         <input type="file" accept="video/mp4,video/webm" disabled={Boolean(uploading)} aria-label={`Video file for lesson ${k + 1} of section ${i + 1}`} onChange={(e) => onUpload(i, k, e.target.files?.[0])} className="max-w-full text-caption-md" />
                       </label>
                     )}
+                    {lesson.file && <LessonSubtitles lesson={lesson} label={`lesson ${k + 1} of section ${i + 1}`} onChange={(subtitles) => updateLesson(i, k, { subtitles })} />}
                   </div>
                 )}
               </div>
@@ -380,6 +501,22 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
         <Plus className="size-4" aria-hidden="true" /> Add section
       </Button>
     </div>
+  );
+}
+
+/** Subtitles for one lesson, folded away until opened: the same tools as for a single video (generate, upload, translate). */
+function LessonSubtitles({ lesson, label, onChange }) {
+  const subtitles = lesson.subtitles ?? { mode: "none", fileName: null, tracks: [] };
+  const count = subtitles.tracks?.length ?? 0;
+  return (
+    <details className="mt-2 rounded-control border border-line px-3 py-2">
+      <summary className="cursor-pointer text-body-md font-medium text-ink">
+        Subtitles for {label} {count ? <Badge tone="success">{count} language{count === 1 ? "" : "s"}</Badge> : <span className="text-caption-md font-normal text-muted">(optional)</span>}
+      </summary>
+      <div className="mt-2">
+        <LiveSubtitles form={{ file: lesson.file, subtitles }} errors={{}} set={(patch) => onChange(patch.subtitles)} />
+      </div>
+    </details>
   );
 }
 

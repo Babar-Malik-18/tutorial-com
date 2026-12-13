@@ -83,7 +83,7 @@ const wired = {
       await refresh.adminUsers();
     },
   },
-  /** Staff management for the super admin (Admins and Content Checkers). The API refuses everyone else. */
+  /** Content Checker accounts, managed by the Admin. The API refuses everyone else. */
   staff: {
     list: async () => (await request("/admin/staff")).staff,
     activity: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/activity`)).items,
@@ -97,12 +97,12 @@ const wired = {
     warnings: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings`)).items,
     clearWarnings: async (_actor, id, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings/clear`, { method: "POST", body: { reason } })).member,
   },
-  /** Checkers' workload and warnings (Admins), a Checker's own warnings, and staff requests to the super admin. */
+  /** Checkers' workload and warnings (Admins), a Checker's own warnings, and Checkers' requests to the Admin. */
   team: {
     listCheckers: async () => request("/team/checkers"),
     checkerWarnings: async (_actor, id) => (await request(`/team/checkers/${encodeURIComponent(id)}/warnings`)).items,
-    warnChecker: async (_actor, id, reason) => {
-      const result = await request(`/team/checkers/${encodeURIComponent(id)}/warnings`, { method: "POST", body: { reason } });
+    warnChecker: async (_actor, id, reason, level = "warning") => {
+      const result = await request(`/team/checkers/${encodeURIComponent(id)}/warnings`, { method: "POST", body: { reason, level } });
       await refresh.checkers();
       return result;
     },
@@ -120,17 +120,13 @@ const wired = {
     allow: async (_actor, id, reason) => {
       await request(`/moderation/cases/${encodeURIComponent(id)}/allow`, { method: "POST", body: { reason } });
     },
+    warnTutor: async (_actor, id, reason) => {
+      await request(`/moderation/cases/${encodeURIComponent(id)}/warn`, { method: "POST", body: { reason } });
+    },
     remove: async (_actor, id, reason) => {
       await request(`/moderation/cases/${encodeURIComponent(id)}/remove`, { method: "POST", body: { reason } });
       await refresh.content();
       await httpCatalog.load();
-    },
-    admins: async () => (await request("/moderation/admins")).items,
-    forward: async (_actor, id, adminId) => {
-      await request(`/moderation/cases/${encodeURIComponent(id)}/forward`, { method: "POST", body: { adminId } });
-    },
-    skip: async (_actor, id) => {
-      await request(`/moderation/cases/${encodeURIComponent(id)}/skip`, { method: "POST", body: {} });
     },
     contentAppeals: async (_actor, contentId) => request(`/content/${encodeURIComponent(contentId)}/appeals`),
     appeal: async (_actor, contentId, message) => (await request(`/content/${encodeURIComponent(contentId)}/appeals`, { method: "POST", body: { message } })).appeal,
@@ -139,12 +135,6 @@ const wired = {
       await request(`/moderation/appeals/${encodeURIComponent(id)}/decide`, { method: "POST", body });
       await refresh.content();
       await httpCatalog.load();
-    },
-    forwardAppeal: async (_actor, id, adminId) => {
-      await request(`/moderation/appeals/${encodeURIComponent(id)}/forward`, { method: "POST", body: { adminId } });
-    },
-    skipAppeal: async (_actor, id) => {
-      await request(`/moderation/appeals/${encodeURIComponent(id)}/skip`, { method: "POST", body: {} });
     },
   },
   /** Course ratings: the public average comes with each course (course.rating); comments are for the Tutor and Admins. */

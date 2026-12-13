@@ -136,7 +136,10 @@ export function validateDecision({ decision, note, checkerId } = {}, submission,
   if (decision === "Publish") {
     if (!submission) errors.decision = "Choose a decision.";
   } else if (decision === "Return") {
-    if (text.length < REVIEW_COMMENT_MIN) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
+    // Declined: an empty message sends the Checker's remarks to the Tutor (owner's decision, 2026-12-13).
+    const checkerSays = submission?.status === "AwaitingAdmin" && submission?.checkerComments;
+    if (!text && !checkerSays) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
+    else if (text && text.length < REVIEW_COMMENT_MIN) errors.note = `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`;
   } else if (decision === "Reassign") {
     if (!checkers.some((c) => c.id === checkerId)) errors.checkerId = "Choose a Content Checker.";
     else if (checkerId === submission?.checkerId) errors.checkerId = "Choose a different Content Checker.";

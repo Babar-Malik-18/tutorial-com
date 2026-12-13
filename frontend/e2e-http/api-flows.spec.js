@@ -126,7 +126,7 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
-    await page.getByLabel(/^Publish/).check();
+    await page.getByLabel(/^Approve and publish/).check();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /Published/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
@@ -137,7 +137,7 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
   });
 
-  test("after a Reject recommendation the Admin is warned before publishing and returns it with a note", async ({ page }) => {
+  test("after a Reject recommendation the Admin is warned before publishing and declines it with the Checker's remarks", async ({ page }) => {
     const title = "API Return Path";
     await submitVideo(page, title);
     await forward(page, title);
@@ -146,12 +146,11 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
-    await page.getByLabel(/^Publish/).check();
+    await page.getByLabel(/^Approve and publish/).check();
     await expect(page.getByText(/recommended rejection.*direct decision/)).toBeVisible(); // allowed since 2026-12-12, with a warning
-    await page.getByLabel(/^Return to tutor/).check();
-    await page.getByLabel(/Note for the tutor/).fill("Please re-record the audio and resubmit.");
+    await page.getByLabel(/^Decline/).check(); // no message: the Checker's remarks are sent to the Tutor
     await page.getByRole("button", { name: "Confirm decision" }).click();
-    await page.getByRole("tab", { name: /Returned/ }).click();
+    await page.getByRole("tab", { name: /Declined/ }).click();
     await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
     await signOut(page);
     await signIn(page, "tutor");

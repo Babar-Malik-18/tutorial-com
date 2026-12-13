@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Copy, Crown, KeyRound, ShieldCheck, UserCog, UserPlus, Users, Wallet } from "lucide-react";
-import { WARNING_LIMIT } from "@/lib/governance";
+import { useSearchParams } from "next/navigation";
+import { AlertTriangle, ClipboardList, Copy, KeyRound, ShieldCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { WARNING_LIMIT, warningLevel } from "@/lib/governance";
 import { StaffRequests } from "./StaffRequests";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -11,15 +12,12 @@ import { passwordIssues } from "@/lib/validation";
 import { Alert, Badge, EmptyState, KpiCard, PageHeader, Skeleton } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
+import { TextAreaField, TextField } from "@/components/ui/Field";
 import { Modal, Tabs } from "@/components/ui/interactive";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 
-const ROLE_LABELS = { superadmin: "Super admin", admin: "Admin", checker: "Content Checker" };
 const SECTIONS = [
-  { id: "all", label: "All staff" },
-  { id: "admin", label: "Admins" },
-  { id: "checker", label: "Content Checkers" },
+  { id: "all", label: "Content Checkers" },
   { id: "removed", label: "Removed" },
   { id: "requests", label: "Requests" },
 ];
@@ -35,10 +33,10 @@ const STATUS_FILTER = [
   { value: "active", label: "Active" },
   { value: "suspended", label: "Suspended" },
 ];
-const BLANK = { name: "", email: "", role: "checker", password: "", salary: "" };
+const BLANK = { name: "", email: "", password: "", salary: "" };
 
 const statusOf = (m) => (m.removedAt ? "removed" : m.suspendedAt ? "suspended" : "active");
-const sectionOf = (m) => (m.removedAt ? "removed" : m.role === "checker" ? "checker" : "admin");
+const sectionOf = (m) => (m.removedAt ? "removed" : "all");
 /** "1,250.00" or "1250" → 125000 cents; "" → null. Returns undefined when it is not a valid amount. */
 const toMinor = (text) => {
   const clean = String(text ?? "").replace(/[,$\s]/g, "");
@@ -87,21 +85,23 @@ function CopyId({ id }) {
 }
 
 /**
- * Staff management for the super admin (owner's request, 2026-12-12): every Admin and Content Checker by section, with
- * search, filters and sorting; each one's account ID, salary and what they have been doing; add, edit, set a temporary
- * password, remove and restore. The API enforces that only the super admin can do any of this.
+ * Staff management for the Admin (owner's decisions, 2026-12-12 and 2026-12-13; there is no super admin): the Content
+ * Checkers, with search, filters and sorting; each one's account ID, salary, warnings and what they have been doing; add,
+ * edit (name, sign-in email, salary), set a password, remove with a reason and restore; and the Checkers' requests.
+ * ?section=requests opens the requests and ?member=<id> opens one Checker (links from notifications and the Checkers page).
  */
 export function StaffManager() {
   const { user } = useSession();
+  const params = useSearchParams();
   const [staff, setStaff] = useState(null);
   const [loadError, setLoadError] = useState(null);
-  const [section, setSection] = useState("all");
+  const [section, setSection] = useState(() => (SECTIONS.some((s) => s.id === params.get("section")) ? params.get("section") : "all"));
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState("name");
   const [notice, setNotice] = useState(null);
   const [adding, setAdding] = useState(false);
-  const [managingId, setManagingId] = useState(null);
+  const [managingId, setManagingId] = useState(() => params.get("member"));
   const [pendingRequests, setPendingRequests] = useState(null);
 
   const load = useCallback(async () => {
@@ -113,7 +113,6 @@ export function StaffManager() {
     }
   }, [user]);
   useEffect(() => {
-    if (!user?.superAdmin) return undefined;
     let live = true;
     api.staff.list(user).then(
       (list) => live && setStaff(list),
@@ -136,13 +135,13 @@ export function StaffManager() {
       .toSorted(comparers[sort]);
   }, [staff, section, query, status, sort]);
 
-  if (!user?.superAdmin) {
-    return <EmptyState icon={ShieldCheck} title="Only the super admin manages staff" description="Ask the super admin to add, change or remove Admin and Content Checker accounts." action={<Button href="/admin">Back to the dashboard</Button>} />;
+  if (!user?.roles?.includes("admin")) {
+    return <EmptyState icon={ShieldCheck} title="Only administrators manage staff" action={<Button href="/">Back to home</Button>} />;
   }
 
   const active = (staff ?? []).filter((m) => !m.removedAt);
   const payroll = active.reduce((sum, m) => sum + (m.salaryMinor ?? 0), 0);
-  const counts = { all: active.length, admin: active.filter((m) => m.role !== "checker").length, checker: active.filter((m) => m.role === "checker").length, removed: (staff ?? []).filter((m) => m.removedAt).length, requests: pendingRequests ?? undefined };
+  const counts = { all: active.length, removed: (staff ?? []).filter((m) => m.removedAt).length, requests: pendingRequests ?? undefined };
   const toDecide = active.filter((m) => m.stats.needsDecision);
   const managing = staff?.find((m) => m.id === managingId) ?? null;
   const saved = (member, text) => {
@@ -156,15 +155,12 @@ export function StaffManager() {
       header: "Name",
       render: (m) => (
         <div>
-          <p className="flex items-center gap-1.5 font-medium text-ink">
-            {m.superAdmin && <Crown className="size-4 text-warning-fg" aria-label="Super admin" />} {m.name}
-          </p>
+          <p className="font-medium text-ink">{m.name}</p>
           <p className="text-caption-md text-muted">{m.email}</p>
         </div>
       ),
     },
     { key: "id", header: "Account ID", render: (m) => <CopyId id={m.id} /> },
-    { key: "role", header: "Role", render: (m) => <Badge tone={m.role === "checker" ? "info" : "brand"}>{ROLE_LABELS[m.role]}</Badge> },
     { key: "status", header: "Status", render: (m) => <StatusBadge member={m} /> },
     { key: "salary", header: "Monthly salary", render: (m) => (m.salaryMinor === null ? <span className="text-muted">Not set</span> : formatMoney(m.salaryMinor)) },
     {
@@ -172,21 +168,18 @@ export function StaffManager() {
       header: "Work",
       render: (m) => (
         <span className="text-caption-md text-body">
-          {m.role === "checker" ? `${m.stats.reviewed} reviewed · ${m.stats.assigned} assigned now` : `${m.stats.actions30} actions in 30 days`}
+          {`${m.stats.reviewed} reviewed · ${m.stats.assigned} assigned now`}
         </span>
       ),
     },
     {
       key: "warnings",
       header: "Warnings",
-      render: (m) =>
-        m.role === "checker" ? (
-          <Badge tone={m.stats.warnings >= WARNING_LIMIT ? "danger" : m.stats.warnings ? "warning" : "neutral"}>
-            {m.stats.warnings ?? 0} / {WARNING_LIMIT}
-          </Badge>
-        ) : (
-          <span className="text-muted">-</span>
-        ),
+      render: (m) => (
+        <Badge tone={m.stats.needsDecision ? "danger" : m.stats.warnings ? "warning" : "neutral"}>
+          {m.stats.warningPoints ?? m.stats.warnings ?? 0} / {WARNING_LIMIT} pts
+        </Badge>
+      ),
     },
     { key: "last", header: "Last active", render: (m) => (m.stats.lastActiveAt ? <span title={formatDate(m.stats.lastActiveAt)}>{formatTimeAgo(m.stats.lastActiveAt)}</span> : <span className="text-muted">Never</span>) },
     {
@@ -204,10 +197,10 @@ export function StaffManager() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Staff"
-        description="Add, manage and remove Admins and Content Checkers, and see what each one is doing."
+        description="Add, manage and remove Content Checkers, set their password and sign-in email, and see what each one is doing."
         actions={
           <Button onClick={() => setAdding(true)}>
-            <UserPlus className="size-4" aria-hidden="true" /> Add staff
+            <UserPlus className="size-4" aria-hidden="true" /> Add Content Checker
           </Button>
         }
       />
@@ -225,19 +218,19 @@ export function StaffManager() {
         </Alert>
       )}
       {toDecide.map((m) => (
-        <Alert key={m.id} tone="warning" className="mb-4" title={`${m.name} has ${m.stats.warnings} warnings`}>
+        <Alert key={m.id} tone="warning" className="mb-4" title={`${m.name} has ${m.stats.warningPoints ?? m.stats.warnings} warning points`}>
           <AlertTriangle className="mr-1 inline size-4" aria-hidden="true" />
-          An administrator warned this Content Checker {m.stats.warnings} times. Decide whether to keep them (clear the warnings) or remove them, with a reason.{" "}
+          This Content Checker reached {WARNING_LIMIT} warning points. Decide whether to keep them (clear the warnings) or remove them, with a reason.{" "}
           <button type="button" className="font-semibold underline" onClick={() => setManagingId(m.id)}>
             Decide now
           </button>
         </Alert>
       ))}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={Users} label="Active staff" value={staff ? counts.all : "…"} />
-        <KpiCard icon={UserCog} label="Admins" value={staff ? counts.admin : "…"} />
-        <KpiCard icon={ShieldCheck} label="Content Checkers" value={staff ? counts.checker : "…"} />
-        <KpiCard icon={Wallet} label="Monthly payroll" value={staff ? formatMoney(payroll) : "…"} hint="Sum of the salaries set for active staff" />
+        <KpiCard icon={Users} label="Active Content Checkers" value={staff ? counts.all : "…"} />
+        <KpiCard icon={AlertTriangle} label="Need a decision" value={staff ? toDecide.length : "…"} hint={`${WARNING_LIMIT} or more warning points`} />
+        <KpiCard icon={ClipboardList} label="Open requests" value={pendingRequests ?? "…"} />
+        <KpiCard icon={Wallet} label="Monthly payroll" value={staff ? formatMoney(payroll) : "…"} hint="Sum of the salaries set for active Checkers" />
       </div>
       <Tabs label="Staff sections" value={section} onChange={setSection} tabs={SECTIONS.map((s) => ({ ...s, count: staff ? counts[s.id] : undefined }))} className="mb-4" />
       {section === "requests" ? (
@@ -247,7 +240,7 @@ export function StaffManager() {
       ) : (
         <>
       <FilterBar
-        search={{ value: query, onChange: setQuery, label: "Search staff", placeholder: "Name, email or account ID" }}
+        search={{ value: query, onChange: setQuery, label: "Search Content Checkers", placeholder: "Name, email or account ID" }}
         filters={[
           { id: "status", label: "Status", value: status, onChange: setStatus, options: STATUS_FILTER },
           { id: "sort", label: "Sort by", value: sort, onChange: setSort, options: SORTS },
@@ -256,7 +249,7 @@ export function StaffManager() {
         total={staff ? (section === "all" ? counts.all : counts[section]) : 0}
       />
       <div role="tabpanel" aria-labelledby={`tab-${section}`}>
-        {staff ? <DataTable caption="Staff" rows={rows} columns={columns} empty={query || status ? "No staff match these filters." : "No staff in this section."} /> : !loadError && <Skeleton className="h-64 w-full rounded-card" />}
+        {staff ? <DataTable caption="Staff" rows={rows} columns={columns} empty={query || status ? "No Content Checkers match these filters." : "No Content Checkers in this section."} /> : !loadError && <Skeleton className="h-64 w-full rounded-card" />}
       </div>
         </>
       )}
@@ -269,7 +262,7 @@ export function StaffManager() {
         onAdded={(member) => {
           setStaff((list) => [...(list ?? []), member]);
           setAdding(false);
-          setNotice({ tone: "success", text: `${member.name} was added as ${ROLE_LABELS[member.role]}. Share the temporary password with them privately. Staff can't change their own password or email: they ask you from Settings.` });
+          setNotice({ tone: "success", text: `${member.name} was added as a Content Checker. Share the temporary password with them privately. Checkers can't change their own password or email: they ask you from Settings.` });
         }}
       />
       <ManageStaffModal key={managingId ?? "none"} member={managing} actor={user} onClose={() => setManagingId(null)} onSaved={saved} />
@@ -297,7 +290,7 @@ function AddStaffModal({ open, actor, onClose, onAdded }) {
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      onAdded(await api.staff.create(actor, { name: form.name.trim(), email: form.email.trim(), role: form.role, password: form.password, salaryMinor }));
+      onAdded(await api.staff.create(actor, { name: form.name.trim(), email: form.email.trim(), password: form.password, salaryMinor }));
     } catch (e) {
       setErrors(e.details && Object.keys(e.details).length ? e.details : { form: e.message });
     } finally {
@@ -309,7 +302,7 @@ function AddStaffModal({ open, actor, onClose, onAdded }) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Add a staff member"
+      title="Add a Content Checker"
       description="The account is ready to use at once. Give the person the temporary password privately."
       footer={
         <>
@@ -317,7 +310,7 @@ function AddStaffModal({ open, actor, onClose, onAdded }) {
             Cancel
           </Button>
           <Button loading={busy} onClick={submit}>
-            Add staff member
+            Add Content Checker
           </Button>
         </>
       }
@@ -326,16 +319,6 @@ function AddStaffModal({ open, actor, onClose, onAdded }) {
         {errors.form && <Alert tone="danger">{errors.form}</Alert>}
         <TextField label="Full name" required value={form.name} onChange={set("name")} error={errors.name} maxLength={100} />
         <TextField label="Email" type="email" required value={form.email} onChange={set("email")} error={errors.email} autoComplete="off" />
-        <SelectField
-          label="Role"
-          value={form.role}
-          onChange={set("role")}
-          options={[
-            { value: "checker", label: "Content Checker: reviews content and recommends" },
-            { value: "admin", label: "Admin: runs the platform and decides on content" },
-          ]}
-          error={errors.role}
-        />
         <TextField label="Temporary password" type="password" required value={form.password} onChange={set("password")} error={errors.password} autoComplete="new-password" hint="At least 8 characters, including a letter and a number." />
         <TextField label="Monthly salary (USD, optional)" inputMode="decimal" value={form.salary} onChange={set("salary")} error={errors.salary ?? errors.salaryMinor} placeholder="1200.00" />
       </form>
@@ -345,7 +328,7 @@ function AddStaffModal({ open, actor, onClose, onAdded }) {
 
 function ManageStaffModal({ member, actor, onClose, onSaved }) {
   // Remounted (key) for each person, so the form starts from their current details.
-  const [form, setForm] = useState(() => ({ name: member?.name ?? "", email: member?.email ?? "", role: member?.role === "checker" ? "checker" : "admin", salary: salaryText(member?.salaryMinor) }));
+  const [form, setForm] = useState(() => ({ name: member?.name ?? "", email: member?.email ?? "", salary: salaryText(member?.salaryMinor) }));
   const [warnings, setWarnings] = useState(null);
   const [clearReason, setClearReason] = useState("");
   const [password, setPassword] = useState("");
@@ -372,7 +355,6 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
   }, [memberId, actor]);
 
   if (!member) return <Modal open={false} onClose={onClose} title="Manage staff" />;
-  const locked = member.superAdmin;
 
   const run = async (kind, action, success) => {
     setBusy(kind);
@@ -393,7 +375,7 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
     if (salaryMinor === undefined) return setErrors({ salary: "Enter an amount in US dollars, such as 1200 or 1200.50." });
     if (form.name.trim().length < 2) return setErrors({ name: "Enter the full name." });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return setErrors({ email: "Enter a valid email address." });
-    run("save", () => api.staff.update(actor, member.id, { name: form.name.trim(), email: form.email.trim(), role: form.role, salaryMinor }), (m) => `${m.name}'s details were saved.`);
+    run("save", () => api.staff.update(actor, member.id, { name: form.name.trim(), email: form.email.trim(), salaryMinor }), (m) => `${m.name}'s details were saved.`);
   };
   const setNewPassword = () => {
     const issues = passwordIssues(password);
@@ -402,7 +384,7 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
   };
 
   return (
-    <Modal open size="lg" onClose={onClose} title={member.name} description={`${ROLE_LABELS[member.role]} · ${member.email}`}>
+    <Modal open size="lg" onClose={onClose} title={member.name} description={`Content Checker · ${member.email}`}>
       <div className="flex flex-col gap-5">
         {errors.form && <Alert tone="danger">{errors.form}</Alert>}
         <dl className="grid grid-cols-2 gap-3 rounded-control border border-line p-3 text-body-md sm:grid-cols-4">
@@ -419,8 +401,8 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
             </dd>
           </div>
           <div>
-            <dt className="text-caption-md text-muted">{member.role === "checker" ? "Reviewed / assigned" : "Actions (30 days)"}</dt>
-            <dd className="font-semibold text-ink">{member.role === "checker" ? `${member.stats.reviewed} / ${member.stats.assigned}` : member.stats.actions30}</dd>
+            <dt className="text-caption-md text-muted">Reviewed / assigned</dt>
+            <dd className="font-semibold text-ink">{`${member.stats.reviewed} / ${member.stats.assigned}`}</dd>
           </div>
           <div>
             <dt className="text-caption-md text-muted">Joined</dt>
@@ -428,31 +410,17 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
           </div>
         </dl>
 
-        {locked ? (
-          <Alert tone="info">This is the super admin account. It is managed on the server and can&apos;t be changed or removed here.</Alert>
-        ) : (
-          <>
+        <>
             <section aria-labelledby="staff-details" className="flex flex-col gap-3">
               <h3 id="staff-details" className="text-body-lg font-semibold text-ink">
                 Details and salary
               </h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 <TextField label="Full name" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} error={errors.name} />
-                <TextField label="Sign-in email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} error={errors.email} hint="Staff can't change it themselves. Changing it signs them out." />
-                <SelectField
-                  label="Role"
-                  value={form.role}
-                  disabled={Boolean(member.removedAt)}
-                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))}
-                  options={[
-                    { value: "checker", label: "Content Checker" },
-                    { value: "admin", label: "Admin" },
-                  ]}
-                  error={errors.role}
-                />
+                <TextField label="Sign-in email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} error={errors.email} hint="Checkers can't change it themselves. Changing it signs them out." />
                 <TextField label="Monthly salary (USD)" inputMode="decimal" value={form.salary} onChange={(e) => setForm((f) => ({ ...f, salary: e.target.value }))} error={errors.salary ?? errors.salaryMinor} placeholder="Not set" />
               </div>
-              <p className="text-caption-md text-muted">Changing the role or email signs the person out, so the change applies when they sign in again.</p>
+              <p className="text-caption-md text-muted">Changing the email signs the person out; they sign in again with the new address.</p>
               <Button className="self-start" loading={busy === "save"} onClick={save}>
                 Save changes
               </Button>
@@ -463,7 +431,7 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
                 <KeyRound className="size-4" aria-hidden="true" /> Temporary password
               </h3>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                <TextField className="flex-1" label="New password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="They are signed out everywhere. Staff can't change their own password; they ask you." />
+                <TextField className="flex-1" label="New password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} error={errors.password} hint="They are signed out everywhere. Checkers can't change their own password; they ask you." />
                 <Button variant="secondary" className="sm:mt-7" loading={busy === "password"} onClick={setNewPassword}>
                   Set password
                 </Button>
@@ -483,7 +451,7 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
                 </>
               ) : (
                 <>
-                  <TextAreaField label="Reason for removal" required rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} hint="At least 10 characters. Removing signs them out at once. Content they were reviewing goes back to the Admins." />
+                  <TextAreaField label="Reason for removal" required rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} error={errors.reason} hint="At least 10 characters. They are told the reason and signed out at once. Content they were reviewing goes back to Content approvals." />
                   <Button
                     variant="danger"
                     className="self-start"
@@ -495,13 +463,11 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
                 </>
               )}
             </section>
-          </>
-        )}
+        </>
 
-        {member.role === "checker" && (
-          <section aria-labelledby="staff-warnings" className="flex flex-col gap-3 border-t border-line pt-4">
+        <section aria-labelledby="staff-warnings" className="flex flex-col gap-3 border-t border-line pt-4">
             <h3 id="staff-warnings" className="flex items-center gap-2 text-body-lg font-semibold text-ink">
-              <AlertTriangle className="size-4" aria-hidden="true" /> Warnings from administrators
+              <AlertTriangle className="size-4" aria-hidden="true" /> Warnings ({member.stats.warningPoints ?? 0} of {WARNING_LIMIT} points)
             </h3>
             {warnings === null ? (
               <Skeleton className="h-16 w-full" />
@@ -511,7 +477,10 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
               <ol className="divide-y divide-line rounded-control border border-line">
                 {warnings.map((w) => (
                   <li key={w.id} className="px-3 py-2 text-body-md">
-                    <p className="text-ink">{w.reason}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-ink">
+                      <Badge tone={warningLevel(w.level).tone}>{warningLevel(w.level).label}</Badge>
+                      {w.reason}
+                    </p>
                     <p className="text-caption-md text-muted">
                       {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
                       {w.clearedAt ? ` · cleared: ${w.clearReason}` : " · active"}
@@ -520,7 +489,7 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
                 ))}
               </ol>
             )}
-            {!locked && (member.stats.warnings ?? 0) > 0 && (
+            {(member.stats.warnings ?? 0) > 0 && (
               <>
                 <TextAreaField label="Reason for keeping them" rows={2} maxLength={300} value={clearReason} onChange={(e) => setClearReason(e.target.value)} error={errors.clear} hint="Clearing the active warnings keeps this Checker. To let them go, use Remove from staff above." />
                 <Button
@@ -547,7 +516,6 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
               </>
             )}
           </section>
-        )}
 
         <section aria-labelledby="staff-activity" className="border-t border-line pt-4">
           <h3 id="staff-activity" className="text-body-lg font-semibold text-ink">

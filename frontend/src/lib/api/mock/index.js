@@ -274,7 +274,7 @@ export const auth = {
   async requestPasswordReset(email) {
     await wait();
     const user = findByEmail(email);
-    if (!user || isManagedStaff(user)) return; // staff passwords are reset by the super admin
+    if (!user || isManagedStaff(user)) return; // Checker passwords are reset by the administrator
     const secret = randomHex(32);
     await issueToken("reset", user.id, secret, RESET_TTL_MS);
     deliverDev(user.email, "reset", { token: secret });
@@ -293,7 +293,7 @@ export const auth = {
     await wait();
     const user = auth.findUser(userId);
     if (!user) throw new ApiError("UNAUTHENTICATED", "Sign in again to change your password.");
-    if (isManagedStaff(user)) throw new ApiError("FORBIDDEN", "Staff accounts can't change their own password. Send a request to the super admin from Account settings.");
+    if (isManagedStaff(user)) throw new ApiError("FORBIDDEN", "Content Checkers can't change their own password. Send a request to the administrator from Account settings.");
     if (!currentPassword) throw new ApiError("VALIDATION_ERROR", "Enter your current password.", { currentPassword: "Enter your current password." });
     const code = randomCode();
     await issueToken("password", user.id, code, CODE_TTL_MS);
@@ -663,8 +663,10 @@ export const review = {
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
     }
     if (input.decision === "Return") {
-      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt, directDecision });
-      notify(tutorUser, { category: "content", title: `“${current.title}” was returned with feedback`, body: input.note.trim(), href: "/studio" });
+      // Declined: the Admin's message, or else the Checker's remarks, is sent to the Tutor.
+      const message = input.note?.trim() || (current.status === "AwaitingAdmin" ? current.checkerComments : "") || "";
+      patchSubmission(submissionId, { status: "Rejected", adminNote: message, decidedAt, directDecision });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio" });
     }
     if (input.decision === "Reassign") {
       patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
@@ -824,11 +826,11 @@ export const analytics = {
   },
 };
 
-/** Staff management for the super admin (Admins and Content Checkers). */
+/** Staff management for the Admin (Content Checker accounts). */
 const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
 export const { team, moderation, courseReviews } = governance;
 export const staff = {
-  ...createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions(), warningCount: (id) => governance.staffExtras.warningCount(id) }),
+  ...createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions(), notify, warningCount: (id) => governance.staffExtras.warningCount(id) }),
   ...governance.staffExtras,
 };
 

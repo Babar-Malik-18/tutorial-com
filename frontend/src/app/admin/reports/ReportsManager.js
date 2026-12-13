@@ -1,33 +1,33 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Flag, Star } from "lucide-react";
+import { Flag } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { MODERATION, reasonLabel } from "@/lib/governance";
+import { SEVERITY, reasonLabel, severityLabel } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextAreaField } from "@/components/ui/Field";
-import { Modal } from "@/components/ui/interactive";
+import { TextAreaField } from "@/components/ui/Field";
+import { Modal, Tabs } from "@/components/ui/interactive";
 
 const publicHref = (item) => (item.type === "Course" ? `/courses/${item.contentId}` : `/videos/${item.contentId}`);
+const ACTION_TEXT = { allowed: "allowed it", warned: "warned the Tutor", removed: "removed it" };
+const TABS = [{ id: "all", label: "All" }, ...SEVERITY.map((s) => ({ id: s.id, label: s.label }))];
 
 /**
- * Reported content, like YouTube (owner's decisions, 2026-12-13).
- * Admins: items with more than 5 reports, or forwarded by the super admin (first priority). They allow the item or remove it,
- * always with a reason; the Tutor can appeal a removal.
- * The super admin: only items with more than 50 reports, once per 50 reports. They forward an item to an Admin or skip it
- * (the Admins handle it as usual). Over 1000 reports an item can't be skipped.
+ * Reported content, like YouTube (owner's decisions, 2026-12-13; there is no super admin: the Admin decides).
+ * Items with more than 5 unreviewed reports, by severity: Warning (more than 5), Serious (more than 50) and Critical
+ * (more than 1000); mostly hateful, dangerous or sexual reports raise an item one level. The Admin allows it, warns the
+ * Tutor (it stays up) or removes it, always with a reason; the Tutor can appeal a removal twice.
  */
 export function ReportsManager() {
   const { user } = useSession();
-  const superView = Boolean(user.superAdmin);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [openId, setOpenId] = useState(null);
-  const [admins, setAdmins] = useState([]);
+  const [tab, setTab] = useState("all");
 
   const load = useCallback(async () => {
     try {
@@ -43,29 +43,22 @@ export function ReportsManager() {
       (d) => live && setData(d),
       (e) => live && setError(e.message || "Reports could not be loaded."),
     );
-    if (user.superAdmin) api.moderation.admins(user).then((list) => live && setAdmins(list), () => {});
     return () => {
       live = false;
     };
   }, [user]);
 
-  const thresholds = data?.thresholds ?? MODERATION;
   const done = async (text) => {
     setOpenId(null);
     setNotice(text);
     await load();
   };
+  const items = (data?.items ?? []).filter((i) => tab === "all" || i.level === tab);
+  const counts = { all: data?.items.length, ...(data?.counts ?? {}) };
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader
-        title="Reports"
-        description={
-          superView
-            ? `Content with more than ${thresholds.superAdmin} reports. Forward it to an Admin (it becomes their first priority) or skip it. Over ${thresholds.noSkip} reports it stays here until forwarded.`
-            : `Content reported more than ${thresholds.admin} times, and items the super admin forwarded to you first. Allow it or remove it, with a reason.`
-        }
-      />
+      <PageHeader title="Reports" description="Content reported more than 5 times, most severe first: Warning (over 5 reports), Serious (over 50) and Critical (over 1000). Mostly hateful, dangerous or sexual reports raise an item one level. Allow it, warn the Tutor or remove it, with a reason." />
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
@@ -76,59 +69,60 @@ export function ReportsManager() {
           {error}
         </Alert>
       )}
-      {!data && !error ? (
-        <Skeleton className="h-48 w-full rounded-card" />
-      ) : data?.items.length === 0 ? (
-        <EmptyState icon={Flag} title="Nothing to review" description={superView ? `No content has more than ${thresholds.superAdmin} reports.` : `No content has more than ${thresholds.admin} reports right now.`} />
-      ) : (
-        <ul className="flex flex-col gap-3" aria-label="Reported content">
-          {data?.items.map((item) => (
-            <li key={item.id}>
-              <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
-                    {item.priority && (
-                      <Badge tone="danger">
-                        <Star className="size-3" aria-hidden="true" /> First priority
-                      </Badge>
-                    )}
-                    {item.title}
-                    <Badge tone="neutral">{item.type}</Badge>
-                  </p>
-                  <p className="text-caption-md text-muted">
-                    By {item.tutorName || "a Tutor"} · {item.total} reports in total, {item.pending} new · last {formatTimeAgo(item.lastReportAt)}
-                    {item.assignedAdmin && !item.priority ? ` · forwarded to ${item.assignedAdmin.name}` : ""}
-                  </p>
-                  <p className="mt-1 flex flex-wrap gap-1">
-                    {Object.entries(item.reasons).map(([reason, n]) => (
-                      <Badge key={reason} tone="warning">
-                        {reasonLabel(reason)}: {n}
-                      </Badge>
-                    ))}
-                  </p>
-                  {item.lastAction && (
-                    <p className="mt-1 text-caption-md text-muted">
-                      Last time an Admin {item.lastAction} it ({formatDate(item.lastActionAt)}): {item.lastActionReason}
-                    </p>
-                  )}
-                </div>
-                <Button size="sm" onClick={() => setOpenId(item.id)} aria-label={`Review reports for ${item.title}`}>
-                  Review
-                </Button>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-      <CaseModal key={openId ?? "none"} id={openId} actor={user} superView={superView} admins={admins} onClose={() => setOpenId(null)} onDone={done} />
+      <Tabs label="Severity" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ ...t, count: data ? (counts[t.id] ?? 0) : undefined }))} className="mb-4" />
+      <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {!data && !error ? (
+          <Skeleton className="h-48 w-full rounded-card" />
+        ) : items.length === 0 ? (
+          <EmptyState icon={Flag} title="Nothing to review" description={tab === "all" ? "No content has more than 5 new reports right now." : `No ${severityLabel(tab)?.label.toLowerCase()} reports right now.`} />
+        ) : (
+          <ul className="flex flex-col gap-3" aria-label="Reported content">
+            {items.map((item) => {
+              const level = severityLabel(item.level);
+              return (
+                <li key={item.id}>
+                  <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 font-semibold text-ink">
+                        {level && <Badge tone={level.tone}>{level.label}</Badge>}
+                        {item.title}
+                        <Badge tone="neutral">{item.type}</Badge>
+                      </p>
+                      <p className="text-caption-md text-muted">
+                        By {item.tutorName || "a Tutor"} · {item.pending} new reports, {item.total} in total · last {formatTimeAgo(item.lastReportAt)}
+                        {item.warned ? ` · Tutor warned ${item.warned} time${item.warned === 1 ? "" : "s"}` : ""}
+                      </p>
+                      <p className="mt-1 flex flex-wrap gap-1">
+                        {Object.entries(item.reasons).map(([reason, n]) => (
+                          <Badge key={reason} tone="warning">
+                            {reasonLabel(reason)}: {n}
+                          </Badge>
+                        ))}
+                      </p>
+                      {item.lastAction && (
+                        <p className="mt-1 text-caption-md text-muted">
+                          Last time the administrator {ACTION_TEXT[item.lastAction] ?? item.lastAction} ({formatDate(item.lastActionAt)}): {item.lastActionReason}
+                        </p>
+                      )}
+                    </div>
+                    <Button size="sm" onClick={() => setOpenId(item.id)} aria-label={`Review reports for ${item.title}`}>
+                      Review
+                    </Button>
+                  </Card>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <CaseModal key={openId ?? "none"} id={openId} actor={user} onClose={() => setOpenId(null)} onDone={done} />
     </div>
   );
 }
 
-function CaseModal({ id, actor, superView, admins, onClose, onDone }) {
+function CaseModal({ id, actor, onClose, onDone }) {
   const [detail, setDetail] = useState(null);
   const [reason, setReason] = useState("");
-  const [adminId, setAdminId] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   useEffect(() => {
@@ -145,29 +139,33 @@ function CaseModal({ id, actor, superView, admins, onClose, onDone }) {
   if (!id) return <Modal open={false} onClose={onClose} title="Reports" />;
 
   const act = async (kind, run, text) => {
+    if (reason.trim().length < 10) return setError("Give a reason of at least 10 characters.");
     setBusy(kind);
     setError(null);
     try {
       await run();
       onDone(text);
     } catch (e) {
-      setError(e.details?.reason ?? e.details?.adminId ?? e.message);
+      setError(e.details?.reason ?? e.message);
       setBusy(null);
     }
   };
-  const needReason = (kind, run, text) => (reason.trim().length < 10 ? setError("Give a reason of at least 10 characters.") : act(kind, run, text));
+  const level = detail ? severityLabel(detail.level) : null;
 
   return (
-    <Modal open size="lg" onClose={onClose} title={detail ? `Reports: ${detail.title}` : "Reports"} description={detail ? `${detail.total} reports in total, ${detail.pending} new. Reporters stay anonymous.` : undefined}>
+    <Modal open size="lg" onClose={onClose} title={detail ? `Reports: ${detail.title}` : "Reports"} description={detail ? `${detail.pending} new reports, ${detail.total} in total. Reporters stay anonymous.` : undefined}>
       <div className="flex flex-col gap-4">
         {error && <Alert tone="danger">{error}</Alert>}
         {!detail ? (
           <Skeleton className="h-32 w-full" />
         ) : (
           <>
-            <Button variant="secondary" size="sm" className="self-start" href={publicHref(detail)} target="_blank">
-              Open the content
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {level && <Badge tone={level.tone}>{level.label}</Badge>}
+              <Button variant="secondary" size="sm" href={publicHref(detail)} target="_blank">
+                Open the content
+              </Button>
+            </div>
             <ol className="max-h-64 divide-y divide-line overflow-y-auto rounded-control border border-line" aria-label="Recent reports">
               {detail.reports.length === 0 && <li className="px-3 py-2 text-body-md text-muted">No new reports since the last decision.</li>}
               {detail.reports.map((r) => (
@@ -181,32 +179,20 @@ function CaseModal({ id, actor, superView, admins, onClose, onDone }) {
                 </li>
               ))}
             </ol>
-            {superView ? (
-              <div className="flex flex-col gap-3 border-t border-line pt-4">
-                <SelectField label="Forward to administrator" value={adminId} onChange={(e) => setAdminId(e.target.value)} options={[{ value: "", label: "Choose an administrator" }, ...admins.map((a) => ({ value: a.id, label: a.name }))]} />
-                <div className="flex flex-wrap gap-2">
-                  <Button loading={busy === "forward"} onClick={() => (adminId ? act("forward", () => api.moderation.forward(actor, id, adminId), "Forwarded. It is now that administrator's first priority.") : setError("Choose an administrator."))}>
-                    Forward
-                  </Button>
-                  <Button variant="secondary" disabled={detail.cannotSkip} loading={busy === "skip"} onClick={() => act("skip", () => api.moderation.skip(actor, id), "Skipped. The administrators handle it as usual.")}>
-                    Skip
-                  </Button>
-                </div>
-                {detail.cannotSkip && <p className="text-caption-md text-muted">More than {MODERATION.noSkip} reports: this can&apos;t be skipped. Forward it to an administrator.</p>}
+            <div className="flex flex-col gap-3 border-t border-line pt-4">
+              <TextAreaField label="Reason for your decision" required rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="Required. When you warn the Tutor or remove the content, the Tutor reads this reason; a removal can be appealed." />
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" loading={busy === "allow"} onClick={() => act("allow", () => api.moderation.allow(actor, id, reason.trim()), "Allowed. The reports were closed and the content stays up.")}>
+                  Allow
+                </Button>
+                <Button variant="secondary" loading={busy === "warn"} onClick={() => act("warn", () => api.moderation.warnTutor(actor, id, reason.trim()), "The Tutor was warned with your reason. The content stays up and the reports were closed.")}>
+                  Warn the Tutor
+                </Button>
+                <Button variant="danger" loading={busy === "remove"} onClick={() => act("remove", () => api.moderation.remove(actor, id, reason.trim()), "Removed. The Tutor was told the reason and can appeal.")}>
+                  Remove content
+                </Button>
               </div>
-            ) : (
-              <div className="flex flex-col gap-3 border-t border-line pt-4">
-                <TextAreaField label="Reason for your decision" required rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="Required. If you remove it, the Tutor reads this reason and can appeal." />
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" loading={busy === "allow"} onClick={() => needReason("allow", () => api.moderation.allow(actor, id, reason.trim()), "Allowed. The reports were closed and the content stays up.")}>
-                    Allow
-                  </Button>
-                  <Button variant="danger" loading={busy === "remove"} onClick={() => needReason("remove", () => api.moderation.remove(actor, id, reason.trim()), "Removed. The Tutor was told the reason and can appeal.")}>
-                    Remove content
-                  </Button>
-                </div>
-              </div>
-            )}
+            </div>
           </>
         )}
       </div>

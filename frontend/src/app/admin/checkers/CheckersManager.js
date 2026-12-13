@@ -5,16 +5,17 @@ import { AlertTriangle, ShieldCheck, UserPlus } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { WARNING_LEVELS, warningLevel } from "@/lib/governance";
 import { Alert, Badge, EmptyState, PageHeader, ProgressBar, Skeleton } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
-import { TextAreaField, TextField } from "@/components/ui/Field";
+import { RadioCards, TextAreaField } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/interactive";
 
 /**
- * Content Checkers for the Admins (owner's decisions, 2026-12-13): each Checker's workload against the limit of 5 items,
- * reviews done and warnings. Admins give a warning with a reason (the Checker sees it; at 3 the super admin decides) but
- * don't hire, suspend or remove Checkers: they ask the super admin for more.
+ * Content Checkers for the Admin (owner's decisions, 2026-12-13; no super admin): each Checker's workload against the limit
+ * of 5 items, reviews done and warnings. The Admin gives a warning, a serious warning or a critical warning with a reason;
+ * the Checker sees it. At 3 points the Admin decides on the Staff page to keep them (clearing the warnings) or remove them.
  */
 export function CheckersManager() {
   const { user } = useSession();
@@ -23,7 +24,6 @@ export function CheckersManager() {
   const [notice, setNotice] = useState(null);
   const [warning, setWarning] = useState(null); // the Checker being warned
   const [history, setHistory] = useState(null); // the Checker whose warnings are open
-  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -74,9 +74,9 @@ export function CheckersManager() {
       key: "warnings",
       header: "Warnings",
       render: (c) => (
-        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setHistory(c)} aria-label={`Warnings for ${c.name}: ${c.warnings}`}>
-          <Badge tone={c.warnings >= warningLimit ? "danger" : c.warnings ? "warning" : "neutral"}>
-            {c.warnings} / {warningLimit}
+        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setHistory(c)} aria-label={`Warnings for ${c.name}: ${c.warnings}, ${c.warningPoints ?? c.warnings} of ${warningLimit} points`}>
+          <Badge tone={c.needsDecision ? "danger" : c.warnings ? "warning" : "neutral"}>
+            {c.warningPoints ?? c.warnings} / {warningLimit} pts
           </Badge>
         </button>
       ),
@@ -86,9 +86,16 @@ export function CheckersManager() {
       key: "action",
       header: <span className="sr-only">Actions</span>,
       render: (c) => (
-        <Button size="sm" variant="secondary" onClick={() => setWarning(c)} aria-label={`Give ${c.name} a warning`}>
-          <AlertTriangle className="size-4" aria-hidden="true" /> Warn
-        </Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          {c.needsDecision && (
+            <Button size="sm" href={`/admin/staff?member=${encodeURIComponent(c.id)}`} aria-label={`Decide about ${c.name}`}>
+              Decide
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => setWarning(c)} aria-label={`Give ${c.name} a warning`}>
+            <AlertTriangle className="size-4" aria-hidden="true" /> Warn
+          </Button>
+        </div>
       ),
     },
   ];
@@ -97,15 +104,11 @@ export function CheckersManager() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Content Checkers"
-        description={`Each Checker reviews at most ${limit} items at a time. Give a warning when needed; the super admin hires, removes and manages Checkers.`}
+        description={`Each Checker reviews at most ${limit} items at a time. Warn by level when needed: warning 1 point, serious 2, critical 3. At ${warningLimit} points you decide whether they stay.`}
         actions={
-          user.superAdmin ? (
-            <Button href="/admin/staff">Manage staff</Button>
-          ) : (
-            <Button onClick={() => setAsking(true)}>
-              <UserPlus className="size-4" aria-hidden="true" /> Request more Checkers
-            </Button>
-          )
+          <Button href="/admin/staff">
+            <UserPlus className="size-4" aria-hidden="true" /> Add or manage Checkers
+          </Button>
         }
       />
       {notice && (
@@ -121,7 +124,7 @@ export function CheckersManager() {
       {!data && !error ? (
         <Skeleton className="h-64 w-full rounded-card" />
       ) : data?.items.length === 0 ? (
-        <EmptyState icon={ShieldCheck} title="No Content Checkers yet" description="Ask the super admin to add Content Checkers." />
+        <EmptyState icon={ShieldCheck} title="No Content Checkers yet" description="Add Content Checkers on the Staff page." action={<Button href="/admin/staff">Open Staff</Button>} />
       ) : (
         data && <DataTable caption="Content Checkers" rows={data.items} columns={columns} />
       )}
@@ -134,26 +137,17 @@ export function CheckersManager() {
         onClose={() => setWarning(null)}
         onDone={async (result) => {
           setWarning(null);
-          setNotice(result.needsDecision ? `Warning recorded. This Checker now has ${result.warnings} warnings, so the super admin was asked to decide.` : `Warning recorded (${result.warnings} of ${warningLimit}). The Checker can read it.`);
+          setNotice(result.needsDecision ? `Warning recorded. This Checker now has ${result.warningPoints} warning points: decide on the Staff page whether to keep or remove them.` : `Warning recorded (${result.warningPoints} of ${warningLimit} points). The Checker can read it.`);
           await load();
         }}
       />
       <WarningsModal key={history?.id ?? "none-history"} checker={history} actor={user} onClose={() => setHistory(null)} />
-      <RequestCheckersModal
-        key={asking ? "asking" : "closed"}
-        open={asking}
-        actor={user}
-        onClose={() => setAsking(false)}
-        onSent={() => {
-          setAsking(false);
-          setNotice("Your request was sent to the super admin.");
-        }}
-      />
     </div>
   );
 }
 
 function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
+  const [level, setLevel] = useState("warning");
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -162,7 +156,7 @@ function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
     if (reason.trim().length < 10) return setError("Give a reason of at least 10 characters.");
     setBusy(true);
     try {
-      onDone(await api.team.warnChecker(actor, checker.id, reason.trim()));
+      onDone(await api.team.warnChecker(actor, checker.id, reason.trim(), level));
     } catch (e) {
       setError(e.details?.reason ?? e.message);
       setBusy(false);
@@ -173,7 +167,7 @@ function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
       open
       onClose={onClose}
       title={`Warn ${checker.name}`}
-      description={`They will see the reason. At ${warningLimit} active warnings the super admin decides whether to keep them.`}
+      description={`They will see the level and the reason. At ${warningLimit} active points you decide whether to keep them.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -185,7 +179,15 @@ function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
         </>
       }
     >
-      <TextAreaField label="Reason for the warning" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} error={error} hint="Be specific, for example which review and what went wrong." />
+      <RadioCards
+        legend="Warning level"
+        name="warning-level"
+        columns={1}
+        value={level}
+        onChange={setLevel}
+        options={WARNING_LEVELS.map((l) => ({ value: l.id, label: `${l.label} (${l.points} point${l.points === 1 ? "" : "s"})`, description: { warning: "A small mistake, for example a late review.", serious: "A clear failure, for example approving content with mistakes.", critical: "A severe breach, for example misuse of a Tutor's content." }[l.id] }))}
+      />
+      <TextAreaField className="mt-4" label="Reason for the warning" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} error={error} hint="Be specific, for example which review and what went wrong." />
     </Modal>
   );
 }
@@ -215,62 +217,18 @@ function WarningsModal({ checker, actor, onClose }) {
         <ol className="divide-y divide-line rounded-control border border-line">
           {items.map((w) => (
             <li key={w.id} className="px-3 py-2 text-body-md">
-              <p className="text-ink">{w.reason}</p>
+              <p className="flex flex-wrap items-center gap-2 text-ink">
+                <Badge tone={warningLevel(w.level).tone}>{warningLevel(w.level).label}</Badge>
+                {w.reason}
+              </p>
               <p className="text-caption-md text-muted">
                 {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
-                {w.clearedAt ? ` · cleared by the super admin: ${w.clearReason}` : " · active"}
+                {w.clearedAt ? ` · cleared: ${w.clearReason}` : " · active"}
               </p>
             </li>
           ))}
         </ol>
       )}
-    </Modal>
-  );
-}
-
-function RequestCheckersModal({ open, actor, onClose, onSent }) {
-  const [count, setCount] = useState("1");
-  const [message, setMessage] = useState("");
-  const [errors, setErrors] = useState({});
-  const [busy, setBusy] = useState(false);
-  const submit = async () => {
-    const n = Number(count);
-    const found = {};
-    if (!(Number.isInteger(n) && n >= 1 && n <= 20)) found.count = "Ask for 1 to 20 Checkers.";
-    if (message.trim().length < 10) found.message = "Explain why (at least 10 characters).";
-    setErrors(found);
-    if (Object.keys(found).length) return;
-    setBusy(true);
-    try {
-      await api.team.sendRequest(actor, { kind: "checkers", count: n, message: message.trim() });
-      onSent();
-    } catch (e) {
-      setErrors(e.details && Object.keys(e.details).length ? e.details : { form: e.message });
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Request more Content Checkers"
-      description="The super admin hires and adds Checkers. Say how many you need and why."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button loading={busy} onClick={submit}>
-            Send request
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        {errors.form && <Alert tone="danger">{errors.form}</Alert>}
-        <TextField label="How many Checkers?" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} error={errors.count} />
-        <TextAreaField label="Why?" rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} error={errors.message} hint="For example: every Checker is full and the queue keeps growing." />
-      </div>
     </Modal>
   );
 }

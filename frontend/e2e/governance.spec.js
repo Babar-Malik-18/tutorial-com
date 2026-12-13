@@ -2,50 +2,49 @@ import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "./helpers";
 
 /*
- * Staff governance, reports, appeals and course ratings (owner's decisions, 2026-12-13), on the demo adapter.
- * The demo has a super admin (admin@), a regular Admin (ops@), a Content Checker, a Tutor and a Student.
+ * Staff governance, reports, appeals and course ratings (owner's decisions, 2026-12-13; there is no super admin), on the
+ * demo adapter. The demo has one Admin, a Content Checker, a Tutor and a Student.
  */
 
-test("staff ask the super admin for a new password; Admins warn Checkers, and 3 warnings reach the super admin", async ({ page }) => {
+test("a Checker asks the Admin for a new password; the Admin warns by level and decides at 3 points", async ({ page }) => {
   const errors = watchErrors(page);
   await signIn(page, "checker");
   await page.goto("/settings/account");
-  await expect(page.getByRole("heading", { name: "Requests to the super admin" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Requests to the administrator" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Email me a code" })).toHaveCount(0); // no self-service password change
   await page.getByLabel("Why?").fill("I forgot my password after the holiday.");
   await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.getByText(/request was sent to the super admin/)).toBeVisible();
+  await expect(page.getByText(/request was sent to the administrator/)).toBeVisible();
   await signOut(page);
 
-  await signIn(page, "ops");
+  await signIn(page, "admin");
   await page.goto("/admin/checkers");
   const row = page.getByRole("row", { name: /Demo Content Checker/ });
   await expect(row).toContainText("/ 5");
-  for (const n of [1, 2, 3]) {
-    await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
-    await page.getByLabel("Reason for the warning").fill(`Missed the review deadline, case ${n}.`);
-    await page.getByRole("button", { name: "Give warning" }).click();
-    await expect(page.getByText(n < 3 ? `Warning recorded (${n} of 3)` : /super admin was asked to decide/)).toBeVisible();
-  }
-  await page.getByRole("button", { name: "Request more Checkers" }).click();
-  await page.getByLabel("How many Checkers?").fill("2");
-  await page.getByLabel("Why?").fill("Every Checker is full and the queue keeps growing.");
-  await page.getByRole("button", { name: "Send request" }).click();
-  await expect(page.getByText("Your request was sent to the super admin.")).toBeVisible();
+  await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
+  await page.getByLabel("Reason for the warning").fill("Missed the review deadline twice.");
+  await page.getByRole("button", { name: "Give warning" }).click();
+  await expect(page.getByText("Warning recorded (1 of 3 points)")).toBeVisible();
+  await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
+  await page.getByLabel(/^Serious warning/).check();
+  await page.getByLabel("Reason for the warning").fill("Approved a lesson with wrong code examples.");
+  await page.getByRole("button", { name: "Give warning" }).click();
+  await expect(page.getByText(/3 warning points: decide on the Staff page/)).toBeVisible();
+  await expect(row).toContainText("3 / 3 pts");
   await signOut(page);
 
   await signIn(page, "checker");
   await page.goto("/checker");
-  await expect(page.getByRole("heading", { name: /Warnings/ })).toContainText("3 active");
-  await expect(page.getByText("Missed the review deadline, case 2.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Warnings/ })).toContainText("2 active");
+  await expect(page.getByText("Serious warning").first()).toBeVisible();
+  await expect(page.getByText("Approved a lesson with wrong code examples.")).toBeVisible();
   await signOut(page);
 
   await signIn(page, "admin");
   await page.goto("/admin/staff");
-  await expect(page.getByText("Demo Content Checker has 3 warnings")).toBeVisible();
+  await expect(page.getByText("Demo Content Checker has 3 warning points")).toBeVisible();
   await page.getByRole("tab", { name: /Requests/ }).click();
   const requests = page.getByRole("list", { name: "Staff requests" });
-  await expect(requests).toContainText("More Content Checkers: 2");
   await expect(requests).toContainText("New password");
   await requests.getByRole("listitem").filter({ hasText: "New password" }).getByRole("button", { name: "Mark as done" }).click();
   await expect(requests.getByRole("listitem").filter({ hasText: "New password" })).toContainText("Done");
@@ -57,7 +56,7 @@ test("staff ask the super admin for a new password; Admins warn Checkers, and 3 
   expect(errors).toEqual([]);
 });
 
-test("learners report content; an Admin removes it after reports and the Tutor appeals", async ({ page }) => {
+test("learners report content; the Admin removes it after reports and the Tutor appeals", async ({ page }) => {
   const errors = watchErrors(page);
   await signIn(page, "student");
   await page.goto("/courses/modern-javascript-deep-dive");
@@ -77,10 +76,11 @@ test("learners report content; an Admin removes it after reports and the Tutor a
     const at = new Date().toISOString();
     const reports = [...Array(6)].map((_, i) => ({ id: `rp-seed-${i}`, userId: `u-seed-${i}`, contentId: "sub-107", lessonId: null, reason: i % 2 ? "copyright" : "wrong", details: "", createdAt: at, reviewedAt: null }));
     localStorage.setItem("tutorial-com:mock-reports", JSON.stringify(reports));
-    localStorage.setItem("tutorial-com:mock-moderation", JSON.stringify({ "sub-107": { contentId: "sub-107", type: "Course", title: "Python for Data Analysis with Pandas", tutorName: "Dr. Alan Smith", tutorId: "t-alan-smith", total: 6, pending: 6, superHandledBand: 0, lastReportAt: at } }));
+    localStorage.setItem("tutorial-com:mock-moderation", JSON.stringify({ "sub-107": { contentId: "sub-107", type: "Course", title: "Python for Data Analysis with Pandas", tutorName: "Dr. Alan Smith", tutorId: "t-alan-smith", total: 6, pending: 6, lastReportAt: at } }));
   });
-  await signIn(page, "ops");
+  await signIn(page, "admin");
   await page.goto("/admin/reports");
+  await expect(page.getByRole("tab", { name: /Warning/ })).toContainText("1");
   await page.getByRole("button", { name: "Review reports for Python for Data Analysis with Pandas" }).click();
   await expect(page.getByRole("list", { name: "Recent reports" }).getByRole("listitem")).toHaveCount(6);
   await page.getByLabel("Reason for your decision").fill("Most lessons copy another course word for word.");
@@ -96,7 +96,7 @@ test("learners report content; an Admin removes it after reports and the Tutor a
   await expect(page.getByText("Your appeal was sent.", { exact: false })).toBeVisible();
   await signOut(page);
 
-  await signIn(page, "ops");
+  await signIn(page, "admin");
   await page.goto("/admin/appeals");
   await expect(page.getByText("Appeal 1 of 2")).toBeVisible();
   await page.getByLabel("Reason for your decision").fill("The recordings show this is original work.");

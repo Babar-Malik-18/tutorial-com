@@ -1,26 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Scale, Star } from "lucide-react";
+import { Scale } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextAreaField } from "@/components/ui/Field";
+import { TextAreaField } from "@/components/ui/Field";
 
 /**
- * Tutors' appeals against an Admin's removal (owner's decisions, 2026-12-13). Admins decide: restore the content or keep it
- * removed, with a reason the Tutor reads. A Tutor appeals at most twice per removal. The super admin sees new appeals and
- * forwards each to an Admin (their first priority) or skips it.
+ * Tutors' appeals against an Admin's removal (owner's decisions, 2026-12-13; no super admin). The Admin decides: restore
+ * the content or keep it removed, with a reason the Tutor reads. A Tutor appeals at most twice per removal: within 30 days,
+ * then once more 30 days after a rejection.
  */
 export function AppealsManager() {
   const { user } = useSession();
-  const superView = Boolean(user.superAdmin);
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [admins, setAdmins] = useState([]);
 
   const load = useCallback(async () => {
     try {
@@ -35,7 +33,6 @@ export function AppealsManager() {
       (list) => live && setItems(list),
       (e) => live && setError(e.message || "Appeals could not be loaded."),
     );
-    if (user.superAdmin) api.moderation.admins(user).then((list) => live && setAdmins(list), () => {});
     return () => {
       live = false;
     };
@@ -43,7 +40,7 @@ export function AppealsManager() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Appeals" description={superView ? "New appeals from Tutors. Forward one to an Admin (their first priority) or skip it; the Admins decide." : "Tutors asking for removed content to come back. Read the removal reason and the appeal, then decide with a reason."} />
+      <PageHeader title="Appeals" description="Tutors asking for removed content to come back. Read the removal reason and the appeal, then decide with a reason." />
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
@@ -65,8 +62,6 @@ export function AppealsManager() {
               <AppealCard
                 appeal={a}
                 actor={user}
-                superView={superView}
-                admins={admins}
                 onDone={async (text) => {
                   setNotice(text);
                   await load();
@@ -80,9 +75,8 @@ export function AppealsManager() {
   );
 }
 
-function AppealCard({ appeal, actor, superView, admins, onDone }) {
+function AppealCard({ appeal, actor, onDone }) {
   const [reason, setReason] = useState("");
-  const [adminId, setAdminId] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
   const act = async (kind, run, text) => {
@@ -92,7 +86,7 @@ function AppealCard({ appeal, actor, superView, admins, onDone }) {
       await run();
       await onDone(text);
     } catch (e) {
-      setError(e.details?.reason ?? e.details?.adminId ?? e.message);
+      setError(e.details?.reason ?? e.message);
       setBusy(null);
     }
   };
@@ -101,14 +95,8 @@ function AppealCard({ appeal, actor, superView, admins, onDone }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        {appeal.priority && (
-          <Badge tone="danger">
-            <Star className="size-3" aria-hidden="true" /> First priority
-          </Badge>
-        )}
         <p className="font-semibold text-ink">{appeal.title}</p>
         <Badge tone="neutral">Appeal {appeal.number} of 2</Badge>
-        {appeal.assignedAdmin && !appeal.priority && <Badge tone="info">Forwarded to {appeal.assignedAdmin.name}</Badge>}
       </div>
       <p className="text-caption-md text-muted">
         By {appeal.tutorName || "a Tutor"} · sent {formatTimeAgo(appeal.createdAt)} · removed on {formatDate(appeal.removedAt)}
@@ -120,17 +108,6 @@ function AppealCard({ appeal, actor, superView, admins, onDone }) {
         <p className="text-ink">{appeal.message}</p>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
-      {superView ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <SelectField className="flex-1" label="Forward to administrator" value={adminId} onChange={(e) => setAdminId(e.target.value)} options={[{ value: "", label: "Choose an administrator" }, ...admins.map((a) => ({ value: a.id, label: a.name }))]} />
-          <Button loading={busy === "forward"} onClick={() => (adminId ? act("forward", () => api.moderation.forwardAppeal(actor, appeal.id, adminId), "Forwarded. It is now that administrator's first priority.") : setError("Choose an administrator."))}>
-            Forward
-          </Button>
-          <Button variant="secondary" loading={busy === "skip"} onClick={() => act("skip", () => api.moderation.skipAppeal(actor, appeal.id), "Skipped. The administrators decide it as usual.")}>
-            Skip
-          </Button>
-        </div>
-      ) : (
         <>
           <TextAreaField label="Reason for your decision" required rows={2} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="The Tutor reads this reason." />
           <div className="flex flex-wrap gap-2">
@@ -142,7 +119,6 @@ function AppealCard({ appeal, actor, superView, admins, onDone }) {
             </Button>
           </div>
         </>
-      )}
     </Card>
   );
 }

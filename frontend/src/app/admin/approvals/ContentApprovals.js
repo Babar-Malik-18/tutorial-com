@@ -21,12 +21,12 @@ const TABS = [
   { id: "WithChecker", label: "With checker" },
   { id: "AwaitingAdmin", label: "Decision needed" },
   { id: "Published", label: "Published" },
-  { id: "Rejected", label: "Returned" },
+  { id: "Rejected", label: "Declined" },
 ];
 
 const DECISIONS = {
-  Publish: { label: "Publish", description: "Make the content available to students.", icon: Rocket },
-  Return: { label: "Return to tutor", description: "Send it back with a note explaining what to change.", icon: Undo2 },
+  Publish: { label: "Approve and publish", description: "Make the content available to students.", icon: Rocket },
+  Return: { label: "Decline", description: "Send it back to the Tutor with the reason: the Checker's remarks, or your own message.", icon: Undo2 },
   Reassign: { label: "Reassign", description: "Ask a different Content Checker for a fresh review.", icon: UserRoundCog },
 };
 const DIRECT_STAGES = ["Submitted", "WithChecker"];
@@ -92,7 +92,7 @@ export function ContentApprovals() {
     setBusy(true);
     try {
       await api.review.decide(deciding.id, decision);
-      const outcome = { Publish: "was published", Return: "was returned to the tutor", Reassign: `was reassigned to ${checkerName(decision.checkerId)}` };
+      const outcome = { Publish: "was approved and published", Return: "was declined and sent back to the Tutor", Reassign: `was reassigned to ${checkerName(decision.checkerId)}` };
       setNotice({ tone: "success", text: `“${deciding.title}” ${outcome[decision.decision]}.` });
       setDeciding(null);
     } catch (error) {
@@ -172,8 +172,8 @@ export function ContentApprovals() {
           </>
         }
       >
-        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map(checkerOption)} hint={`Each Checker reviews at most ${CHECKER_LIMIT} items at a time. If everyone is full, ask the super admin for more Checkers from the Content Checkers page.`} />
-        {checkers.length > 0 && checkers.every(isFull) && <Alert tone="warning" className="mt-3">Every Content Checker is full right now. Decide directly, wait for a review to finish, or request more Checkers.</Alert>}
+        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map(checkerOption)} hint={`Each Checker reviews at most ${CHECKER_LIMIT} items at a time. If everyone is full, add a Checker from the Staff page.`} />
+        {checkers.length > 0 && checkers.every(isFull) && <Alert tone="warning" className="mt-3">Every Content Checker is full right now. Decide directly, wait for a review to finish, or add a Checker on the Staff page.</Alert>}
       </Modal>
 
       <Modal
@@ -220,10 +220,13 @@ export function ContentApprovals() {
               options={decisionOptions}
               error={errors.decision}
             />
+            {decision.decision === "Return" && deciding.status === "AwaitingAdmin" && deciding.checkerComments && (
+              <p className="text-body-md text-body">The Checker&apos;s remarks above are sent to the Tutor as the reason. Write your own message below only to replace them.</p>
+            )}
             {decision.decision === "Return" && (
               <TextAreaField
-                label="Note for the tutor"
-                required
+                label={deciding.status === "AwaitingAdmin" && deciding.checkerComments ? "Your message instead (optional)" : "Reason for the tutor"}
+                required={!(deciding.status === "AwaitingAdmin" && deciding.checkerComments)}
                 rows={3}
                 maxLength={REVIEW_COMMENT_MAX}
                 value={decision.note}
