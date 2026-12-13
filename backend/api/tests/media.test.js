@@ -229,6 +229,29 @@ describe("subtitles (M7-FE-4, M7-FE-1)", () => {
     expect(file.body.toString()).toBe(VTT);
   });
 
+  it("study notes: PDF, text or Markdown, checked by bytes, attached to a video and downloaded by viewers (M4-FE-5)", async () => {
+    const w = await world();
+    const put = (agent, body, type, name = "notes.pdf") => agent.put("/uploads/notes").set("content-type", type).set("x-file-name", name).send(body);
+    await put(w.ann, Buffer.from("%PDF-1.4 hello"), "application/pdf").expect(403); // only Tutors upload
+    await put(w.tutor, Buffer.from("not a pdf"), "application/pdf").expect(400);
+    await put(w.tutor, Buffer.from([0x68, 0, 0x69]), "text/plain", "n.txt").expect(400); // binary is not text
+    await put(w.tutor, Buffer.from("x"), "application/zip").expect(415);
+    const notes = (await put(w.tutor, Buffer.from("# Closures\nA function plus its scope."), "text/markdown", "closures.md").expect(201)).body.data;
+    const body = await fill(w.tutor, video);
+    const draft = (await w.tutor.post("/content", { ...body, notes: { uploadId: notes.uploadId } }).expect(201)).body.data;
+    expect(draft.notes).toMatchObject({ uploadId: notes.uploadId, fileName: "closures.md" });
+    const other = (await put(w.tutor2, Buffer.from("text"), "text/plain", "x.txt").expect(201)).body.data;
+    await w.tutor.post("/content", { ...body, notes: { uploadId: other.uploadId } }).expect(400); // another Tutor's file
+    await fetchMedia(w.ann, notes.uploadId).expect(404); // private until published
+    await w.tutor.put(`/content/${draft.id}`, { ...body, notes: draft.notes, submit: true }).expect(200);
+    await w.admin.post(`/reviews/${draft.id}/decision`, { decision: "Publish" }).expect(200);
+    const listed = (await request(app).get("/api/v1/catalog/videos").expect(200)).body.data.items.find((v) => v.id === draft.id);
+    expect(listed.notes).toEqual({ uploadId: notes.uploadId, fileName: "closures.md" });
+    const file = await fetchMedia(w.ann, notes.uploadId).expect(200);
+    expect(file.headers["content-disposition"]).toMatch(/^attachment; filename="closures.md"/);
+    expect(file.body.toString()).toContain("A function plus its scope.");
+  });
+
   it("only your own subtitle uploads, one per language; automatic subtitles are not available", async () => {
     const w = await world();
     const mine = await sub(w.tutor, "en");

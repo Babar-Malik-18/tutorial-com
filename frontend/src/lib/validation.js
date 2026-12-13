@@ -132,8 +132,9 @@ export function validateReview({ recommendation, comments } = {}) {
 export function validateDecision({ decision, note, checkerId } = {}, submission, checkers = []) {
   const errors = {};
   const text = typeof note === "string" ? note.trim() : "";
+  // The Admin may publish at any review stage, also without or against a Checker's Approve (D3 as revised 2026-12-12).
   if (decision === "Publish") {
-    if (submission?.recommendation !== "Approve") errors.decision = "Content can only be published after the Content Checker recommends approval.";
+    if (!submission) errors.decision = "Choose a decision.";
   } else if (decision === "Return") {
     if (text.length < REVIEW_COMMENT_MIN) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
   } else if (decision === "Reassign") {

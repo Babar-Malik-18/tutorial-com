@@ -151,13 +151,14 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     expect(errors).toEqual([]);
   });
 
-  test("reject path: Checker rejects, Admin cannot publish, must return with a note, Tutor sees it", async ({ page }) => {
+  test("reject path: Checker rejects, Admin is warned before publishing, returns it with a note, Tutor sees it", async ({ page }) => {
     const title = "E2E Return Path";
     await submitVideo(page, title);
     await forward(page, title);
     await checkerReview(page, title, /^Recommend rejection/, "The audio is unclear in the second half.");
-    await adminDecision(page, title, /^Return to tutor/);
-    await expect(page.getByLabel(/^Publish/)).toHaveCount(0); // D3: publishing needs a Checker approval
+    await adminDecision(page, title, /^Publish/);
+    await expect(page.getByText(/recommended rejection.*direct decision/)).toBeVisible(); // D3 as revised: allowed, with a warning
+    await page.getByLabel(/^Return to tutor/).check();
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await expect(page.getByText(/at least|note/i).first()).toBeVisible();
     await page.getByLabel(/Note for the tutor/).fill("Please re-record the audio and resubmit.");
@@ -168,6 +169,27 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await signIn(page, "tutor");
     await page.goto("/studio");
     await expect(page.getByText(title).first()).toBeVisible();
+  });
+
+  test("direct decision: the Admin plays and publishes a submission without a Checker (D3 as revised 2026-12-12)", async ({ page }) => {
+    const errors = watchErrors(page);
+    const title = "E2E Direct Publish";
+    await submitVideo(page, title);
+    await signIn(page, "admin");
+    await page.goto("/admin/approvals");
+    await page.getByRole("tab", { name: /Awaiting forwarding/ }).click();
+    const row = page.getByRole("row", { name: new RegExp(title) });
+    await row.getByRole("button", { name: `Play ${title}` }).click();
+    await expect(page.getByRole("dialog", { name: `Preview: ${title}` })).toBeVisible();
+    await page.getByRole("dialog", { name: `Preview: ${title}` }).getByRole("button", { name: "Close dialog" }).click();
+    await row.getByRole("button", { name: "Decide now" }).click();
+    await expect(page.getByText("No Content Checker has reviewed this yet.")).toBeVisible();
+    await page.getByLabel(/^Publish/).check();
+    await expect(page.getByText(/direct decision/)).toBeVisible();
+    await page.getByRole("button", { name: "Confirm decision" }).click();
+    await page.getByRole("tab", { name: /Published/ }).click();
+    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 
   test("reassign path: Admin sends the review to a different Checker", async ({ page }) => {

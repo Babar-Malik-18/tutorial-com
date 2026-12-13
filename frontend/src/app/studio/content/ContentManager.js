@@ -12,6 +12,7 @@ import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
 import { Modal } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
+import { PreviewModal } from "@/components/watch/ContentPreview";
 
 /** Tutor content manager: own published courses and every submission, with edit and remove (M3-FE-6/8/10). Own records only. */
 export function ContentManager() {
@@ -19,6 +20,7 @@ export function ContentManager() {
   const { user } = useSession();
   const published = api.catalog.listByTutor(user.tutorId);
   const items = useSubmissions().filter((s) => s.tutorId === user.tutorId && s.status !== "Removed");
+  const [previewing, setPreviewing] = useState(null);
   const [confirming, setConfirming] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
@@ -102,7 +104,10 @@ export function ContentManager() {
             key: "action",
             header: <span className="sr-only">Actions</span>,
             render: (s) => (
-              <div className="flex gap-1">
+ <div className="flex gap-1">
+                <Button size="sm" variant="ghost" aria-label={`Play ${s.title}`} onClick={() => setPreviewing(s)}>
+                  Play
+                </Button>
                 {(s.status === "Draft" || s.status === "Rejected") && (
                   <Button size="sm" variant="secondary" href={`/studio/new?draft=${s.id}`}>
                     {s.status === "Rejected" ? "Revise" : "Edit"}
@@ -123,6 +128,7 @@ export function ContentManager() {
           },
         ]}
       />
+      <PreviewModal submission={previewing} onClose={() => setPreviewing(null)} />
       <Modal
         open={Boolean(confirming)}
         onClose={() => setConfirming(null)}

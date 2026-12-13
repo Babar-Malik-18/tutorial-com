@@ -22,6 +22,7 @@ import {
   Clapperboard,
   GraduationCap,
   CircleDollarSign,
+  UserCog,
 } from "lucide-react";
 
 /**
@@ -78,6 +79,11 @@ export const navigation = {
         { label: "Withdrawals", href: "/studio/withdrawals", icon: Banknote },
       ],
     },
+    {
+      title: "Learning",
+      // Back to the student side of the platform: a Tutor is also a Student (D4).
+      items: [{ label: "Learning mode", href: "/", icon: GraduationCap }],
+    },
   ],
   checker: [
     {
@@ -97,6 +103,8 @@ export const navigation = {
         { label: "All Content", href: "/admin/content", icon: FileText },
         { label: "Tutor Applications", href: "/admin/applications", icon: GraduationCap },
         { label: "Users", href: "/admin/users", icon: Users },
+        // Only the super admin manages the Admin and Checker accounts (staff).
+        { label: "Staff", href: "/admin/staff", icon: UserCog, superOnly: true },
       ],
     },
     {

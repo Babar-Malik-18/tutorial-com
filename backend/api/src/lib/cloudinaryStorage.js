@@ -14,7 +14,7 @@ import { ApiError } from "./errors.js";
  * Videos are "video" assets and thumbnails "image" assets (public id without the extension); subtitles are "raw" assets (public id with ".vtt").
  */
 const { v2: cloudinary } = cloudinaryPackage;
-const KEY = /^[a-f0-9-]{36}\.(mp4|webm|vtt|jpg|png|webp)$/;
+const KEY = /^[a-f0-9-]{36}\.(mp4|webm|vtt|jpg|png|webp|notes)$/;
 const CHUNK_BYTES = 20 * 1024 * 1024; // chunked upload: large videos go up in 20 MB parts
 const HEAD_BYTES = 64;
 const CACHE_LIMIT = 500;
@@ -41,7 +41,7 @@ export function createCloudinaryStorage({ cloudName, apiKey, apiSecret, folder =
   const assetOf = (key) => {
     if (!KEY.test(key)) throw new Error("Invalid storage key");
     const ext = key.slice(key.lastIndexOf(".") + 1);
-    if (ext === "vtt") return { resource_type: "raw", public_id: `${folder}/${key}` };
+    if (ext === "vtt" || ext === "notes") return { resource_type: "raw", public_id: `${folder}/${key}` };
     return { resource_type: ["jpg", "png", "webp"].includes(ext) ? "image" : "video", public_id: `${folder}/${key.slice(0, -(ext.length + 1))}`, format: ext };
   };
   /** A signed delivery URL for the stored original. It is used only server-side. */

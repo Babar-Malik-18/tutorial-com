@@ -32,9 +32,9 @@ export function DevMailbox({ email, kind }) {
   return (
     <Alert tone="warning" title="Development mailbox: no email was sent" className="mt-4">
       <p>Email delivery is not configured on this server, so the message is shown here instead of being emailed.</p>
-      {kind === "verify" ? (
+      {message.code ? (
         <p className="mt-1">
-          Your verification code: <strong className="font-mono text-body-lg tracking-widest">{message.code}</strong>
+          {kind === "password-change" ? "Your password change code:" : "Your verification code:"} <strong className="font-mono text-body-lg tracking-widest">{message.code}</strong>
         </p>
       ) : (
         <p className="mt-1">

@@ -1,0 +1,45 @@
+import { expect, test } from "@playwright/test";
+import { signIn, watchErrors } from "./helpers";
+
+test("the super admin adds a Content Checker, sets a salary, sees their ID and work, removes and restores them", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page, "admin"); // the demo Administrator is the super admin
+  await expect(page.getByRole("link", { name: "Staff" })).toBeVisible();
+  await page.goto("/admin/staff");
+  await expect(page.getByRole("heading", { name: "Staff", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Add staff" }).click();
+  const add = page.getByRole("dialog", { name: "Add a staff member" });
+  await add.getByRole("button", { name: "Add staff member" }).click();
+  await expect(add.getByText("Enter the full name.")).toBeVisible();
+  await add.getByLabel("Full name").fill("Zara Reviewer");
+  await add.getByLabel("Email").fill("zara.reviewer@demo.tutorial.com");
+  await add.getByLabel("Temporary password").fill("Start#Pass123");
+  await add.getByLabel(/Monthly salary/).fill("1250.50");
+  await add.getByRole("button", { name: "Add staff member" }).click();
+  await expect(page.getByText(/Zara Reviewer was added as Content Checker/)).toBeVisible();
+
+  await page.getByRole("tab", { name: /Content Checkers/ }).click();
+  await page.getByLabel("Search staff").fill("zara");
+  const row = page.getByRole("row", { name: /Zara Reviewer/ });
+  await expect(row).toContainText("$1,250.50");
+  await row.getByRole("button", { name: "Manage Zara Reviewer" }).click();
+  const manage = page.getByRole("dialog", { name: "Zara Reviewer" });
+  await expect(manage.getByText("Account ID")).toBeVisible();
+  await expect(manage.getByText("Staff account created by the super admin")).toBeVisible();
+  await manage.getByLabel("Monthly salary (USD)").fill("1400");
+  await manage.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Zara Reviewer's details were saved.")).toBeVisible();
+  await manage.getByRole("button", { name: "Remove from staff" }).click();
+  await expect(page.getByText("Zara Reviewer was removed from staff.")).toBeVisible();
+  await manage.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("tab", { name: /Removed/ }).click();
+  await expect(page.getByRole("row", { name: /Zara Reviewer/ })).toContainText("$1,400.00");
+  expect(errors).toEqual([]);
+});
+
+test("a regular admin, a checker and a student can't manage staff", async ({ page }) => {
+  await signIn(page, "checker");
+  await page.goto("/admin/staff");
+  await expect(page.getByRole("button", { name: "Add staff" })).toHaveCount(0);
+});

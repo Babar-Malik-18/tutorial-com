@@ -271,17 +271,29 @@ describe("notification emails (M9-FE-3)", () => {
 
 describe("change password while signed in (M2-FE-4)", () => {
   const NEW_PASSWORD = "Another#Pass456";
-  it("needs sign-in and CSRF, checks the current password, and applies the password rules", async () => {
+  /** Step 1: the current password asks for a code, which is emailed to the account's address. */
+  async function requestCode(agent, csrf) {
+    await agent.post("/api/v1/auth/change-password/code").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD }).expect(200);
+    const sent = mailer.outbox.find((m) => m.kind === "password-change");
+    expect(sent.to).toBe("new@example.com");
+    return sent.code;
+  }
+
+  it("needs sign-in, CSRF, the current password and the emailed code, and applies the password rules", async () => {
     await registerAndVerify();
-    await request(app).post("/api/v1/auth/change-password").send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(401);
+    await request(app).post("/api/v1/auth/change-password/code").send({ currentPassword: PASSWORD }).expect(401);
     const { agent, csrf } = await signedIn();
-    await agent.post("/api/v1/auth/change-password").send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(403); // no CSRF token
-    const wrong = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123", newPassword: NEW_PASSWORD }).expect(400);
+    await agent.post("/api/v1/auth/change-password/code").send({ currentPassword: PASSWORD }).expect(403); // no CSRF token
+    const wrong = await agent.post("/api/v1/auth/change-password/code").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123" }).expect(400);
     expect(wrong.body.error.details.currentPassword).toBeTruthy();
-    const weak = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: "short" }).expect(400);
+    expect(mailer.outbox.some((m) => m.kind === "password-change")).toBe(false); // no code without the right password
+    const code = await requestCode(agent, csrf);
+    const missing = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(400);
+    expect(missing.body.error.details.code).toBeTruthy();
+    const badCode = String((Number(code) + 1) % 1_000_000).padStart(6, "0");
+    expect((await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code: badCode }).expect(400)).body.error.code).toBe("TOKEN_INVALID");
+    const weak = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: "short", code }).expect(400);
     expect(weak.body.error.details.newPassword).toBeTruthy();
-    const same = await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: PASSWORD }).expect(400);
-    expect(same.body.error.details.newPassword).toBeTruthy();
     // Nothing changed: the old password still works.
     await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
   });
@@ -290,7 +302,8 @@ describe("change password while signed in (M2-FE-4)", () => {
     await registerAndVerify();
     const other = await signedIn();
     const { agent, csrf } = await signedIn();
-    await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(200);
+    const code = await requestCode(agent, csrf);
+    await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD, code }).expect(200);
     await agent.get("/api/v1/auth/me").expect(200); // this browser stays signed in
     await other.agent.post("/api/v1/auth/refresh").expect(401); // the other session cannot renew
     await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(401);
@@ -303,8 +316,8 @@ describe("change password while signed in (M2-FE-4)", () => {
   it("counts wrong current passwords toward the lockout", async () => {
     await registerAndVerify();
     const { agent, csrf } = await signedIn();
-    for (let i = 0; i < 5; i += 1) await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123", newPassword: NEW_PASSWORD }).expect(400);
-    await agent.post("/api/v1/auth/change-password").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD }).expect(429);
+    for (let i = 0; i < 5; i += 1) await agent.post("/api/v1/auth/change-password/code").set("x-csrf-token", csrf).send({ currentPassword: "Wrong#Pass123" }).expect(400);
+    await agent.post("/api/v1/auth/change-password/code").set("x-csrf-token", csrf).send({ currentPassword: PASSWORD }).expect(429);
   });
 });
 

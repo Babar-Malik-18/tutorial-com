@@ -66,7 +66,9 @@ export function Chip({ selected, children, className, ...props }) {
  * Modal built on the native <dialog> element: focus trapping, Escape to close
  * and the backdrop come from the browser.
  */
-export function Modal({ open, onClose, title, description, children, footer }) {
+const MODAL_WIDTHS = { md: "max-w-[480px]", lg: "max-w-[720px]", xl: "max-w-[960px]" };
+
+export function Modal({ open, onClose, title, description, children, footer, size = "md" }) {
   const ref = useRef(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -89,7 +91,7 @@ export function Modal({ open, onClose, title, description, children, footer }) {
         if (event.target === ref.current) onClose();
       }}
       aria-labelledby="modal-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-[480px] rounded-card border border-line bg-surface p-0 text-body shadow-overlay backdrop:bg-ink/45 backdrop:backdrop-blur-sm"
+      className={`m-auto w-[calc(100%-2rem)] ${MODAL_WIDTHS[size] ?? MODAL_WIDTHS.md} rounded-card border border-line bg-surface p-0 text-body shadow-overlay backdrop:bg-ink/45 backdrop:backdrop-blur-sm`}
     >
       {open && (
         <div className="p-6">

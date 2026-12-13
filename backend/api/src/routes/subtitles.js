@@ -133,9 +133,10 @@ export function subtitlesRouter({ config, storage, aiTutor, languageService, sub
     authenticate(config),
     requireRole("tutor"),
     handler(async (_req, res) => {
-      if (!languageService.configured) return ok(res, { available: false });
-      if (Date.now() - healthy.at > 30_000) healthy = { at: Date.now(), ok: await languageService.health() };
-      ok(res, { available: healthy.ok });
+      if (!languageService.configured) return ok(res, { available: false, configured: false });
+      // A healthy answer is trusted for 30 s; a failed one for 5 s only, because a sleeping service (free hosting) wakes on this very request.
+      if (Date.now() - healthy.at > (healthy.ok ? 30_000 : 5_000)) healthy = { at: Date.now(), ok: await languageService.health() };
+      ok(res, { available: healthy.ok, configured: true });
     }),
   );
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Rocket, Undo2, UserRoundCog } from "lucide-react";
+import { Play, Rocket, Undo2, UserRoundCog } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
@@ -13,6 +13,7 @@ import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
+import { PreviewModal } from "@/components/watch/ContentPreview";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -27,11 +28,16 @@ const DECISIONS = {
   Return: { label: "Return to tutor", description: "Send it back with a note explaining what to change.", icon: Undo2 },
   Reassign: { label: "Reassign", description: "Ask a different Content Checker for a fresh review.", icon: UserRoundCog },
 };
+const DIRECT_STAGES = ["Submitted", "WithChecker"];
 
 const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
-/** Content approvals (K02, K03, K04): forward submissions to a Checker, then decide on the recommendation (M3-FE-2, M3-FE-5). */
+/**
+ * Content approvals (K02, K03, K04): forward submissions to a Checker, then decide on the recommendation (M3-FE-2, M3-FE-5).
+ * The Admin may also decide directly at any stage, without waiting for a Checker (D3 as revised 2026-12-12), and can play
+ * the content first.
+ */
 export function ContentApprovals() {
   useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
@@ -46,6 +52,7 @@ export function ContentApprovals() {
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [previewing, setPreviewing] = useState(null);
 
   const count = (status) => submissions.filter((s) => s.status === status).length;
   const [query, setQuery] = useState("");
@@ -100,33 +107,39 @@ export function ContentApprovals() {
   if (tab !== "Submitted") columns.push({ key: "checker", header: "Checker", render: (s) => checkerName(s.checkerId) });
   if (["AwaitingAdmin", "Published", "Rejected"].includes(tab)) columns.push({ key: "recommendation", header: "Recommendation", render: recommendationBadge });
   if (tab === "Published" || tab === "Rejected") columns.push({ key: "decidedAt", header: "Decided", render: (s) => formatDate(s.decidedAt) });
-  if (tab === "Submitted" || tab === "AwaitingAdmin") {
-    columns.push({
-      key: "action",
-      header: <span className="sr-only">Action</span>,
-      render: (s) =>
-        tab === "Submitted" ? (
-          <Button size="sm" onClick={() => setForwarding(s)}>
+  columns.push({
+    key: "action",
+    header: <span className="sr-only">Actions</span>,
+    render: (s) => (
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setPreviewing(s)} aria-label={`Play ${s.title}`}>
+          <Play className="size-4" aria-hidden="true" /> Play
+        </Button>
+        {tab === "Submitted" && (
+          <Button size="sm" variant="secondary" onClick={() => setForwarding(s)}>
             Forward to checker
           </Button>
-        ) : (
-          <Button size="sm" onClick={() => openDecision(s)}>
-            Decide
+        )}
+        {["Submitted", "WithChecker", "AwaitingAdmin"].includes(tab) && (
+          <Button size="sm" variant={tab === "AwaitingAdmin" ? "primary" : "secondary"} onClick={() => openDecision(s)}>
+            {tab === "AwaitingAdmin" ? "Decide" : "Decide now"}
           </Button>
-        ),
-    });
-  }
+        )}
+      </div>
+    ),
+  });
 
-  // Publish is offered only after a Checker "Approve" (working assumption D3, M3-FE-5).
+  // Reassigning needs a different Checker; content that is not with a Checker yet is forwarded instead.
   const decisionOptions = deciding
     ? Object.entries(DECISIONS)
-        .filter(([value]) => value !== "Publish" || deciding.recommendation === "Approve")
+        .filter(([value]) => value !== "Reassign" || deciding.status !== "Submitted")
         .map(([value, option]) => ({ value, ...option }))
     : [];
+  const direct = deciding && (DIRECT_STAGES.includes(deciding.status) || (decision.decision === "Publish" && deciding.recommendation !== "Approve"));
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Content approvals" description="Forward new submissions to a Content Checker, then publish, return or reassign them once reviewed." />
+      <PageHeader title="Content approvals" description="Forward new submissions to a Content Checker, or decide directly. Play any item before you decide." />
       {notice && (
         <Alert tone={notice.tone} className="mb-3">
           {notice.text}
@@ -161,7 +174,7 @@ export function ContentApprovals() {
         open={Boolean(deciding)}
         onClose={() => setDeciding(null)}
         title="Publication decision"
-        description={deciding ? `“${deciding.title}”, reviewed by ${checkerName(deciding.checkerId)} on ${formatDate(deciding.reviewedAt)}.` : undefined}
+        description={deciding ? (deciding.reviewedAt ? `“${deciding.title}”, reviewed by ${checkerName(deciding.checkerId)} on ${formatDate(deciding.reviewedAt)}.` : `“${deciding.title}”, not reviewed by a Content Checker yet.`) : undefined}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeciding(null)}>
@@ -176,12 +189,21 @@ export function ContentApprovals() {
         {deciding && (
           <div className="flex flex-col gap-4">
             {errors.form && <Alert tone="danger">{errors.form}</Alert>}
-            <div className="rounded-control border border-line p-3">
-              <p className="text-body-md">Checker recommendation: {recommendationBadge(deciding)}</p>
-              <p className="mt-1 text-body-md text-body">{deciding.checkerComments}</p>
-            </div>
-            {deciding.recommendation !== "Approve" && (
-              <Alert tone="warning">Publishing is not available because the Content Checker recommended rejection.</Alert>
+            {deciding.recommendation ? (
+              <div className="rounded-control border border-line p-3">
+                <p className="text-body-md">Checker recommendation: {recommendationBadge(deciding)}</p>
+                <p className="mt-1 text-body-md text-body">{deciding.checkerComments}</p>
+              </div>
+            ) : (
+              <p className="rounded-control border border-line p-3 text-body-md text-muted">{deciding.status === "WithChecker" ? `${checkerName(deciding.checkerId)} is still reviewing this. Deciding now ends that review.` : "No Content Checker has reviewed this yet."}</p>
+            )}
+            <Button variant="secondary" size="sm" className="self-start" onClick={() => setPreviewing(deciding)}>
+              <Play className="size-4" aria-hidden="true" /> Play the content
+            </Button>
+            {direct && decision.decision && decision.decision !== "Reassign" && (
+              <Alert tone="warning">
+                {deciding.recommendation === "Reject" && decision.decision === "Publish" ? "The Content Checker recommended rejection. " : ""}This is a direct decision: it is final and is recorded in the activity log.
+              </Alert>
             )}
             <RadioCards
               legend="Decision"
@@ -216,6 +238,7 @@ export function ContentApprovals() {
         )}
       </Modal>
 
+      <PreviewModal submission={previewing} onClose={() => setPreviewing(null)} />
     </div>
   );
 }

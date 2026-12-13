@@ -73,6 +73,8 @@ const videoSummary = (c, tutors) => ({
   durationSec: c.durationSec ?? 0,
   videoId: c.file?.uploadId ?? null,
   subtitleTracks: tracksOf(c.subtitles),
+  // The Tutor's study notes (M4-FE-5): only the file's id and name; the file itself is served to signed-in users.
+  notes: c.notes?.uploadId ? { uploadId: c.notes.uploadId, fileName: c.notes.fileName } : null,
   updatedAt: when(c),
   status: "Published",
 });

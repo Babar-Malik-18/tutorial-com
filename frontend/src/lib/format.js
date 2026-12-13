@@ -8,6 +8,11 @@ export function formatPrice(amountMinor) {
   return currencyFormatter.format(amountMinor / 100);
 }
 
+/** An amount of money, never "Free": 0 → "$0.00" (salaries, payroll). */
+export function formatMoney(amountMinor) {
+  return currencyFormatter.format((amountMinor ?? 0) / 100);
+}
+
 /** 754 → "12:34"; 4530 → "1:15:30". */
 export function formatDuration(totalSeconds) {
   const s = Math.max(0, Math.round(totalSeconds));

@@ -136,7 +136,7 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     expect(errors.filter((e) => !/401|Failed to load resource/.test(e))).toEqual([]);
   });
 
-  test("a Reject recommendation cannot be published; the Admin returns it with a note and another Checker is locked out", async ({ page }) => {
+  test("after a Reject recommendation the Admin is warned before publishing and returns it with a note", async ({ page }) => {
     const title = "API Return Path";
     await submitVideo(page, title);
     await forward(page, title);
@@ -145,8 +145,9 @@ test.describe("web against the real API (M1, M2, M3)", () => {
     await page.goto("/admin/approvals");
     await page.getByRole("tab", { name: /Decision needed/ }).click();
     await page.getByRole("row", { name: new RegExp(title) }).getByRole("button", { name: "Decide" }).click();
+    await page.getByLabel(/^Publish/).check();
+    await expect(page.getByText(/recommended rejection.*direct decision/)).toBeVisible(); // allowed since 2026-12-12, with a warning
     await page.getByLabel(/^Return to tutor/).check();
-    await expect(page.getByLabel(/^Publish/)).toHaveCount(0);
     await page.getByLabel(/Note for the tutor/).fill("Please re-record the audio and resubmit.");
     await page.getByRole("button", { name: "Confirm decision" }).click();
     await page.getByRole("tab", { name: /Returned/ }).click();

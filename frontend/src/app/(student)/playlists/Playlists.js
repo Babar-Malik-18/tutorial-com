@@ -8,7 +8,8 @@ import { useStoredValue } from "@/lib/hooks";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card, PageHeader } from "@/components/ui/display";
-import { lessonHref } from "@/lib/progress";
+import { playlistItemHref } from "@/components/watch/PlaylistQueue";
+import { Play } from "lucide-react";
 
 const NONE = [];
 
@@ -47,9 +48,16 @@ export function Playlists() {
       <div className="flex flex-col gap-4">
         {lists.map((list) => (
           <Card key={list.id} as="section" aria-label={list.name} className="p-5">
-            <h2 className="text-headline-sm">
-              {list.name} <span className="text-body-md font-normal text-muted">({list.items.length})</span>
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-headline-sm">
+                {list.name} <span className="text-body-md font-normal text-muted">({list.items.length})</span>
+              </h2>
+              {list.items.length > 0 && (
+                <Button size="sm" href={playlistItemHref(list.id, list.items[0])}>
+                  <Play className="size-4" aria-hidden="true" /> Play all
+                </Button>
+              )}
+            </div>
             {list.items.length === 0 ? (
               <Alert tone="info" className="mt-3">
                 Nothing saved here yet. Use “Save” on a lesson to add it.
@@ -58,7 +66,7 @@ export function Playlists() {
               <ul className="mt-3 divide-y divide-line">
                 {list.items.map((item) => (
                   <li key={item.lessonId} className="flex items-center justify-between gap-3 py-2">
-                    <Link href={lessonHref(item.courseId, item.lessonId)} className="text-body-md">
+                    <Link href={playlistItemHref(list.id, item)} className="text-body-md">
                       <span className="font-medium text-primary hover:underline">{item.lessonTitle}</span>
                       <span className="block text-caption-md text-muted">{item.courseTitle}</span>
                     </Link>

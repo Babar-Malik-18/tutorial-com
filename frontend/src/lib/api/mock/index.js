@@ -6,6 +6,7 @@ import { resetPolicy, savePolicy } from "@/lib/monetization";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
+import { createStaffApi } from "./staff";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
@@ -202,10 +203,17 @@ async function issueVerificationCode(user) {
 }
 
 export const auth = {
-  /** The demo has no server, so Google sign-in is not offered. */
-  googleConfig: async () => ({ enabled: false }),
+  /** The demo has no server and no Google connection: "Continue with Google" signs in as the demo Student instead. */
+  googleConfig: async () => ({ enabled: true, demo: true }),
   signInWithGoogle: async () => {
     throw new ApiError("GOOGLE_UNAVAILABLE", "Sign-in with Google needs the real server.");
+  },
+  async googleDemoSignIn() {
+    await wait();
+    const user = demoUsers.find((u) => u.roles.every((role) => role === "student"));
+    if (!user) throw new ApiError("GOOGLE_UNAVAILABLE", "The demo Student account is not available.");
+    account.activity.record(user.id, "Signed in with Google (demo)");
+    return user;
   },
   signsInOnVerify: true, // the mock verifies and signs in at once; the real API asks for the password once
   listDemoUsers: () => demoUsers,
@@ -274,6 +282,37 @@ export const auth = {
     await wait(100);
     const hash = await sha256(`reset:${token}`);
     return !tokenError(readKey(TOKENS_KEY, EMPTY_LIST).find((t) => t.type === "reset" && t.hash === hash), Date.now());
+  },
+  /**
+   * Change the password while signed in, confirmed by a 6-digit code "emailed" to the account (shown on screen in the demo).
+   * The demo checks no passwords, so the code and the new password's rules are what is checked.
+   */
+  async requestPasswordCode({ userId, currentPassword }) {
+    await wait();
+    const user = auth.findUser(userId);
+    if (!user) throw new ApiError("UNAUTHENTICATED", "Sign in again to change your password.");
+    if (!currentPassword) throw new ApiError("VALIDATION_ERROR", "Enter your current password.", { currentPassword: "Enter your current password." });
+    const code = randomCode();
+    await issueToken("password", user.id, code, CODE_TTL_MS);
+    deliverDev(user.email, "password-change", { code });
+    return { sentTo: user.email };
+  },
+  async changePassword({ userId, newPassword, code }) {
+    await wait();
+    const issues = passwordIssues(newPassword ?? "");
+    if (issues.length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: `Password needs ${issues.join(", ")}.` });
+    const now = Date.now();
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const token = tokens.findLast((t) => t.type === "password" && t.userId === userId && !t.usedAt);
+    const problem = tokenError(token, now);
+    if (problem) throw problem;
+    if ((await sha256(`password:${String(code).trim()}`)) !== token.hash) {
+      const attempts = token.attempts + 1;
+      writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, attempts, usedAt: attempts >= MAX_CODE_ATTEMPTS ? now : null } : t)));
+      throw new ApiError("TOKEN_INVALID", attempts >= MAX_CODE_ATTEMPTS ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+    }
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, usedAt: now } : t)));
+    account.activity.record(userId, "Changed password");
   },
   /** The demo sign-in checks no passwords, so only the token is consumed (no password is stored). */
   async resetPassword(token, password) {
@@ -596,25 +635,30 @@ export const review = {
   async decide(submissionId, input) {
     await wait();
     const current = requireSubmission(submissionId);
-    if (current.status !== "AwaitingAdmin") throw new ApiError("INVALID_STATE", "This submission has no review recommendation to act on.");
+    // The Admin decides at any review stage (D3 as revised 2026-12-12); a decision without a Checker's Approve is "direct".
+    if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
     const decidedAt = new Date().toISOString();
+    const directDecision = current.status !== "AwaitingAdmin" || (input.decision === "Publish" && current.recommendation !== "Approve");
+    if (input.decision !== "Reassign" && current.status === "WithChecker" && current.checkerId) {
+      notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
+    }
     const tutorUser = tutorUserId(current.tutorId);
     const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
     if (original?.status === "Published") {
       // An approved edit is applied to the live original, and the copy is dropped.
-      patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt });
+      patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt, directDecision });
       writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
       notify(tutorUser, { category: "content", title: `Your changes to “${current.title}” were published`, href: "/studio/content" });
       return;
     }
     if (input.decision === "Publish") {
-      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
+      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
     }
     if (input.decision === "Return") {
-      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
+      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was returned with feedback`, body: input.note.trim(), href: "/studio" });
     }
     if (input.decision === "Reassign") {
@@ -775,4 +819,7 @@ export const analytics = {
   },
 };
 
-export const mockApi = { analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+/** Staff management for the super admin (Admins and Content Checkers). */
+export const staff = createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions() });
+
+export const mockApi = { staff, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

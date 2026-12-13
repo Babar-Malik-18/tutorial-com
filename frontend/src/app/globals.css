@@ -75,11 +75,18 @@
 /*
  * Desktop and laptop screens (1024px and wider) use a 90% root size: every rem-based token (text, spacing, header,
  * sidebar) shrinks to what the page looked like at 90% browser zoom, which reads better at 100%. It is a percentage, so a
- * reader who raises the browser font size still gets larger text. Phones and tablets keep the full size.
+ * reader who raises the browser font size still gets larger text. Phones and tablets keep the full size; wide screens go a
+ * step further (81.25%).
  */
 @media (min-width: 1024px) {
   html {
     font-size: 90%;
+  }
+}
+/* Wide screens (1440px and wider): the owner's preferred density, what the 90% layout looked like at 90% browser zoom. */
+@media (min-width: 1440px) {
+  html {
+    font-size: 81.25%;
   }
 }
 

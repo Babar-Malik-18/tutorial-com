@@ -38,6 +38,7 @@ export const submissionOf = (c) => ({
   reviewedAt: iso(c.reviewedAt),
   adminNote: c.adminNote ?? null,
   decidedAt: iso(c.decidedAt),
+  directDecision: Boolean(c.directDecision),
   previousStatus: c.previousStatus ?? null,
   removedAt: iso(c.removedAt),
   removalReason: c.removalReason ?? null,
@@ -63,7 +64,7 @@ const contentBody = z.object({
   file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
   thumbnail: z.object({ uploadId: z.string() }).passthrough().nullish(),
   subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish(), tracks: z.array(z.object({ uploadId: z.string() }).passthrough()).max(5).optional() }).nullish(),
-  notes: z.object({ fileName: z.string().max(200) }).nullish(),
+  notes: z.object({ fileName: z.string().max(200).nullish(), uploadId: z.string().nullish() }).passthrough().nullish(),
   submit: z.boolean().default(false),
 });
 
@@ -90,6 +91,15 @@ async function ownThumbnail(user, uploadId) {
   const message = "That thumbnail could not be found. Choose or upload it again.";
   if (!found) throw new ApiError(400, "VALIDATION_ERROR", message, { thumbnail: message });
   return { uploadId: String(found._id), mimeType: found.mimeType };
+}
+
+/** The caller's own study-notes file (M4-FE-5), or null when none was attached. */
+async function ownNotes(user, uploadId) {
+  if (uploadId === undefined || uploadId === null || uploadId === "") return null;
+  const found = isId(uploadId) ? await Upload.findOne({ _id: uploadId, ownerId: user._id, kind: "notes" }) : null;
+  const message = "That notes file could not be found. Upload it again.";
+  if (!found) throw new ApiError(400, "VALIDATION_ERROR", message, { notes: message });
+  return { uploadId: String(found._id), fileName: found.name, mimeType: found.mimeType, sizeBytes: found.sizeBytes };
 }
 
 /** The caller's own subtitle uploads, as tracks. The language comes from the upload record, and each language appears once. */
@@ -145,9 +155,18 @@ const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).
 /**
  * Content management and the review workflow (M3-FE-1…10).
  * Draft → Submitted → WithChecker → AwaitingAdmin → Published | Rejected ("Returned"); Removed.
- * The Checker recommends and the Admin decides, publishing only after an Approve (D3).
+ * The Checker recommends and the Admin decides. Since 2026-12-12 (the owner's decision, revising D3) the Admin may also
+ * publish or return content directly, without a Checker review or against a Checker's recommendation; such decisions are
+ * marked `directDecision` and recorded in the activity log.
  * Ownership and role are enforced here, never by the front end (NFR-13).
  */
+const DECIDABLE = ["Submitted", "WithChecker", "AwaitingAdmin"];
+
+/** A Checker who was still reviewing is told that the Admin decided, so they do not keep working on it. */
+async function releaseChecker(c, stage) {
+  if (stage === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
+}
+
 export function contentRouter({ config }) {
   const router = Router();
   router.use(["/content", "/reviews"], authenticate(config)); // scoped so unknown paths still reach the 404 handler
@@ -195,6 +214,7 @@ export function contentRouter({ config }) {
     // Files are tied to the Tutor's own uploads (M3-FE-1, M3-FE-4); what is stored comes from the upload record.
     input.file = input.type === "Video" && input.file ? await ownVideo(req.user, input.file.uploadId, "file") : null;
     input.thumbnail = await ownThumbnail(req.user, input.thumbnail?.uploadId);
+    input.notes = input.type === "Video" ? await ownNotes(req.user, input.notes?.uploadId) : null;
     if (input.subtitles?.mode === "auto") {
       throw new ApiError(400, "VALIDATION_ERROR", "Automatic subtitles are not available yet: no language service is configured. Upload WebVTT files instead.", { subtitles: "Automatic subtitles are not available yet. Upload WebVTT files instead." });
     }
@@ -326,6 +346,7 @@ export function contentRouter({ config }) {
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
       await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
+      await recordActivity(req.user._id, `Forwarded “${c.title}” to ${checker.name}`);
       ok(res, submissionOf(c));
     }),
   );
@@ -347,11 +368,15 @@ export function contentRouter({ config }) {
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
       await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
+      await recordActivity(req.user._id, `Reviewed “${c.title}”: recommended ${input.recommendation === "Approve" ? "approval" : "rejection"}`);
       ok(res, submissionOf(updated));
     }),
   );
 
-  /** Admin decision (M3-FE-5, D3): Publish only after an Approve; Return sends it back with a note; Reassign picks another Checker. */
+  /**
+   * Admin decision (M3-FE-5; D3 as revised 2026-12-12): Publish, Return with a note, or Reassign to another Checker. The Admin
+   * may decide at any review stage: after the Checker's recommendation, or directly while it waits for or is with a Checker.
+   */
   router.post(
     "/reviews/:id/decision",
     adminOnly,
@@ -359,36 +384,45 @@ export function contentRouter({ config }) {
     handler(async (req, res) => {
       const input = parse(decisionBody, req.body);
       const c = await load(req.params.id);
-      if (c.status !== "AwaitingAdmin") throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+      if (!DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+      const stage = c.status;
+      // Published without an Approve from a Checker: allowed for the Admin, and recorded as a direct decision.
+      const direct = stage !== "AwaitingAdmin" || (input.decision === "Publish" && c.recommendation !== "Approve");
       const note = input.note ?? "";
       const now = new Date();
       let patch;
       if (input.decision === "Publish") {
-        if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
         const original = c.revisionOf ? await Content.findById(c.revisionOf) : null;
         if (original && original.status === "Published") {
           // An approved edit: claim the revision once, apply it to the live original, and drop the copy.
-          const claimed = await Content.findOneAndDelete({ _id: c._id, status: "AwaitingAdmin" });
-          if (!claimed) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
-          original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now });
+          const claimed = await Content.findOneAndDelete({ _id: c._id, status: stage });
+          if (!claimed) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+          original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now, directDecision: direct });
           await original.save();
           await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content", email: true });
-          await recordActivity(req.user._id, `Published changes to “${original.title}”`);
+          await recordActivity(req.user._id, `Published changes to “${original.title}”${direct ? " (direct decision)" : ""}`);
+          await releaseChecker(c, stage);
           return ok(res, submissionOf(original));
         }
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
-        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
+        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, directDecision: direct, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {
         if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
-        patch = { status: "Rejected", adminNote: note, decidedAt: now };
+        patch = { status: "Rejected", adminNote: note, decidedAt: now, directDecision: direct };
       } else {
         const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker" }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
         if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
-        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null };
+        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
-      const updated = await Content.findOneAndUpdate({ _id: c._id, status: "AwaitingAdmin" }, patch, { returnDocument: "after" });
-      if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+      const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+      if (input.decision !== "Reassign") {
+        await recordActivity(req.user._id, `${input.decision === "Publish" ? "Published" : "Returned"} “${c.title}”${direct ? " (direct decision)" : ""}`);
+        await releaseChecker(c, stage);
+      } else if (stage === "WithChecker" && c.checkerId) {
+        await releaseChecker(c, stage);
+      }
       if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
       if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio", email: true });
       if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });

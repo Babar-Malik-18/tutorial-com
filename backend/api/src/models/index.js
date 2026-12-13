@@ -18,6 +18,10 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
+    // Staff (Admin and Content Checker) records, managed by the super admin only (owner's request, 2026-12-12)
+    superAdmin: { type: Boolean, default: false }, // the one account that adds, removes and manages Admins and Checkers
+    staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
+    salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to the super admin only
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
@@ -35,7 +39,7 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset", "email", "revert"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email", "revert", "password"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
@@ -97,6 +101,7 @@ const contentSchema = new Schema(
     reviewedAt: { type: Date, default: null },
     adminNote: { type: String, default: null },
     decidedAt: { type: Date, default: null },
+    directDecision: { type: Boolean, default: false }, // the Admin decided without (or against) a Checker's Approve
     previousStatus: { type: String, default: null },
     removedAt: { type: Date, default: null },
     removedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -196,7 +201,7 @@ const settingSchema = new Schema({ key: { type: String, required: true, unique: 
 const uploadSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    kind: { type: String, enum: ["video", "subtitle", "thumbnail"], required: true },
+    kind: { type: String, enum: ["video", "subtitle", "thumbnail", "notes"], required: true },
     name: { type: String, required: true, maxlength: 200 },
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, required: true, min: 0 },

@@ -391,7 +391,14 @@ const SUBTITLE_OPTIONS = [
 
 /** Optional subtitles and study notes (M7-FE-4, M4-FE-5). Automatic generation needs a speech-to-text service that is not configured. */
 function SubtitlesAndNotes({ form, errors, set }) {
-  if (!api.uploads.mock) return <LiveSubtitles form={form} errors={errors} set={set} />;
+  if (!api.uploads.mock) {
+    return (
+      <>
+        <LiveSubtitles form={form} errors={errors} set={set} />
+        <LiveNotes form={form} set={set} />
+      </>
+    );
+  }
   const onFile = (kind) => (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -523,13 +530,60 @@ function LiveSubtitles({ form, errors, set }) {
           {problem ?? errors.subtitles}
         </p>
       )}
-      <p className="text-caption-md text-muted">Study notes can&apos;t be uploaded yet: they are not stored in this version.</p>
+    </fieldset>
+  );
+}
+
+/** Study notes with real storage (M4-FE-5): one PDF, TXT or Markdown file that learners download from the video page. */
+function LiveNotes({ form, set }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const upload = async (file) => {
+    if (!file) return;
+    const invalid = validateAttachment("notes", file);
+    if (invalid) return setProblem(invalid);
+    setProblem(null);
+    setBusy(true);
+    try {
+      const saved = await api.uploads.uploadNotes(file);
+      set({ notes: { uploadId: saved.uploadId, fileName: saved.name } });
+    } catch (error) {
+      setProblem(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-card border border-line p-4">
+      <legend className="px-1 text-body-md font-semibold text-ink">Study notes (optional)</legend>
+      <p className="text-caption-md text-muted">Attach notes learners can download under the video: a PDF, TXT or Markdown file up to 5 MB.</p>
+      {form.notes?.uploadId ? (
+        <p className="flex flex-wrap items-center gap-2 text-body-md text-ink">
+          {form.notes.fileName}
+          <Button variant="ghost" size="sm" onClick={() => set({ notes: null })} aria-label="Remove the study notes">
+            Remove
+          </Button>
+        </p>
+      ) : busy ? (
+        <p className="text-body-md text-muted" role="status">
+          Uploading…
+        </p>
+      ) : (
+        <input type="file" accept=".pdf,.txt,.md" aria-label="Study notes file" onChange={(e) => upload(e.target.files?.[0])} className="max-w-80 text-caption-md" />
+      )}
+      {problem && (
+        <p className="text-caption-md font-medium text-danger-fg" role="alert">
+          {problem}
+        </p>
+      )}
     </fieldset>
   );
 }
 
 const autoJobs = new Map(); // video upload id -> running job id, so the wizard picks the job up again after changing steps
 const LISTEN_POLL_MS = 3000;
+const WAKE_POLL_MS = 8000;
+const WAKE_LIMIT_MS = 3 * 60_000;
 
 /** Subtitles generated from the video's speech by the language service (M7-FE-4, D10). */
 function AutoSubtitles({ videoUploadId, onDone }) {
@@ -546,13 +600,33 @@ function AutoSubtitles({ videoUploadId, onDone }) {
     doneRef.current = onDone;
   });
 
+  // The service sleeps when idle on free hosting: while it is configured but not answering, keep asking (that also wakes it)
+  // for up to three minutes before saying it is unavailable.
+  const [service, setService] = useState({ configured: true, waking: false, gaveUp: false });
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    (auto ? auto.available() : Promise.resolve(false)).then((ok) => live && setAvailable(ok), () => live && setAvailable(false));
+    const startedAt = Date.now();
+    let timer;
+    const check = async () => {
+      let status = { available: false, configured: false };
+      try {
+        status = auto?.status ? await auto.status() : { available: auto ? await auto.available() : false, configured: Boolean(auto) };
+      } catch {
+        status = { available: false, configured: true };
+      }
+      if (!live) return;
+      setAvailable(status.available);
+      const waiting = status.configured && !status.available && Date.now() - startedAt < WAKE_LIMIT_MS;
+      setService({ configured: status.configured, waking: waiting, gaveUp: status.configured && !status.available && !waiting });
+      if (waiting) timer = setTimeout(check, WAKE_POLL_MS);
+    };
+    check();
     return () => {
       live = false;
+      clearTimeout(timer);
     };
-  }, [auto]);
+  }, [auto, attempt]);
 
   // Follow a running job until it finishes; resume one started before switching steps.
   const jobId = job?.jobId ?? (videoUploadId ? autoJobs.get(videoUploadId) : null);
@@ -589,7 +663,24 @@ function AutoSubtitles({ videoUploadId, onDone }) {
 
   if (available === null) return null;
   if (!available) {
-    return <p className="rounded-control bg-neutral-bg px-3 py-2 text-caption-md text-muted">Automatic subtitles from the audio are not available on this server yet: the language service is not running.</p>;
+    if (service.waking) {
+      return (
+        <p className="rounded-control bg-primary-soft px-3 py-2 text-caption-md text-ink" role="status">
+          Starting the automatic subtitle service… This can take up to a minute. You can upload subtitle files meanwhile.
+        </p>
+      );
+    }
+    if (service.gaveUp) {
+      return (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-neutral-bg px-3 py-2 text-caption-md text-muted">
+          Automatic subtitles are not responding right now. Upload subtitle files below, or try again in a moment.
+          <Button variant="secondary" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        </p>
+      );
+    }
+    return <p className="rounded-control bg-neutral-bg px-3 py-2 text-caption-md text-muted">Automatic subtitles from the audio are not switched on for this site. Upload a subtitle file for each language below.</p>;
   }
   if (!videoUploadId) return <p className="rounded-control bg-neutral-bg px-3 py-2 text-caption-md text-muted">Upload the video first to generate subtitles from its audio.</p>;
 

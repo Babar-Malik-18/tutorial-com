@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Download, Eye, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
+import { ShareDialog } from "@/components/watch/ShareDialog";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
@@ -15,8 +16,9 @@ const NONE = [];
 /**
  * Like, share, save to playlist, notes download and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5), with the public
  * counters above them: views, enrollments (courses), likes, comments and when it was published. The counts are real.
+ * `between` renders between the actions and the comments: the course's lessons or the playlist being played.
  */
-export function Engagement({ user, course, lesson, stats = course }) {
+export function Engagement({ user, course, lesson, stats = course, between = null }) {
   const likedList = useStoredValue(api.engage.likes.key(user.id), NONE);
   const liked = likedList.includes(lesson.id);
   const likeCount = api.engage.likes.count(lesson.id);
@@ -45,23 +47,28 @@ export function Engagement({ user, course, lesson, stats = course }) {
     }
   };
 
-  const share = async () => {
-    const url = `${window.location.origin}/courses/${course.id}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setNotice({ tone: "success", text: "Course link copied to your clipboard." });
-    } catch {
-      setNotice({ tone: "info", text: `Copy this link to share: ${url}` });
-    }
-  };
+  const [shareOpen, setShareOpen] = useState(false);
+  // A standalone video plays as a one-lesson item whose course id is its own id: share the video page, otherwise the course page.
+  const sharePath = course.id === lesson.id ? `/videos/${lesson.id}` : `/courses/${course.id}`;
 
-  const downloadNotes = () => {
-    const blob = new Blob([api.engage.notes.sample(course.title, lesson.title)], { type: "text/plain" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `${lesson.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-notes.txt`;
-    link.click();
-    URL.revokeObjectURL(link.href);
+  // The Tutor's own notes file with the real API (M4-FE-5); the demo offers a sample text file.
+  const notesFile = lesson.notes?.uploadId ? lesson.notes : null;
+  const hasNotes = api.uploads.mock || Boolean(notesFile);
+  const [downloading, setDownloading] = useState(false);
+  const downloadNotes = async () => {
+    setDownloading(true);
+    try {
+      const blob = notesFile ? await api.uploads.readNotes(notesFile.uploadId) : new Blob([api.engage.notes.sample(course.title, lesson.title)], { type: "text/plain" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = notesFile?.fileName ?? `${lesson.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-notes.txt`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+    } finally {
+      setDownloading(false);
+    }
   };
 
   const save = async () => {
@@ -117,21 +124,25 @@ export function Engagement({ user, course, lesson, stats = course }) {
         <Button variant={liked ? "primary" : "secondary"} size="sm" aria-pressed={liked} onClick={() => run(() => api.engage.likes.toggle(user, lesson.id))}>
           <Heart className="size-4" aria-hidden="true" /> {liked ? "Liked" : "Like"} · {likeCount}
         </Button>
-        <Button variant="secondary" size="sm" onClick={share}>
+        <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
           <Share2 className="size-4" aria-hidden="true" /> Share
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setSaveOpen(true)}>
           <ListPlus className="size-4" aria-hidden="true" /> Save
         </Button>
-        <Button variant="secondary" size="sm" onClick={downloadNotes}>
-          <Download className="size-4" aria-hidden="true" /> Notes
-        </Button>
+        {hasNotes && (
+          <Button variant="secondary" size="sm" onClick={downloadNotes} loading={downloading} title={notesFile ? notesFile.fileName : "Sample notes (demo)"}>
+            <Download className="size-4" aria-hidden="true" /> Notes
+          </Button>
+        )}
       </div>
       {notice && (
         <Alert tone={notice.tone} className="mt-3">
           {notice.text}
         </Alert>
       )}
+
+      {between}
 
       <Card className="mt-4 p-4">
         <h2 className="text-headline-sm">Comments ({comments.length})</h2>
@@ -177,6 +188,8 @@ export function Engagement({ user, course, lesson, stats = course }) {
           ))}
         </ul>
       </Card>
+
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} path={sharePath} title={lesson.id === course.id ? lesson.title : course.title} />
 
       <Modal
         open={saveOpen}

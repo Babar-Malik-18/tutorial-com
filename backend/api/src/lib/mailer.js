@@ -61,6 +61,15 @@ It expires in 15 minutes. If you did not ask to change your email, ignore this m
       html: layout({ heading: "Confirm your new email", intro: "Enter this code in Tutorial.com to start using this address for your account. It expires in 15 minutes.", code: message.code, outro: "If you did not ask to change your email, ignore this message: nothing changes." }),
     };
   }
+  if (message.kind === "password-change") {
+    return {
+      subject: "Your Tutorial.com password change code",
+      text: `Your code to change your Tutorial.com password is ${message.code}.
+
+It expires in 15 minutes. If you did not ask to change your password, someone may know it: change it at once or contact the administrator.`,
+      html: layout({ heading: "Confirm your password change", intro: "Enter this code in Tutorial.com to set your new password. It expires in 15 minutes.", code: message.code, outro: "If you did not ask to change your password, someone may know it: change it at once or contact the administrator." }),
+    };
+  }
   if (message.kind === "email-changed") {
     const undo = `${webOrigin}/revert-email?token=${encodeURIComponent(message.token)}`;
     return {

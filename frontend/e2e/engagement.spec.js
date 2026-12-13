@@ -33,6 +33,24 @@ test("student engagement: history, like, comment, playlist, notes, and AskTutor 
   await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText(/Already saved/)).toBeVisible();
 
+  // Share: several destinations plus copy link
+  await page.getByRole("button", { name: "Share" }).click();
+  const share = page.getByRole("dialog", { name: "Share" });
+  for (const target of ["WhatsApp", "Facebook", "X", "LinkedIn", "Email"]) await expect(share.getByRole("link", { name: target, exact: true })).toBeVisible();
+  await expect(share.getByLabel("Link")).toHaveValue(/\/courses\/modern-javascript-deep-dive$/);
+  await share.getByRole("button", { name: "Close dialog" }).click();
+
+  // The course's lessons sit under the actions, more videos under the study panel
+  await expect(page.getByRole("region", { name: "Course content" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "More videos" })).toBeVisible();
+
+  // Playing a playlist keeps its queue on the page
+  await page.goto("/playlists");
+  await page.getByRole("link", { name: "Play all" }).first().click();
+  await expect(page).toHaveURL(/\?list=/);
+  await expect(page.getByRole("region", { name: /^Playlist:/ })).toBeVisible();
+  await page.goto(LESSON);
+
   // AskTutor, then the chat list
   await page.getByRole("tab", { name: "AskTutor" }).click();
   await page.getByLabel("Your question").fill("What is a closure?");

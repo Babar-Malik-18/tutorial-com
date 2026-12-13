@@ -83,6 +83,16 @@ const wired = {
       await refresh.adminUsers();
     },
   },
+  /** Staff management for the super admin (Admins and Content Checkers). The API refuses everyone else. */
+  staff: {
+    list: async () => (await request("/admin/staff")).staff,
+    activity: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/activity`)).items,
+    create: async (_actor, body) => (await request("/admin/staff", { method: "POST", body })).member,
+    update: async (_actor, id, body) => (await request(`/admin/staff/${encodeURIComponent(id)}`, { method: "PATCH", body })).member,
+    remove: async (_actor, id, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/remove`, { method: "POST", body: reason ? { reason } : {} })).member,
+    restore: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/restore`, { method: "POST", body: {} })).member,
+    setPassword: async (_actor, id, password) => (await request(`/admin/staff/${encodeURIComponent(id)}/password`, { method: "POST", body: { password } })).member,
+  },
   hydrate,
   auth: {
     signsInOnVerify: false,
@@ -133,7 +143,10 @@ const wired = {
     verifyEmail: async (email, code) => (await request("/auth/verify-email", { method: "POST", body: { email, code } })).user,
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
     /** Needs the current password (M2-FE-4). The server signs out other devices and keeps this session. */
-    changePassword: (currentPassword, newPassword) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
+    /** Step 1 of a password change: the current password asks for a 6-digit code sent to the account's email. */
+    requestPasswordCode: ({ currentPassword }) => request("/auth/change-password/code", { method: "POST", body: { currentPassword } }),
+    /** Step 2: the code and the new password change it; other devices are signed out. */
+    changePassword: ({ currentPassword, newPassword, code }) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword, code } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
     /** Changing the account email (M2-FE-4): password, then a code sent to the new address. Other devices are signed out. */
     emailChange: {
       pending: async () => (await request("/auth/change-email")).pendingEmail,
