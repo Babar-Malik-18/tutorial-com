@@ -17,12 +17,19 @@ const trendingScore = (c) => (c.views ?? 0) + 3 * (c.enrolledCount ?? 0);
 const when = (c) => (c.publishedAt ?? c.updatedAt)?.toISOString?.() ?? null;
 const descriptionStart = (text, n = 160) => (text.length > n ? `${text.slice(0, n).trimEnd()}…` : text);
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const UPLOADED = { hour: DAY_MS / 24, today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS, year: 365 * DAY_MS };
+/** Length in seconds: under 4 minutes, 4 to 20 minutes, over 20 minutes (as on YouTube). */
+const DURATIONS = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] };
 const searchQuery = z.object({
   q: z.string().trim().max(100, "Keep the search under 100 characters.").default(""),
   category: z.enum(CATEGORY_IDS, "Choose a supported programming language.").optional().or(z.literal("").transform(() => undefined)),
   level: z.enum(LEVELS, "Choose a level.").optional().or(z.literal("").transform(() => undefined)),
   price: z.enum(["free", "paid"], "Choose free or paid.").optional().or(z.literal("").transform(() => undefined)),
-  sort: z.enum(["relevance", "most-viewed", "newest"], "Choose a sort order.").default("relevance").or(z.literal("").transform(() => "relevance")),
+  sort: z.enum(["relevance", "most-viewed", "newest", "rating"], "Choose a sort order.").default("relevance").or(z.literal("").transform(() => "relevance")),
+  // YouTube-like filters (owner's request, 2026-12-13): upload date and length.
+  uploaded: z.enum(Object.keys(UPLOADED), "Choose an upload date.").optional().or(z.literal("").transform(() => undefined)),
+  duration: z.enum(Object.keys(DURATIONS), "Choose a length.").optional().or(z.literal("").transform(() => undefined)),
   tutor: z.string().trim().max(60).optional().or(z.literal("").transform(() => undefined)), // a Tutor's public id, for their profile page
 });
 
@@ -99,6 +106,7 @@ const byNewest = (a, b) => (b.publishedAt ?? b.updatedAt) - (a.publishedAt ?? a.
 const SORTS = {
   "most-viewed": (a, b) => (b.c.views ?? 0) - (a.c.views ?? 0) || byNewest(a.c, b.c),
   newest: (a, b) => byNewest(a.c, b.c),
+  rating: (a, b) => (b.c.ratingAverage ?? 0) - (a.c.ratingAverage ?? 0) || (b.c.ratingCount ?? 0) - (a.c.ratingCount ?? 0) || (b.c.views ?? 0) - (a.c.views ?? 0),
 };
 
 function rank(rows, sort, hasQuery) {
@@ -122,6 +130,7 @@ async function searchPublished(type, query, req) {
   const filter = { type, status: "Published" };
   if (input.category) filter.categoryId = input.category;
   if (input.tutor) filter.tutorId = input.tutor;
+  if (input.uploaded) filter.publishedAt = { $gte: new Date(Date.now() - UPLOADED[input.uploaded]) };
   if (type === "Course") {
     if (input.level) filter.level = input.level;
     if (input.price) filter.priceMinor = input.price === "free" ? 0 : { $gt: 0 };
@@ -129,7 +138,12 @@ async function searchPublished(type, query, req) {
   const found = await Content.find(filter).limit(FETCH_CAP);
   const tutors = await tutorsFor(found.map((c) => c.tutorId));
   const terms = input.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows = found.map((c) => ({ c, score: relevance(terms, c, tutorOf(tutors, c).name) })).filter((r) => r.score > 0);
+  const [minSec, maxSec] = input.duration ? DURATIONS[input.duration] : [0, Infinity];
+  const lengthOf = (c) => (type === "Course" ? durationOf(c) : (c.durationSec ?? 0));
+  const rows = found
+    .filter((c) => !input.duration || (lengthOf(c) >= minSec && lengthOf(c) < maxSec))
+    .map((c) => ({ c, score: relevance(terms, c, tutorOf(tutors, c).name) }))
+    .filter((r) => r.score > 0);
   const ranked = rank(rows, input.sort, terms.length > 0);
   const { page, limit, skip } = pageQuery(req.query, { defaultLimit: 24, maxLimit: 100 });
   return { tutors, items: ranked.slice(skip, skip + limit).map((r) => r.c), meta: { page, limit, total: ranked.length, pages: Math.max(1, Math.ceil(ranked.length / limit)) } };

@@ -5,17 +5,17 @@ import { AlertTriangle, ShieldCheck, UserPlus } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { WARNING_LEVELS, warningLevel } from "@/lib/governance";
+import { WARNING_LIMIT, stageById, warningStage } from "@/lib/governance";
 import { Alert, Badge, EmptyState, PageHeader, ProgressBar, Skeleton } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
-import { RadioCards, TextAreaField } from "@/components/ui/Field";
+import { TextAreaField } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/interactive";
 
 /**
  * Content Checkers for the Admin (owner's decisions, 2026-12-13; no super admin): each Checker's workload against the limit
- * of 5 items, reviews done and warnings. The Admin gives a warning, a serious warning or a critical warning with a reason;
- * the Checker sees it. At 3 points the Admin decides on the Staff page to keep them (clearing the warnings) or remove them.
+ * of 5 items, reviews done and warnings. Each warning is one point with a reason: 1 Warning (yellow), 2 Critical (orange),
+ * 3 Serious (red), and the 4th suspends the Checker (dark red). The Admin removes warnings on the Staff page.
  */
 export function CheckersManager() {
   const { user } = useSession();
@@ -45,7 +45,7 @@ export function CheckersManager() {
   }, [user]);
 
   const limit = data?.limit ?? 5;
-  const warningLimit = data?.warningLimit ?? 3;
+  const warningLimit = data?.warningLimit ?? WARNING_LIMIT;
   const columns = [
     {
       key: "name",
@@ -74,27 +74,29 @@ export function CheckersManager() {
       key: "warnings",
       header: "Warnings",
       render: (c) => (
-        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setHistory(c)} aria-label={`Warnings for ${c.name}: ${c.warnings}, ${c.warningPoints ?? c.warnings} of ${warningLimit} points`}>
-          <Badge tone={c.needsDecision ? "danger" : c.warnings ? "warning" : "neutral"}>
-            {c.warningPoints ?? c.warnings} / {warningLimit} pts
+        <button type="button" className="underline-offset-2 hover:underline" onClick={() => setHistory(c)} aria-label={`Warnings for ${c.name}: ${c.warnings} of ${warningLimit}, ${stageById(c.warningStage ?? warningStage(c.warnings).id).label}`}>
+          <Badge tone={stageById(c.warningStage ?? warningStage(c.warnings).id).tone}>
+            {c.warnings ? `${stageById(c.warningStage ?? warningStage(c.warnings).id).label} · ${c.warnings}/${warningLimit}` : "None"}
           </Badge>
         </button>
       ),
     },
-    { key: "status", header: "Status", render: (c) => (c.suspended ? <Badge tone="danger">Suspended</Badge> : c.available ? <Badge tone="success">Available</Badge> : <Badge tone="warning">Full</Badge>) },
+    { key: "status", header: "Status", render: (c) => (c.suspended ? <Badge tone="severe">Suspended</Badge> : c.available ? <Badge tone="success">Available</Badge> : <Badge tone="warning">Full</Badge>) },
     {
       key: "action",
       header: <span className="sr-only">Actions</span>,
       render: (c) => (
         <div className="flex flex-wrap justify-end gap-2">
-          {c.needsDecision && (
-            <Button size="sm" href={`/admin/staff?member=${encodeURIComponent(c.id)}`} aria-label={`Decide about ${c.name}`}>
-              Decide
+          {c.warnings > 0 && (
+            <Button size="sm" variant={c.suspended ? "primary" : "secondary"} href={`/admin/staff?member=${encodeURIComponent(c.id)}`} aria-label={`Manage warnings of ${c.name}`}>
+              {c.suspended ? "Decide" : "Manage"}
             </Button>
           )}
-          <Button size="sm" variant="secondary" onClick={() => setWarning(c)} aria-label={`Give ${c.name} a warning`}>
-            <AlertTriangle className="size-4" aria-hidden="true" /> Warn
-          </Button>
+          {!c.suspended && (
+            <Button size="sm" variant="secondary" onClick={() => setWarning(c)} aria-label={`Give ${c.name} a warning`}>
+              <AlertTriangle className="size-4" aria-hidden="true" /> Warn
+            </Button>
+          )}
         </div>
       ),
     },
@@ -104,7 +106,7 @@ export function CheckersManager() {
     <div className="mx-auto max-w-7xl">
       <PageHeader
         title="Content Checkers"
-        description={`Each Checker reviews at most ${limit} items at a time. Warn by level when needed: warning 1 point, serious 2, critical 3. At ${warningLimit} points you decide whether they stay.`}
+        description={`Each Checker reviews at most ${limit} items at a time. Every warning is one point: 1 Warning, 2 Critical, 3 Serious, and the ${warningLimit}th suspends them. Removing a warning lowers the level.`}
         actions={
           <Button href="/admin/staff">
             <UserPlus className="size-4" aria-hidden="true" /> Add or manage Checkers
@@ -137,7 +139,7 @@ export function CheckersManager() {
         onClose={() => setWarning(null)}
         onDone={async (result) => {
           setWarning(null);
-          setNotice(result.needsDecision ? `Warning recorded. This Checker now has ${result.warningPoints} warning points: decide on the Staff page whether to keep or remove them.` : `Warning recorded (${result.warningPoints} of ${warningLimit} points). The Checker can read it.`);
+          setNotice(result.suspended ? `4th warning recorded: the Checker is suspended and their reviews went back to Submitted. Remove a warning on the Staff page to lift it.` : `Warning recorded: ${stageById(result.warningStage).label} (${result.warnings} of ${warningLimit}). The Checker can read it.`);
           await load();
         }}
       />
@@ -147,16 +149,16 @@ export function CheckersManager() {
 }
 
 function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
-  const [level, setLevel] = useState("warning");
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   if (!checker) return <Modal open={false} onClose={onClose} title="Give a warning" />;
+  const next = warningStage((checker.warnings ?? 0) + 1);
   const submit = async () => {
     if (reason.trim().length < 10) return setError("Give a reason of at least 10 characters.");
     setBusy(true);
     try {
-      onDone(await api.team.warnChecker(actor, checker.id, reason.trim(), level));
+      onDone(await api.team.warnChecker(actor, checker.id, reason.trim()));
     } catch (e) {
       setError(e.details?.reason ?? e.message);
       setBusy(false);
@@ -167,27 +169,27 @@ function WarnModal({ checker, actor, warningLimit, onClose, onDone }) {
       open
       onClose={onClose}
       title={`Warn ${checker.name}`}
-      description={`They will see the level and the reason. At ${warningLimit} active points you decide whether to keep them.`}
+      description={`Each warning is one point. They have ${checker.warnings ?? 0} of ${warningLimit}; at ${warningLimit} they are suspended.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button variant="danger" loading={busy} onClick={submit}>
-            Give warning
+            {next.id === "suspended" ? "Warn and suspend" : "Give warning"}
           </Button>
         </>
       }
     >
-      <RadioCards
-        legend="Warning level"
-        name="warning-level"
-        columns={1}
-        value={level}
-        onChange={setLevel}
-        options={WARNING_LEVELS.map((l) => ({ value: l.id, label: `${l.label} (${l.points} point${l.points === 1 ? "" : "s"})`, description: { warning: "A small mistake, for example a late review.", serious: "A clear failure, for example approving content with mistakes.", critical: "A severe breach, for example misuse of a Tutor's content." }[l.id] }))}
-      />
-      <TextAreaField className="mt-4" label="Reason for the warning" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} error={error} hint="Be specific, for example which review and what went wrong." />
+      <p className="mb-3 flex flex-wrap items-center gap-2 text-body-md text-ink">
+        This becomes: <Badge tone={next.tone}>{next.id === "suspended" ? "Suspended (4th warning)" : next.label}</Badge>
+      </p>
+      {next.id === "suspended" && (
+        <Alert tone="danger" className="mb-3">
+          A 4th warning suspends this Checker at once: they are signed out and their reviews go back to Submitted.
+        </Alert>
+      )}
+      <TextAreaField label="Reason for the warning" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} error={error} hint="Be specific, for example which review and what went wrong." />
     </Modal>
   );
 }
@@ -218,12 +220,12 @@ function WarningsModal({ checker, actor, onClose }) {
           {items.map((w) => (
             <li key={w.id} className="px-3 py-2 text-body-md">
               <p className="flex flex-wrap items-center gap-2 text-ink">
-                <Badge tone={warningLevel(w.level).tone}>{warningLevel(w.level).label}</Badge>
+                <Badge tone={w.clearedAt ? "neutral" : stageById(w.level).tone}>{stageById(w.level).label}</Badge>
                 {w.reason}
               </p>
               <p className="text-caption-md text-muted">
                 {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
-                {w.clearedAt ? ` · cleared: ${w.clearReason}` : " · active"}
+                {w.clearedAt ? ` · removed: ${w.clearReason}` : " · active"}
               </p>
             </li>
           ))}

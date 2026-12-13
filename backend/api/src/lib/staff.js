@@ -1,4 +1,4 @@
-import { Content, User, Warning } from "../models/index.js";
+import { Content, Session, User, Warning } from "../models/index.js";
 import { forbidden } from "./errors.js";
 
 /**
@@ -8,9 +8,14 @@ import { forbidden } from "./errors.js";
 
 /** A Content Checker reviews at most this many items at once. */
 export const CHECKER_LIMIT = 5;
-/** Warning levels and their weight. At WARNING_LIMIT active points the Admin is asked to decide: keep (clearing them) or remove. */
-export const WARNING_LEVELS = { warning: 1, serious: 2, critical: 3 };
-export const WARNING_LIMIT = 3;
+/**
+ * Warnings (owner's decision, 2026-12-13): every warning is one point. The active count sets the stage: 1 Warning,
+ * 2 Critical warning, 3 Serious warning, and the 4th suspends the Checker automatically. Removing a warning lowers the stage;
+ * below 4 a suspension caused by warnings is lifted.
+ */
+export const WARNING_STAGES = ["none", "warning", "critical", "serious", "suspended"];
+export const WARNING_LIMIT = 4;
+export const warningStage = (count) => WARNING_STAGES[Math.min(Math.max(count, 0), WARNING_LIMIT)];
 
 /** Content Checkers can't change their own password or email: an Admin does it for them. Admins manage their own. */
 export const isManagedStaff = (user) => user.roles.includes("checker") && !user.roles.includes("admin");
@@ -30,14 +35,25 @@ export async function checkerLoads(ids) {
   return new Map(rows.map((r) => [String(r._id), r.n]));
 }
 
-/** Active warning points per Checker id (warning 1, serious 2, critical 3), and the count of active warnings. */
+/** Active warnings per Checker id: the count (one point each) and the stage it gives. */
 export async function activeWarnings(ids) {
-  const rows = await Warning.find({ checkerId: { $in: ids }, clearedAt: null }).select("checkerId level");
-  const out = new Map();
-  for (const w of rows) {
-    const id = String(w.checkerId);
-    const now = out.get(id) ?? { count: 0, points: 0 };
-    out.set(id, { count: now.count + 1, points: now.points + (WARNING_LEVELS[w.level] ?? 1) });
-  }
-  return out;
+  const rows = await Warning.aggregate([{ $match: { checkerId: { $in: ids }, clearedAt: null } }, { $group: { _id: "$checkerId", n: { $sum: 1 } } }]);
+  return new Map(rows.map((r) => [String(r._id), { count: r.n, stage: warningStage(r.n) }]));
+}
+export const noWarnings = { count: 0, stage: "none" };
+
+/** At WARNING_LIMIT active warnings the Checker is suspended: signed out, and their reviews go back to the Admin. */
+export async function suspendForWarnings(user) {
+  const now = new Date();
+  await Content.updateMany({ checkerId: user._id, status: "WithChecker" }, { status: "Submitted", checkerId: null });
+  await User.updateOne({ _id: user._id }, { suspendedAt: now, suspendReason: `Suspended automatically after ${WARNING_LIMIT} warnings`, warningSuspended: true, $inc: { sessionVersion: 1 } });
+  await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: now, revokedReason: "ended" });
+}
+
+/** Lifts a suspension that warnings caused, once fewer than WARNING_LIMIT stay active. Removal from staff is untouched. */
+export async function liftWarningSuspension(user) {
+  const { count } = (await activeWarnings([user._id])).get(String(user._id)) ?? noWarnings;
+  if (!user.warningSuspended || count >= WARNING_LIMIT) return false;
+  await User.updateOne({ _id: user._id }, user.staffRemovedAt ? { warningSuspended: false } : { suspendedAt: null, suspendReason: "", warningSuspended: false });
+  return !user.staffRemovedAt;
 }

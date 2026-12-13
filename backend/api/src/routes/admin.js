@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Session, User } from "../models/index.js";
+import { Content, Enrollment, Session, User } from "../models/index.js";
 import { authenticate, publicUser, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError } from "../lib/errors.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
@@ -11,6 +11,22 @@ const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOStrin
 
 const suspendBody = z.object({ reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(300, "Keep the reason under 300 characters.") });
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
+const RANK_MIN_VOTES = 5;
+
+/**
+ * A Tutor's reach, shown as "Learners" (owner's request to sort by followers; there is no follow feature and Subscribe is
+ * out of scope, so a Tutor's audience is the distinct learners enrolled in their courses), and their published courses.
+ */
+async function tutorReach(ownerIds) {
+  if (!ownerIds.length) return new Map();
+  const courses = await Content.find({ type: "Course", ownerId: { $in: ownerIds }, revisionOf: null }).select("ownerId status");
+  const ownerOf = new Map(courses.map((c) => [String(c._id), String(c.ownerId)]));
+  const rows = await Enrollment.find({ courseId: { $in: courses.map((c) => c._id) } }).select("courseId userId");
+  const out = new Map(ownerIds.map((id) => [String(id), { learners: new Set(), courses: 0 }]));
+  for (const c of courses) if (c.status === "Published") out.get(String(c.ownerId)).courses += 1;
+  for (const e of rows) out.get(ownerOf.get(String(e.courseId)))?.learners.add(String(e.userId));
+  return new Map([...out].map(([id, v]) => [id, { learners: v.learners.size, courses: v.courses }]));
+}
 
 /**
  * Admin account management (M1-FE-4, K05–K07). Suspending ends every session at once and blocks sign-in until an Admin
@@ -24,7 +40,43 @@ export function adminRouter({ config }) {
     "/users",
     handler(async (req, res) => {
       const { items, meta } = await paginate(User, {}, { createdAt: -1 }, req.query, { defaultLimit: 500 });
-      ok(res, { users: items.map(adminView) }, 200, meta);
+      const reach = await tutorReach(items.filter((u) => u.roles.includes("tutor")).map((u) => u._id));
+      ok(res, { users: items.map((u) => ({ ...adminView(u), ...(reach.get(String(u._id)) ?? { learners: 0, courses: 0 }) })) }, 200, meta);
+    }),
+  );
+
+  /**
+   * Rankings (owner's request, 2026-12-13): courses by a weighted rating, so 3 five-star ratings don't beat 200 ratings of
+   * 4.8 (the IMDb formula: WR = v/(v+m)·R + m/(v+m)·C, with m = RANK_MIN_VOTES and C the mean rating of every rated
+   * course). Tutors rank by the same formula over all ratings of their published courses.
+   */
+  router.get(
+    "/rankings",
+    handler(async (_req, res) => {
+      const courses = await Content.find({ type: "Course", status: "Published", revisionOf: null }).select("title tutorName ownerId ratingAverage ratingCount enrolledCount views publishedAt categoryId level priceMinor");
+      const rated = courses.filter((c) => c.ratingCount > 0);
+      const totalVotes = rated.reduce((n, c) => n + c.ratingCount, 0);
+      const mean = totalVotes ? rated.reduce((n, c) => n + c.ratingAverage * c.ratingCount, 0) / totalVotes : 0;
+      const weighted = (avg, votes) => (votes ? (votes / (votes + RANK_MIN_VOTES)) * avg + (RANK_MIN_VOTES / (votes + RANK_MIN_VOTES)) * mean : 0);
+      const round = (n) => Math.round(n * 100) / 100;
+      const courseRows = courses
+        .map((c) => ({ id: String(c._id), title: c.title, tutorName: c.tutorName, tutorId: String(c.ownerId), average: c.ratingAverage ?? 0, ratings: c.ratingCount ?? 0, score: round(weighted(c.ratingAverage ?? 0, c.ratingCount ?? 0)), learners: c.enrolledCount ?? 0, views: c.views ?? 0, categoryId: c.categoryId, level: c.level, priceMinor: c.priceMinor ?? 0, publishedAt: c.publishedAt?.toISOString() ?? null }))
+        .sort((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+      const byTutor = new Map();
+      for (const c of courseRows) {
+        const t = byTutor.get(c.tutorId) ?? { id: c.tutorId, name: c.tutorName, courses: 0, ratings: 0, sum: 0, learners: 0, views: 0, best: null };
+        t.courses += 1;
+        t.ratings += c.ratings;
+        t.sum += c.average * c.ratings;
+        t.learners += c.learners;
+        t.views += c.views;
+        t.best ??= c.title; // courseRows is sorted, so the first is the best
+        byTutor.set(c.tutorId, t);
+      }
+      const tutors = [...byTutor.values()]
+        .map(({ sum, ...t }) => ({ ...t, average: t.ratings ? round(sum / t.ratings) : 0, score: round(weighted(t.ratings ? sum / t.ratings : 0, t.ratings)) }))
+        .sort((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+      ok(res, { minVotes: RANK_MIN_VOTES, mean: round(mean), courses: courseRows.map((c, i) => ({ rank: i + 1, ...c })), tutors: tutors.map((t, i) => ({ rank: i + 1, ...t })) });
     }),
   );
 

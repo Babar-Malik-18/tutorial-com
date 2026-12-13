@@ -14,7 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
  * admin (owner's decision, 2026-12-13). Accounts added here are demo users that can sign in; a new name or email is applied
  * through the same per-user grants the Tutor approval uses.
  */
-export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSubmissions, notify = () => {}, warningCount = () => ({ count: 0, points: 0 }) }) {
+export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSubmissions, notify = () => {}, warningCount = () => ({ count: 0, stage: "none", warningSuspended: false }) }) {
   const records = () => readKey(STAFF_KEY, NONE);
   const setRecord = (id, patch) => writeKey(STAFF_KEY, { ...records(), [id]: { ...records()[id], ...patch } });
   const requireAdmin = (actor) => {
@@ -35,6 +35,7 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
       role: "checker",
       createdAt: record.createdAt ?? null,
       suspendedAt: suspensions()[u.id]?.suspendedAt ?? null,
+      suspendReason: suspensions()[u.id]?.suspendReason ?? "",
       removedAt: record.removedAt ?? null,
       salaryMinor: record.salaryMinor ?? null,
       stats: {
@@ -43,8 +44,8 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
         actions30: log.filter((a) => Date.parse(a.at) >= since).length,
         lastActiveAt: log[0]?.at ?? null,
         warnings: warningCount(u.id).count,
-        warningPoints: warningCount(u.id).points,
-        needsDecision: warningCount(u.id).points >= 3,
+        warningStage: warningCount(u.id).stage,
+        warningSuspended: warningCount(u.id).warningSuspended,
       },
     };
   }
@@ -124,6 +125,8 @@ export function createStaffApi({ allUsers, usersKey, grantsKey, activity, listSu
     async restore(actor, id) {
       requireAdmin(actor);
       const user = target(id);
+      const active = warningCount(id).count;
+      if (active >= 4) throw new ApiError("CONFLICT", `This Checker has ${active} active warnings. Remove at least one warning first.`);
       setRecord(id, { removedAt: null });
       const { [id]: _gone, ...rest } = suspensions();
       writeKey(SUSPENSIONS_KEY, rest);

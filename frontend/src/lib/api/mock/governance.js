@@ -1,6 +1,7 @@
 import { readKey, writeKey } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
-import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, REPORT_THRESHOLD, SEVERITY, WARNING_LEVELS, WARNING_LIMIT, isManagedStaff, severityOf, severityRank, warningLevel } from "@/lib/governance";
+import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, OPINIONS, REPORT_THRESHOLD, SEVERITY, WARNING_LIMIT, isManagedStaff, opinionLabel, severityOf, severityRank, warningStage } from "@/lib/governance";
+import { SUSPENSIONS_KEY, suspensions } from "./finance";
 
 /*
  * Demo (browser-only) staff governance, reports, appeals and course ratings. Mirrors backend/api routes team.js,
@@ -27,8 +28,8 @@ const needReason = (text, field = "reason", min = 10) => {
   if (value.length < min) fail("VALIDATION_ERROR", "Fix the highlighted fields.", { [field]: `Give a reason of at least ${min} characters.` });
   return value;
 };
-const LEVEL_IDS = WARNING_LEVELS.map((l) => l.id);
-const LEVEL_PHRASE = { warning: "a warning", serious: "a serious warning", critical: "a critical warning" };
+const UNFORWARD = Object.freeze({ checkerId: null, forwardedAt: null, forwardNote: null, opinion: null });
+const STAGE_PHRASE = { warning: "a warning", critical: "a critical warning (2nd)", serious: "a serious warning (3rd)", suspended: "a 4th warning and your account is suspended" };
 
 export function createGovernanceApi({ allUsers, notify, activity, review, catalog, learning, patchSubmission, contentCheckers }) {
   const users = () => allUsers();
@@ -40,7 +41,18 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
   const warnings = () => readKey(WARNINGS_KEY, EMPTY);
   const activeList = (checkerId) => warnings().filter((w) => w.checkerId === checkerId && !w.clearedAt);
   const activeWarnings = (checkerId) => activeList(checkerId).length;
-  const activePoints = (checkerId) => activeList(checkerId).reduce((n, w) => n + warningLevel(w.level).points, 0);
+  /** The 4th active warning suspends the Checker; their reviews go back to Submitted. Below 4 the suspension is lifted. */
+  const suspendForWarnings = (checkerId) => {
+    review.listSubmissions().filter((s) => s.status === "WithChecker" && s.checkerId === checkerId).forEach((s) => patchSubmission(s.id, { status: "Submitted", checkerId: null }));
+    writeKey(SUSPENSIONS_KEY, { ...suspensions(), [checkerId]: { suspendedAt: now(), suspendReason: `Suspended automatically after ${WARNING_LIMIT} warnings`, warningSuspended: true } });
+  };
+  const liftWarningSuspension = (checkerId) => {
+    const held = suspensions()[checkerId];
+    if (!held?.warningSuspended || activeWarnings(checkerId) >= WARNING_LIMIT) return false;
+    const { [checkerId]: _gone, ...rest } = suspensions();
+    writeKey(SUSPENSIONS_KEY, rest);
+    return true;
+  };
   const loadOf = (checkerId) => review.listSubmissions().filter((s) => s.status === "WithChecker" && s.checkerId === checkerId).length;
   const requests = () => readKey(REQUESTS_KEY, EMPTY);
   const requestView = (r) => {
@@ -65,8 +77,9 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
         items: contentCheckers.map((c) => {
           const load = loadOf(c.id);
           const reviewed = review.listSubmissions().filter((s) => s.checkerId === c.id && s.reviewedAt).length;
-          const points = activePoints(c.id);
-          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", load, available: load < CHECKER_LIMIT, suspended: false, warnings: activeWarnings(c.id), warningPoints: points, needsDecision: points >= WARNING_LIMIT, reviewed };
+          const count = activeWarnings(c.id);
+          const suspended = Boolean(suspensions()[c.id]);
+          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", load, available: !suspended && load < CHECKER_LIMIT, suspended, warnings: count, warningStage: warningStage(count).id, reviewed };
         }),
       };
     },
@@ -74,19 +87,25 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       requireAdmin(actor);
       return warnings().filter((w) => w.checkerId === checkerId).toReversed();
     },
-    async warnChecker(actor, checkerId, reason, level = "warning") {
+    async warnChecker(actor, checkerId, reason) {
       requireAdmin(actor);
       await wait();
-      if (!LEVEL_IDS.includes(level)) fail("VALIDATION_ERROR", "Choose the warning level.", { level: "Choose the warning level." });
       const why = needReason(reason);
       const checker = contentCheckers.find((c) => c.id === checkerId);
       if (!checker) fail("NOT_FOUND", "This Content Checker no longer exists.");
-      writeKey(WARNINGS_KEY, [...warnings(), { id: newId("w"), checkerId, adminId: actor.id, adminName: actor.name, level, reason: why, createdAt: now(), clearedAt: null, clearReason: null }]);
-      const points = activePoints(checkerId);
-      notify(checkerId, { category: "account", title: `You received ${LEVEL_PHRASE[level]} from an administrator`, body: why, href: "/checker" });
-      activity.record(actor.id, `Gave ${checker.name} ${LEVEL_PHRASE[level]}: ${why}`);
-      if (points >= WARNING_LIMIT) notify(adminIds(), { category: "account", title: `${checker.name} has ${points} warning points: decide whether to keep them`, body: why, href: "/admin/staff" });
-      return { warnings: activeWarnings(checkerId), warningPoints: points, needsDecision: points >= WARNING_LIMIT };
+      const count = activeWarnings(checkerId) + 1;
+      if (count > WARNING_LIMIT) fail("CONFLICT", "This Checker is already suspended for warnings. Remove a warning or decide on the Staff page.");
+      const stage = warningStage(count).id;
+      writeKey(WARNINGS_KEY, [...warnings(), { id: newId("w"), checkerId, adminId: actor.id, adminName: actor.name, level: stage, reason: why, createdAt: now(), clearedAt: null, clearReason: null }]);
+      activity.record(actor.id, `Gave ${checker.name} ${STAGE_PHRASE[stage]}: ${why}`);
+      if (stage === "suspended") {
+        suspendForWarnings(checkerId);
+        notify(checkerId, { category: "account", title: "Your account is suspended after 4 warnings", body: why });
+        notify(adminIds(), { category: "account", title: `${checker.name} was suspended after ${WARNING_LIMIT} warnings`, body: "Their reviews went back to Submitted. Remove a warning to lift the suspension, or remove them from staff.", href: `/admin/staff?member=${checkerId}` });
+      } else {
+        notify(checkerId, { category: "account", title: `You received ${STAGE_PHRASE[stage]} from an administrator`, body: why, href: "/checker" });
+      }
+      return { warnings: count, warningStage: stage, suspended: stage === "suspended" };
     },
     async myWarnings(actor) {
       if (!actor?.roles?.includes("checker")) fail("FORBIDDEN", "Only Content Checkers have warnings.");
@@ -142,9 +161,22 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const why = needReason(reason);
       if (!activeWarnings(id)) fail("CONFLICT", "There are no active warnings to clear.");
       writeKey(WARNINGS_KEY, warnings().map((w) => (w.checkerId === id && !w.clearedAt ? { ...w, clearedAt: now(), clearReason: why } : w)));
-      notify(id, { category: "account", title: "An administrator cleared your warnings", body: why, href: "/checker" });
+      const lifted = liftWarningSuspension(id);
+      notify(id, { category: "account", title: lifted ? "An administrator cleared your warnings and lifted your suspension" : "An administrator cleared your warnings", body: why, href: "/checker" });
     },
-    warningCount: (id) => ({ count: activeWarnings(id), points: activePoints(id) }),
+    /** Removes one warning: the stage goes down one step, and below 4 a warning suspension is lifted. */
+    async removeWarning(actor, id, warningId, reason) {
+      requireAdmin(actor);
+      const why = needReason(reason);
+      await wait();
+      const found = warnings().find((w) => w.id === warningId && w.checkerId === id && !w.clearedAt);
+      if (!found) fail("CONFLICT", "This warning was already removed.");
+      writeKey(WARNINGS_KEY, warnings().map((w) => (w.id === warningId ? { ...w, clearedAt: now(), clearReason: why } : w)));
+      const lifted = liftWarningSuspension(id);
+      activity.record(actor.id, `Removed a warning from ${userById(id)?.name ?? "a Checker"}: ${why}`);
+      notify(id, { category: "account", title: lifted ? "A warning was removed and your suspension was lifted" : "An administrator removed one of your warnings", body: why, href: "/checker" });
+    },
+    warningCount: (id) => ({ count: activeWarnings(id), stage: warningStage(activeWarnings(id)).id, warningSuspended: Boolean(suspensions()[id]?.warningSuspended) }),
   };
 
   /* ---------- Reports and moderation ---------- */
@@ -172,7 +204,11 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       pending: m.pending,
       lastReportAt: m.lastReportAt ?? null,
       reasons,
-      level: severityOf(m.pending, reasons),
+      level: severityOf(m.pending),
+      forwardedTo: m.checkerId ? { id: m.checkerId, name: userById(m.checkerId)?.name ?? "" } : null,
+      forwardedAt: m.forwardedAt ?? null,
+      forwardNote: m.forwardNote ?? null,
+      opinion: m.opinion ?? null,
       warned: m.warned ?? 0,
       lastAction: m.lastAction ?? null,
       lastActionReason: m.lastActionReason ?? null,
@@ -193,18 +229,18 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       writeKey(REPORTS_KEY, [...reports(), { id: newId("rp"), userId: actor.id, contentId, lessonId: lessonId ?? null, reason, details: String(details).trim().slice(0, 500), createdAt: now(), reviewedAt: null }]);
       const before = cases()[contentId] ?? { contentId, total: 0, pending: 0, warned: 0 };
       setCase(contentId, { ...before, type: item.type, title: item.title, tutorName: item.tutorName, tutorId: item.tutorId, total: before.total + 1, pending: before.pending + 1, lastReportAt: now() });
-      const crossed = SEVERITY.find((s) => before.pending + 1 === s.over + 1);
-      if (crossed) notify(adminIds(), { category: "content", title: `${crossed.label}: “${item.title}” was reported ${before.pending + 1} times`, href: "/admin/reports" });
+      const crossed = SEVERITY.find((s) => before.pending + 1 === s.atLeast);
+      if (crossed) notify(adminIds(), { category: "content", title: `${crossed.label}: “${item.title}” was reported ${before.pending + 1} times`, href: `/admin/reports?tab=${crossed.id}` });
     },
     async cases(actor) {
       requireAdmin(actor);
       await wait();
       const items = liveCases()
-        .filter((m) => m.pending > REPORT_THRESHOLD)
+        .filter((m) => m.pending >= REPORT_THRESHOLD)
         .map((m) => caseView(m))
         .toSorted((a, b) => severityRank(b.level) - severityRank(a.level) || b.pending - a.pending);
       const counts = Object.fromEntries(SEVERITY.map((s) => [s.id, items.filter((i) => i.level === s.id).length]));
-      return { thresholds: Object.fromEntries(SEVERITY.map((s) => [s.id, s.over])), counts, items };
+      return { thresholds: Object.fromEntries(SEVERITY.map((s) => [s.id, s.atLeast])), counts, items };
     },
     async caseDetail(actor, id) {
       requireAdmin(actor);
@@ -215,12 +251,42 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const list = reports().filter((r) => r.contentId === id && !r.reviewedAt).toReversed();
       return { ...caseView(m), reports: list.map((r) => ({ id: r.id, reason: r.reason, details: r.details, lessonTitle: r.lessonId ? (lessons.get(r.lessonId) ?? null) : null, createdAt: r.createdAt })) };
     },
+    /** The Admin asks a Content Checker for an opinion; the Admin still decides. */
+    async forward(actor, id, { checkerId, note = "" } = {}) {
+      requireAdmin(actor);
+      await wait();
+      const m = cases()[id];
+      if (!m || !published(id)) fail("INVALID_STATE", "This content is no longer published.");
+      const checker = contentCheckers.find((c) => c.id === checkerId);
+      if (!checker || suspensions()[checkerId]) fail("VALIDATION_ERROR", "Fix the highlighted fields.", { checkerId: "This Content Checker is not available." });
+      setCase(id, { checkerId, forwardedAt: now(), forwardNote: String(note).trim() || null, opinion: null });
+      notify(checkerId, { category: "content", title: `Give your opinion on reported content: “${m.title}”`, body: String(note).trim() || `It has ${m.pending} reports.`, href: "/checker/reports" });
+      activity.record(actor.id, `Forwarded reported content “${m.title}” to ${checker.name}`);
+      return caseView(cases()[id]);
+    },
+    async assigned(actor) {
+      if (!actor?.roles?.includes("checker")) fail("FORBIDDEN", "Only Content Checkers give opinions on reports.");
+      return liveCases()
+        .filter((m) => m.checkerId === actor.id)
+        .map((m) => ({ ...caseView(m), reports: reports().filter((r) => r.contentId === m.contentId && !r.reviewedAt).toReversed().slice(0, 20).map((r) => ({ id: r.id, reason: r.reason, details: r.details, createdAt: r.createdAt })) }));
+    },
+    async giveOpinion(actor, id, { recommendation, note } = {}) {
+      if (!actor?.roles?.includes("checker")) fail("FORBIDDEN", "Only Content Checkers give opinions on reports.");
+      await wait();
+      if (!OPINIONS.some((o) => o.id === recommendation)) fail("VALIDATION_ERROR", "Choose allow, warn or remove.", { recommendation: "Choose allow, warn or remove." });
+      const why = needReason(note, "note");
+      const m = cases()[id];
+      if (!m || m.checkerId !== actor.id) fail("NOT_FOUND", "This report is not assigned to you.");
+      setCase(id, { opinion: { recommendation, note: why, at: now() } });
+      notify(adminIds(), { category: "content", title: `${actor.name} recommends: ${opinionLabel(recommendation).toLowerCase()} (“${m.title}”)`, body: why, href: "/admin/reports" });
+      activity.record(actor.id, `Recommended to ${opinionLabel(recommendation).toLowerCase()} for reported content “${m.title}”`);
+    },
     async allow(actor, id, reason) {
       requireAdmin(actor);
       const why = needReason(reason);
       await wait();
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
-      setCase(id, { pending: 0, lastAction: "allowed", lastActionReason: why, lastActionAt: now() });
+      setCase(id, { pending: 0, lastAction: "allowed", lastActionReason: why, lastActionAt: now(), ...UNFORWARD });
       activity.record(actor.id, `Allowed reported content “${cases()[id]?.title}”: ${why}`);
     },
     /** The item stays up; the Tutor is warned with the reason and the reports are closed. */
@@ -231,7 +297,7 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const item = published(id);
       if (!item) fail("INVALID_STATE", "This content is no longer published.");
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
-      setCase(id, { pending: 0, warned: (cases()[id]?.warned ?? 0) + 1, lastAction: "warned", lastActionReason: why, lastActionAt: now() });
+      setCase(id, { pending: 0, warned: (cases()[id]?.warned ?? 0) + 1, lastAction: "warned", lastActionReason: why, lastActionAt: now(), ...UNFORWARD });
       const owner = users().find((u) => u.tutorId && u.tutorId === item.tutorId);
       if (owner) notify(owner.id, { category: "content", title: `Warning about “${item.title}” after reports`, body: `${why} Please fix this; content that keeps being reported can be removed.`, href: "/studio/content" });
       activity.record(actor.id, `Warned the Tutor about reported content “${item.title}”: ${why}`);
@@ -244,7 +310,7 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       if (!item) fail("INVALID_STATE", "This content is no longer published.");
       if (item.submission) patchSubmission(id, { status: "Removed", previousStatus: "Published", removedAt: now(), removedBy: actor.id, removalReason: why });
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
-      setCase(id, { pending: 0, removed: !item.submission, lastAction: "removed", lastActionReason: why, lastActionAt: now() });
+      setCase(id, { pending: 0, removed: !item.submission, lastAction: "removed", lastActionReason: why, lastActionAt: now(), ...UNFORWARD });
       const owner = users().find((u) => u.tutorId && u.tutorId === item.tutorId);
       if (owner) notify(owner.id, { category: "content", title: `“${item.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content" });
       activity.record(actor.id, `Removed reported content “${item.title}”: ${why}`);
@@ -345,6 +411,20 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const rows = Object.entries(ratings()[courseId] ?? NONE).map(([id, r]) => ({ id, ...r })).toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       const { average, count } = courseReviews.summary(courseId);
       return { title: course?.title ?? "", average, count, distribution: [1, 2, 3, 4, 5].map((n) => rows.filter((r) => r.rating === n).length), items: rows };
+    },
+    /** An Admin deletes a comment; the rating stays and the learner is told. */
+    async deleteComment(actor, courseId, reviewId, reason) {
+      requireAdmin(actor);
+      const why = typeof reason === "string" ? reason.trim() : "";
+      if (why.length < 5) fail("VALIDATION_ERROR", "Fix the highlighted fields.", { reason: "Give a reason of at least 5 characters." });
+      await wait();
+      const all = ratings();
+      const row = all[courseId]?.[reviewId];
+      if (!row?.comment) fail("NOT_FOUND", "This comment was already deleted.");
+      writeKey(RATINGS_KEY, { ...all, [courseId]: { ...all[courseId], [reviewId]: { ...row, comment: "", commentRemoved: true } } });
+      const title = catalog.getCourse(courseId)?.title ?? "a course";
+      notify(reviewId, { category: "course", title: `An administrator removed your comment on “${title}”`, body: `${why} Your rating still counts.`, href: `/courses/${courseId}` });
+      activity.record(actor.id, `Deleted a review comment on “${title}”: ${why}`);
     },
   };
 

@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { WARNING_LIMIT, warningLevel, warningPoints } from "@/lib/governance";
+import { WARNING_LIMIT, activeCount, stageById, warningStage } from "@/lib/governance";
 import { Alert, Badge, Card } from "@/components/ui/display";
 
-/** A Content Checker's own warnings from the administrator, by level and with the reasons (owner's decision, 2026-12-13). */
+/** A Content Checker's own warnings, one point each: 1 Warning, 2 Critical, 3 Serious, 4 suspended (owner's decision, 2026-12-13). */
 export function MyWarnings() {
   const { user } = useSession();
   const [data, setData] = useState(null);
@@ -15,27 +15,27 @@ export function MyWarnings() {
     let live = true;
     api.team.myWarnings(user).then(
       (d) => live && setData(d),
-      () => live && setData({ limit: 3, items: [] }),
+      () => live && setData({ limit: WARNING_LIMIT, items: [] }),
     );
     return () => {
       live = false;
     };
   }, [user]);
   if (!data) return null;
-  const active = data.items.filter((w) => !w.clearedAt);
-  const points = warningPoints(data.items);
+  const count = activeCount(data.items);
+  const stage = warningStage(count);
   return (
     <Card as="section" aria-labelledby="my-warnings" className="mt-8 p-5">
       <h2 id="my-warnings" className="flex items-center gap-2 text-headline-sm">
-        Warnings <Badge tone={points >= WARNING_LIMIT ? "danger" : active.length ? "warning" : "success"}>{active.length} active</Badge>
+        Warnings <Badge tone={count ? stage.tone : "success"}>{count ? stage.label : "None"}</Badge>
         <span className="text-caption-md font-normal text-muted">
-          {points} of {WARNING_LIMIT} points
+          {count} of {WARNING_LIMIT}
         </span>
       </h2>
-      <p className="mt-1 text-caption-md text-muted">A warning counts 1 point, a serious warning 2 and a critical warning 3. At {WARNING_LIMIT} points the administrator decides whether you stay.</p>
-      {points >= WARNING_LIMIT && (
-        <Alert tone="warning" className="mt-3">
-          You have {points} warning points. The administrator will review your work and decide.
+      <p className="mt-1 text-caption-md text-muted">Each warning is one point: 1 is a Warning, 2 a Critical warning, 3 a Serious warning, and the {WARNING_LIMIT}th suspends your account. The administrator can remove warnings.</p>
+      {count === WARNING_LIMIT - 1 && (
+        <Alert tone="danger" className="mt-3">
+          You have a serious warning. One more warning suspends your account.
         </Alert>
       )}
       {data.items.length === 0 ? (
@@ -45,12 +45,12 @@ export function MyWarnings() {
           {data.items.map((w) => (
             <li key={w.id} className="px-3 py-2 text-body-md">
               <p className="flex flex-wrap items-center gap-2 text-ink">
-                <Badge tone={warningLevel(w.level).tone}>{warningLevel(w.level).label}</Badge>
+                <Badge tone={w.clearedAt ? "neutral" : stageById(w.level).tone}>{stageById(w.level).label}</Badge>
                 {w.reason}
               </p>
               <p className="text-caption-md text-muted">
                 {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
-                {w.clearedAt ? ` · cleared by the administrator: ${w.clearReason}` : ""}
+                {w.clearedAt ? ` · removed by the administrator: ${w.clearReason}` : ""}
               </p>
             </li>
           ))}

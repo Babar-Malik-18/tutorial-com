@@ -272,7 +272,7 @@ export function AppShell({ area, children }) {
   const homeHref = area === "student" ? "/" : homePathFor(user);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-viewport">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-control focus:bg-primary focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
@@ -331,7 +331,7 @@ export function AppShell({ area, children }) {
       <div className="flex">
         <aside
           id="desktop-sidebar"
-          className={cn("sticky top-header hidden h-[calc(100vh-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
+          className={cn("sticky top-header hidden h-[calc(100vh/var(--app-zoom)-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
         >
           <SidebarNav area={area} pathname={pathname} mini={collapsed} />
         </aside>
@@ -360,7 +360,7 @@ export function AppShell({ area, children }) {
           </div>
         )}
 
-        <main id="main" className="flex min-h-[calc(100vh-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main" className="flex min-h-[calc(100vh/var(--app-zoom)-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
           <div className="w-full flex-1">{children}</div>
           <SiteFooter />
         </main>

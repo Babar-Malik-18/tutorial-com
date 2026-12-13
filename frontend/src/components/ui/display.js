@@ -12,8 +12,10 @@ export function Card({ as: Tag = "div", className, children, ...props }) {
 const tones = {
   info: "bg-info-bg text-info-fg",
   success: "bg-success-bg text-success-fg",
+  caution: "bg-caution-bg text-caution-fg",
   warning: "bg-warning-bg text-warning-fg",
   danger: "bg-danger-bg text-danger-fg",
+  severe: "bg-severe-bg text-severe-fg",
   neutral: "bg-neutral-bg text-neutral-fg",
   brand: "bg-primary text-white",
 };

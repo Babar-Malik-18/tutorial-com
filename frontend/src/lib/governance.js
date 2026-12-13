@@ -5,36 +5,45 @@
 export const CHECKER_LIMIT = 5;
 export const APPEAL_WINDOW_DAYS = 30;
 
-/** Warnings to a Content Checker, by weight. At WARNING_LIMIT active points the Admin decides to keep or remove them. */
-export const WARNING_LIMIT = 3;
-export const WARNING_LEVELS = Object.freeze([
-  { id: "warning", label: "Warning", points: 1, tone: "warning" },
-  { id: "serious", label: "Serious warning", points: 2, tone: "danger" },
-  { id: "critical", label: "Critical warning", points: 3, tone: "danger" },
+/**
+ * Warnings to a Content Checker (owner's decision, 2026-12-13): every warning is one point, and the active count sets the
+ * stage: 1 Warning (yellow), 2 Critical warning (orange), 3 Serious warning (red); the 4th suspends the Checker (dark red).
+ * Removing a warning lowers the stage; below 4 a warning suspension is lifted.
+ */
+export const WARNING_LIMIT = 4;
+export const WARNING_STAGES = Object.freeze([
+  { id: "none", label: "No warnings", tone: "neutral" },
+  { id: "warning", label: "Warning", tone: "caution" },
+  { id: "critical", label: "Critical warning", tone: "warning" },
+  { id: "serious", label: "Serious warning", tone: "danger" },
+  { id: "suspended", label: "Suspended", tone: "severe" },
 ]);
-export const warningLevel = (id) => WARNING_LEVELS.find((l) => l.id === id) ?? WARNING_LEVELS[0];
-export const warningPoints = (list) => list.filter((w) => !w.clearedAt).reduce((n, w) => n + warningLevel(w.level).points, 0);
+export const warningStage = (count) => WARNING_STAGES[Math.min(Math.max(count ?? 0, 0), WARNING_LIMIT)];
+export const stageById = (id) => WARNING_STAGES.find((s) => s.id === id) ?? WARNING_STAGES[1];
+export const activeCount = (list) => list.filter((w) => !w.clearedAt).length;
 
 /**
- * Reported content reaches the Admin after more than 5 unreviewed reports and is sorted by severity:
- * Warning (more than 5), Serious (more than 50), Critical (more than 1000). Mostly severe reasons raise it one level.
+ * Reported content reaches the Admin at 5 unreviewed reports, in lists by count (owner's decision, 2026-12-13):
+ * Warning (5 or more, yellow), Critical (50 or more, orange), Serious (100 or more, red).
  */
 export const SEVERITY = Object.freeze([
-  { id: "critical", label: "Critical", over: 1000, tone: "danger" },
-  { id: "serious", label: "Serious", over: 50, tone: "danger" },
-  { id: "warning", label: "Warning", over: 5, tone: "warning" },
+  { id: "serious", label: "Serious", atLeast: 100, tone: "danger" },
+  { id: "critical", label: "Critical", atLeast: 50, tone: "warning" },
+  { id: "warning", label: "Warning", atLeast: 5, tone: "caution" },
 ]);
 export const REPORT_THRESHOLD = 5;
-const LEVEL_ORDER = ["warning", "serious", "critical"];
-const SEVERE_REASONS = ["hateful", "dangerous", "sexual"];
+const LEVEL_ORDER = ["warning", "critical", "serious"];
 export const severityLabel = (id) => SEVERITY.find((s) => s.id === id) ?? null;
-export function severityOf(pending, reasons = {}) {
-  const base = SEVERITY.find((s) => pending > s.over)?.id ?? null;
-  if (!base) return null;
-  const severe = SEVERE_REASONS.reduce((n, r) => n + (reasons[r] ?? 0), 0);
-  return pending > 0 && severe * 2 >= pending ? LEVEL_ORDER[Math.min(2, LEVEL_ORDER.indexOf(base) + 1)] : base;
-}
+export const severityOf = (pending) => SEVERITY.find((s) => pending >= s.atLeast)?.id ?? null;
 export const severityRank = (id) => LEVEL_ORDER.indexOf(id);
+
+/** A Content Checker's opinion on a reported item the Admin forwarded; the Admin still decides. */
+export const OPINIONS = Object.freeze([
+  { id: "allow", label: "Allow it" },
+  { id: "warn", label: "Warn the Tutor" },
+  { id: "remove", label: "Remove it" },
+]);
+export const opinionLabel = (id) => OPINIONS.find((o) => o.id === id)?.label ?? id;
 
 export const REPORT_REASONS = Object.freeze([
   { id: "wrong", label: "Wrong or misleading information" },

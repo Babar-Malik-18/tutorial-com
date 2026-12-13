@@ -143,10 +143,31 @@ export function RateCourse({ course, user }) {
   );
 }
 
-/** Every rating with its private comment: for the course's Tutor and the Admins. */
+/** Every rating with its private comment: for the course's Tutor and the Admins. An Admin can delete a comment (the rating stays). */
 export function CourseReviewsModal({ courseId, actor, onClose }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [deleting, setDeleting] = useState(null); // the review whose comment is being deleted
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const isAdmin = Boolean(actor?.roles?.includes("admin"));
+  const removeComment = async () => {
+    if (reason.trim().length < 5) return setError("Give a reason of at least 5 characters.");
+    setBusy(true);
+    setError(null);
+    try {
+      await api.courseReviews.deleteComment(actor, courseId, deleting.id, reason.trim());
+      setData(await api.courseReviews.list(actor, courseId));
+      setNotice(`${deleting.name || "The learner"}'s comment was deleted. Their rating still counts, and they were told why.`);
+      setDeleting(null);
+      setReason("");
+    } catch (e) {
+      setError(e.details?.reason ?? e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
   useEffect(() => {
     if (!courseId) return undefined;
     let live = true;
@@ -160,14 +181,15 @@ export function CourseReviewsModal({ courseId, actor, onClose }) {
   }, [courseId, actor]);
   if (!courseId) return <Modal open={false} onClose={onClose} title="Ratings" />;
   return (
-    <Modal open size="lg" onClose={onClose} title={data ? `Ratings: ${data.title}` : "Ratings"} description="Comments are private: only the Tutor and the administrators read them.">
-      {error ? (
+    <Modal open size="lg" onClose={onClose} title={data ? `Ratings: ${data.title}` : "Ratings"} description={isAdmin ? "Comments are private to the Tutor and the administrators. You can delete a comment that breaks the rules; the rating stays." : "Comments are private: only the Tutor and the administrators read them."}>
+      {error && !data ? (
         <Alert tone="danger">{error}</Alert>
       ) : !data ? (
         <Skeleton className="h-32 w-full" />
       ) : (
         <div className="flex flex-col gap-4">
           <StarRating rating={data} />
+          {notice && <Alert tone="success">{notice}</Alert>}
           <ol className="flex flex-col gap-1" aria-label="Ratings by stars">
             {[5, 4, 3, 2, 1].map((n) => {
               const count = data.distribution[n - 1] ?? 0;
@@ -192,8 +214,28 @@ export function CourseReviewsModal({ courseId, actor, onClose }) {
                     {r.name || "A learner"} <span className="text-warning-fg">{"★".repeat(r.rating)}</span>
                     <span className="sr-only">{r.rating} stars</span>
                   </p>
-                  {r.comment ? <p className="text-body">{r.comment}</p> : <p className="text-caption-md text-muted">No comment.</p>}
-                  <p className="text-caption-md text-muted">{formatDate(r.updatedAt)}</p>
+                  {r.comment ? <p className="text-body">{r.comment}</p> : <p className="text-caption-md text-muted">{r.commentRemoved ? "Comment deleted by an administrator." : "No comment."}</p>}
+                  <p className="flex flex-wrap items-center gap-2 text-caption-md text-muted">
+                    {formatDate(r.updatedAt)}
+                    {isAdmin && r.comment && deleting?.id !== r.id && (
+                      <button type="button" className="font-semibold text-danger underline-offset-2 hover:underline" onClick={() => (setDeleting(r), setReason(""), setError(null))} aria-label={`Delete the comment by ${r.name || "a learner"}`}>
+                        Delete comment
+                      </button>
+                    )}
+                  </p>
+                  {deleting?.id === r.id && (
+                    <div className="mt-2 flex flex-col gap-2 rounded-control border border-line bg-neutral-bg p-3">
+                      <TextAreaField label="Reason (the learner reads it)" required rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} error={error} />
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="danger" loading={busy} onClick={removeComment}>
+                          Delete comment
+                        </Button>
+                        <Button size="sm" variant="secondary" onClick={() => setDeleting(null)}>
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

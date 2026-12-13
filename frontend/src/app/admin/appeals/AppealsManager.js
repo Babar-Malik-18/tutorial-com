@@ -8,6 +8,13 @@ import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { TextAreaField } from "@/components/ui/Field";
+import { Tabs } from "@/components/ui/interactive";
+
+const TABS = [
+  { id: "all", label: "All" },
+  { id: "1", label: "1st appeal" },
+  { id: "2", label: "2nd appeal" },
+];
 
 /**
  * Tutors' appeals against an Admin's removal (owner's decisions, 2026-12-13; no super admin). The Admin decides: restore
@@ -19,6 +26,7 @@ export function AppealsManager() {
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [tab, setTab] = useState("all");
 
   const load = useCallback(async () => {
     try {
@@ -38,9 +46,10 @@ export function AppealsManager() {
     };
   }, [user]);
 
+  const shown = (items ?? []).filter((a) => tab === "all" || String(a.number) === tab);
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Appeals" description="Tutors asking for removed content to come back. Read the removal reason and the appeal, then decide with a reason." />
+      <PageHeader title="Appeals" description="Tutors asking for removed content to come back: a 1st appeal within 30 days of the removal, and a 2nd (last) one 30 days after a rejection. Read the removal reason and the appeal, then decide with a reason." />
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
@@ -51,13 +60,15 @@ export function AppealsManager() {
           {error}
         </Alert>
       )}
+      <Tabs label="Appeal" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ ...t, count: items ? items.filter((a) => t.id === "all" || String(a.number) === t.id).length : undefined }))} className="mb-4" />
+      <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
       {!items && !error ? (
         <Skeleton className="h-48 w-full rounded-card" />
-      ) : items?.length === 0 ? (
-        <EmptyState icon={Scale} title="No appeals waiting" description="When a Tutor appeals a removal, it shows here." />
+      ) : shown.length === 0 ? (
+        <EmptyState icon={Scale} title="No appeals waiting" description={tab === "2" ? "Second appeals come 30 days after a first appeal was rejected." : "When a Tutor appeals a removal, it shows here."} />
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Appeals">
-          {items?.map((a) => (
+          {shown.map((a) => (
             <li key={a.id}>
               <AppealCard
                 appeal={a}
@@ -71,6 +82,7 @@ export function AppealsManager() {
           ))}
         </ul>
       )}
+      </div>
     </div>
   );
 }

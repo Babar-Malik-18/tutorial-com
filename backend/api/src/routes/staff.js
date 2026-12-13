@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Activity, AuthToken, Content, Session, StaffRequest, User, Warning } from "../models/index.js";
-import { WARNING_LEVELS, WARNING_LIMIT, activeWarnings } from "../lib/staff.js";
+import { WARNING_LIMIT, activeWarnings, liftWarningSuspension, noWarnings } from "../lib/staff.js";
 import { authenticate, publicUser, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -17,6 +17,7 @@ import { hashPassword } from "../lib/security.js";
  */
 const MAX_SALARY_MINOR = 100_000_00; // $100,000 a month: a sanity limit, not a policy
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
+const warningParam = z.object({ warningId: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown warning.") });
 const password = z.string().superRefine((value, ctx) => {
   const issues = passwordIssues(value);
   if (issues.length) ctx.addIssue({ code: "custom", message: `Password needs ${issues.join(", ")}.` });
@@ -75,7 +76,7 @@ async function staffView(u) {
     Activity.countDocuments({ userId: u._id, createdAt: { $gte: since } }),
     Activity.findOne({ userId: u._id }).sort({ createdAt: -1 }).select("createdAt"),
     Session.findOne({ userId: u._id }).sort({ updatedAt: -1 }).select("updatedAt"),
-    activeWarnings([u._id]).then((m) => m.get(String(u._id)) ?? { count: 0, points: 0 }),
+    activeWarnings([u._id]).then((m) => m.get(String(u._id)) ?? noWarnings),
   ]);
   const last = [lastAction?.createdAt, lastSession?.updatedAt].filter(Boolean).sort((a, b) => b - a)[0];
   return {
@@ -86,7 +87,7 @@ async function staffView(u) {
     suspendReason: u.suspendReason || "",
     removedAt: iso(u.staffRemovedAt),
     salaryMinor: u.salaryMinor ?? null,
-    stats: { assigned, reviewed, actions30, lastActiveAt: iso(last), warnings: warnings.count, warningPoints: warnings.points, needsDecision: warnings.points >= WARNING_LIMIT },
+    stats: { assigned, reviewed, actions30, lastActiveAt: iso(last), warnings: warnings.count, warningStage: warnings.stage, warningSuspended: Boolean(u.warningSuspended) },
   };
 }
 
@@ -99,7 +100,7 @@ export function staffRouter({ config }) {
     handler(async (_req, res) => {
       // Content Checkers, current and removed. Admin accounts are not managed here.
       const staff = await User.find({ roles: { $ne: "admin" }, $or: [{ roles: "checker" }, { staffRemovedAt: { $ne: null } }] }).sort({ createdAt: 1 });
-      ok(res, { staff: await Promise.all(staff.map(staffView)), warningLevels: WARNING_LEVELS, warningLimit: WARNING_LIMIT });
+      ok(res, { staff: await Promise.all(staff.map(staffView)), warningLimit: WARNING_LIMIT });
     }),
   );
 
@@ -146,7 +147,7 @@ export function staffRouter({ config }) {
     }),
   );
 
-  /** The Admin keeps a warned Checker: active warnings are cleared, with the reason recorded. */
+  /** The Admin clears every active warning of a Checker, with the reason recorded; a warning suspension is lifted. */
   router.post(
     "/:id/warnings/clear",
     requireCsrf,
@@ -155,9 +156,27 @@ export function staffRouter({ config }) {
       const user = await target(req);
       const { modifiedCount } = await Warning.updateMany({ checkerId: user._id, clearedAt: null }, { clearedAt: new Date(), clearedBy: req.user._id, clearReason: why });
       if (!modifiedCount) throw new ApiError(409, "CONFLICT", "There are no active warnings to clear.");
+      const lifted = await liftWarningSuspension(user);
       await recordActivity(req.user._id, `Cleared ${modifiedCount} warning(s) for ${user.name}: ${why}`);
-      await notify(user._id, { category: "account", title: "An administrator cleared your warnings", body: why, href: "/checker" });
-      ok(res, { member: await staffView(user) });
+      await notify(user._id, { category: "account", title: lifted ? "An administrator cleared your warnings and lifted your suspension" : "An administrator cleared your warnings", body: why, href: lifted ? "/login" : "/checker", email: lifted });
+      ok(res, { member: await staffView(await User.findById(user._id)) });
+    }),
+  );
+
+  /** The Admin removes one warning: the stage goes down one step (4 → Serious → Critical → Warning → none). */
+  router.post(
+    "/:id/warnings/:warningId/remove",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { reason: why } = parse(clearBody, req.body);
+      const { warningId } = parse(warningParam, req.params);
+      const user = await target(req);
+      const done = await Warning.findOneAndUpdate({ _id: warningId, checkerId: user._id, clearedAt: null }, { clearedAt: new Date(), clearedBy: req.user._id, clearReason: why }, { returnDocument: "after" });
+      if (!done) throw new ApiError(409, "CONFLICT", "This warning was already removed.");
+      const lifted = await liftWarningSuspension(user);
+      await recordActivity(req.user._id, `Removed a warning from ${user.name}: ${why}`);
+      await notify(user._id, { category: "account", title: lifted ? "A warning was removed and your suspension was lifted" : "An administrator removed one of your warnings", body: why, href: lifted ? "/login" : "/checker", email: lifted });
+      ok(res, { member: await staffView(await User.findById(user._id)) });
     }),
   );
 
@@ -258,7 +277,9 @@ export function staffRouter({ config }) {
     handler(async (req, res) => {
       const user = await target(req);
       if (!user.staffRemovedAt && !user.suspendedAt) throw new ApiError(409, "CONFLICT", "This person is already active.");
-      const updated = await User.findOneAndUpdate({ _id: user._id }, { staffRemovedAt: null, suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
+      const { count } = (await activeWarnings([user._id])).get(String(user._id)) ?? noWarnings;
+      if (count >= WARNING_LIMIT) throw new ApiError(409, "CONFLICT", `This Checker has ${count} active warnings. Remove at least one warning first.`);
+      const updated = await User.findOneAndUpdate({ _id: user._id }, { staffRemovedAt: null, suspendedAt: null, suspendReason: "", warningSuspended: false }, { returnDocument: "after" });
       await recordActivity(req.user._id, `Restored ${user.name} to staff`);
       await notify(user._id, { category: "account", title: "Your Tutorial.com staff account is active again", href: "/login", email: true });
       ok(res, { member: await staffView(updated) });

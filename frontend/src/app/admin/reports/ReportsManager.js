@@ -4,22 +4,22 @@ import { useCallback, useEffect, useState } from "react";
 import { Flag } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { SEVERITY, reasonLabel, severityLabel } from "@/lib/governance";
+import { SEVERITY, opinionLabel, reasonLabel, severityLabel } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
-import { TextAreaField } from "@/components/ui/Field";
+import { SelectField, TextAreaField } from "@/components/ui/Field";
 import { Modal, Tabs } from "@/components/ui/interactive";
 
 const publicHref = (item) => (item.type === "Course" ? `/courses/${item.contentId}` : `/videos/${item.contentId}`);
 const ACTION_TEXT = { allowed: "allowed it", warned: "warned the Tutor", removed: "removed it" };
-const TABS = [{ id: "all", label: "All" }, ...SEVERITY.map((s) => ({ id: s.id, label: s.label }))];
+const TABS = [{ id: "all", label: "All" }, ...SEVERITY.toReversed().map((s) => ({ id: s.id, label: `${s.label} (${s.atLeast}+)` }))];
 
 /**
  * Reported content, like YouTube (owner's decisions, 2026-12-13; there is no super admin: the Admin decides).
- * Items with more than 5 unreviewed reports, by severity: Warning (more than 5), Serious (more than 50) and Critical
- * (more than 1000); mostly hateful, dangerous or sexual reports raise an item one level. The Admin allows it, warns the
- * Tutor (it stays up) or removes it, always with a reason; the Tutor can appeal a removal twice.
+ * Items with 5 or more unreviewed reports, in lists: Warning (5+, yellow), Critical (50+, orange) and Serious (100+, red),
+ * plus All. The Admin may ask a Content Checker for an opinion, then allows it, warns the Tutor (it stays up) or removes
+ * it, always with a reason; the Tutor can appeal a removal twice.
  */
 export function ReportsManager() {
   const { user } = useSession();
@@ -58,7 +58,7 @@ export function ReportsManager() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Reports" description="Content reported more than 5 times, most severe first: Warning (over 5 reports), Serious (over 50) and Critical (over 1000). Mostly hateful, dangerous or sexual reports raise an item one level. Allow it, warn the Tutor or remove it, with a reason." />
+      <PageHeader title="Reports" description="Content reported 5 or more times, most severe first: Warning (5+ reports), Critical (50+) and Serious (100+). Ask a Content Checker for an opinion if you like, then allow it, warn the Tutor or remove it, with a reason." />
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
@@ -74,7 +74,7 @@ export function ReportsManager() {
         {!data && !error ? (
           <Skeleton className="h-48 w-full rounded-card" />
         ) : items.length === 0 ? (
-          <EmptyState icon={Flag} title="Nothing to review" description={tab === "all" ? "No content has more than 5 new reports right now." : `No ${severityLabel(tab)?.label.toLowerCase()} reports right now.`} />
+          <EmptyState icon={Flag} title="Nothing to review" description={tab === "all" ? "No content has 5 or more new reports right now." : `No ${severityLabel(tab)?.label.toLowerCase()} reports right now.`} />
         ) : (
           <ul className="flex flex-col gap-3" aria-label="Reported content">
             {items.map((item) => {
@@ -94,11 +94,22 @@ export function ReportsManager() {
                       </p>
                       <p className="mt-1 flex flex-wrap gap-1">
                         {Object.entries(item.reasons).map(([reason, n]) => (
-                          <Badge key={reason} tone="warning">
+                          <Badge key={reason} tone="neutral">
                             {reasonLabel(reason)}: {n}
                           </Badge>
                         ))}
                       </p>
+                      {item.forwardedTo && (
+                        <p className="mt-1 text-caption-md text-body">
+                          {item.opinion ? (
+                            <>
+                              <strong>{item.forwardedTo.name}</strong> recommends: <strong>{opinionLabel(item.opinion.recommendation)}</strong>. {item.opinion.note}
+                            </>
+                          ) : (
+                            <>Waiting for {item.forwardedTo.name}&apos;s opinion (asked {formatTimeAgo(item.forwardedAt)}).</>
+                          )}
+                        </p>
+                      )}
                       {item.lastAction && (
                         <p className="mt-1 text-caption-md text-muted">
                           Last time the administrator {ACTION_TEXT[item.lastAction] ?? item.lastAction} ({formatDate(item.lastActionAt)}): {item.lastActionReason}
@@ -122,6 +133,9 @@ export function ReportsManager() {
 
 function CaseModal({ id, actor, onClose, onDone }) {
   const [detail, setDetail] = useState(null);
+  const [checkers, setCheckers] = useState([]);
+  const [checkerId, setCheckerId] = useState("");
+  const [note, setNote] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -131,6 +145,10 @@ function CaseModal({ id, actor, onClose, onDone }) {
     api.moderation.caseDetail(actor, id).then(
       (d) => live && setDetail(d),
       (e) => live && setError(e.message),
+    );
+    api.team.listCheckers(actor).then(
+      (d) => live && setCheckers(d.items.filter((c) => !c.suspended)),
+      () => {},
     );
     return () => {
       live = false;
@@ -151,6 +169,18 @@ function CaseModal({ id, actor, onClose, onDone }) {
     }
   };
   const level = detail ? severityLabel(detail.level) : null;
+  const forward = async () => {
+    if (!checkerId) return setError("Choose a Content Checker.");
+    setBusy("forward");
+    setError(null);
+    try {
+      const updated = await api.moderation.forward(actor, id, { checkerId, note: note.trim() });
+      onDone(`Sent to ${updated?.forwardedTo?.name ?? "the Content Checker"} for an opinion. You still decide.`);
+    } catch (e) {
+      setError(e.details?.checkerId ?? e.message);
+      setBusy(null);
+    }
+  };
 
   return (
     <Modal open size="lg" onClose={onClose} title={detail ? `Reports: ${detail.title}` : "Reports"} description={detail ? `${detail.pending} new reports, ${detail.total} in total. Reporters stay anonymous.` : undefined}>
@@ -166,6 +196,11 @@ function CaseModal({ id, actor, onClose, onDone }) {
                 Open the content
               </Button>
             </div>
+            {detail.forwardedTo && (
+              <Alert tone={detail.opinion ? "info" : "warning"} title={detail.opinion ? `${detail.forwardedTo.name} recommends: ${opinionLabel(detail.opinion.recommendation)}` : `Waiting for ${detail.forwardedTo.name}`}>
+                {detail.opinion ? detail.opinion.note : "You asked this Content Checker for an opinion. You can still decide now."}
+              </Alert>
+            )}
             <ol className="max-h-64 divide-y divide-line overflow-y-auto rounded-control border border-line" aria-label="Recent reports">
               {detail.reports.length === 0 && <li className="px-3 py-2 text-body-md text-muted">No new reports since the last decision.</li>}
               {detail.reports.map((r) => (
@@ -179,6 +214,16 @@ function CaseModal({ id, actor, onClose, onDone }) {
                 </li>
               ))}
             </ol>
+            <details className="rounded-control border border-line px-3 py-2">
+              <summary className="cursor-pointer text-body-md font-semibold text-ink">Ask a Content Checker for an opinion</summary>
+              <div className="mt-3 flex flex-col gap-3">
+                <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={[{ value: "", label: "Choose…" }, ...checkers.map((c) => ({ value: c.id, label: `${c.name} (${c.load} reviewing)` }))]} />
+                <TextAreaField label="Note for the Checker (optional)" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+                <Button variant="secondary" className="self-start" loading={busy === "forward"} onClick={forward}>
+                  Forward to Checker
+                </Button>
+              </div>
+            </details>
             <div className="flex flex-col gap-3 border-t border-line pt-4">
               <TextAreaField label="Reason for your decision" required rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="Required. When you warn the Tutor or remove the content, the Tutor reads this reason; a removal can be appealed." />
               <div className="flex flex-wrap gap-2">

@@ -138,7 +138,13 @@ describe("public catalog (M8-FE-1/3/4/6, M5-FE-1)", () => {
     expect(await titles("price=paid")).toEqual(["Paid JS"]);
     expect(await titles("category=javascript&price=free")).toEqual([]);
     expect(await titles("category=&level=&price=&sort=")).toHaveLength(2); // empty filters mean "any"
-    for (const bad of ["category=cooking", "level=Expert", "price=cheap", "sort=rating"]) await anon.get(`/catalog/courses?${bad}`).expect(400);
+    // YouTube-like filters (2026-12-13): upload date, length and sort by rating.
+    expect(await titles("uploaded=today")).toHaveLength(2);
+    expect(await titles("uploaded=hour&sort=rating")).toHaveLength(2);
+    const lengths = (await anon.get("/catalog/courses").expect(200)).body.data.items.map((c) => c.durationSec);
+    const bucket = (sec) => (sec < 240 ? "short" : sec < 1200 ? "medium" : "long");
+    for (const d of ["short", "medium", "long"]) expect(await titles(`duration=${d}`)).toHaveLength(lengths.filter((sec) => bucket(sec) === d).length);
+    for (const bad of ["category=cooking", "level=Expert", "price=cheap", "sort=cheapest", "uploaded=decade", "duration=huge"]) await anon.get(`/catalog/courses?${bad}`).expect(400);
     await anon.get(`/catalog/courses?q=${"x".repeat(101)}`).expect(400);
   });
 

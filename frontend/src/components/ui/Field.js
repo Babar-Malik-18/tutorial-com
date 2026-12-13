@@ -105,7 +105,7 @@ export function RadioCards({ legend, name, value, onChange, options, error, clas
       <legend className="mb-1.5 text-body-md font-medium text-ink">
         {legend} <span className="text-danger">*</span>
       </legend>
-      <div className={cn("grid gap-3", columns === 2 && "sm:grid-cols-2")}>
+      <div className={cn("grid gap-3", columns === 2 && "sm:grid-cols-2", columns === 3 && "sm:grid-cols-3")}>
         {options.map(({ value: optionValue, label, description, icon: Icon }) => {
           const checked = value === optionValue;
           return (

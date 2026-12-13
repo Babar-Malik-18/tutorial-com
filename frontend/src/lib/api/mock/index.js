@@ -32,7 +32,11 @@ const SORTS = {
   relevance: (a, b) => b.trendingScore - a.trendingScore,
   "most-viewed": (a, b) => b.views - a.views,
   newest: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  rating: (a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0) || b.views - a.views,
 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const UPLOADED = { hour: DAY_MS / 24, today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS, year: 365 * DAY_MS };
+const DURATIONS = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] };
 
 function matchesQuery(course, q) {
   if (!q) return true;
@@ -64,9 +68,13 @@ export const catalog = {
   getCourse: (id) => courses.find((c) => c.id === id) ?? null,
   listCourseIds: () => courses.map((c) => c.id),
   /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
-  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance" } = {}) {
+  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance", uploaded = "", duration = "" } = {}) {
+    const [minSec, maxSec] = DURATIONS[duration] ?? [0, Infinity];
+    const since = UPLOADED[uploaded] ? Date.now() - UPLOADED[uploaded] : 0;
     return courses
       .filter((c) => matchesQuery(c, q))
+      .filter((c) => !since || Date.parse(c.publishedAt ?? c.updatedAt) >= since)
+      .filter((c) => (c.durationSec ?? 0) >= minSec && (c.durationSec ?? 0) < maxSec)
       .filter((c) => !category || c.categoryId === category)
       .filter((c) => !level || c.level === level)
       .filter((c) => (price === "free" ? c.priceMinor === 0 : price === "paid" ? c.priceMinor > 0 : true))
@@ -798,7 +806,26 @@ const finance = createFinanceApi({
   notify,
   activity: account.activity,
 });
-export const { withdrawals, users } = finance;
+export const { withdrawals } = finance;
+/** Tutors' reach for the Admin's list: learners across their courses (the "followers" sort; no follow feature exists). */
+const reachCache = new WeakMap();
+export const users = {
+  ...finance.users,
+  list(actor) {
+    const base = finance.users.list(actor);
+    if (!reachCache.has(base)) {
+      reachCache.set(
+        base,
+        base.map((u) => {
+          if (!u.tutorId) return u;
+          const mine = catalog.listByTutor(u.tutorId);
+          return { ...u, learners: mine.reduce((n, c) => n + (c.enrolledCount ?? 0), 0), courses: mine.length };
+        }),
+      );
+    }
+    return reachCache.get(base);
+  },
+};
 export const engage = createEngageApi({ allUsers });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { available: true, ...checkoutApi, ...finance.payments };
@@ -829,9 +856,33 @@ export const analytics = {
 /** Staff management for the Admin (Content Checker accounts). */
 const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
 export const { team, moderation, courseReviews } = governance;
+/** Rankings by weighted rating (IMDb formula, m = 5): the demo uses this browser's ratings. Mirrors GET /admin/rankings. */
+const RANK_MIN_VOTES = 5;
+export const rankings = {
+  async list() {
+    const all = catalog.listCourses({});
+    const rows = all.map((c) => ({ c, r: courseReviews.summary(c.id) }));
+    const votes = rows.reduce((n, x) => n + x.r.count, 0);
+    const mean = votes ? rows.reduce((n, x) => n + x.r.average * x.r.count, 0) / votes : 0;
+    const weighted = (avg, v) => (v ? (v / (v + RANK_MIN_VOTES)) * avg + (RANK_MIN_VOTES / (v + RANK_MIN_VOTES)) * mean : 0);
+    const round = (n) => Math.round(n * 100) / 100;
+    const courses = rows
+      .map(({ c, r }) => ({ id: c.id, title: c.title, tutorName: c.tutor?.name ?? "", tutorId: c.tutorId, average: r.average, ratings: r.count, score: round(weighted(r.average, r.count)), learners: c.enrolledCount ?? 0, views: c.views ?? 0, categoryId: c.categoryId ?? null, level: c.level ?? null, priceMinor: c.priceMinor ?? 0, publishedAt: c.publishedAt ?? null }))
+      .toSorted((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+    const byTutor = new Map();
+    for (const c of courses) {
+      const t = byTutor.get(c.tutorId) ?? { id: c.tutorId, name: c.tutorName, courses: 0, ratings: 0, sum: 0, learners: 0, views: 0, best: null };
+      byTutor.set(c.tutorId, { ...t, courses: t.courses + 1, ratings: t.ratings + c.ratings, sum: t.sum + c.average * c.ratings, learners: t.learners + c.learners, views: t.views + c.views, best: t.best ?? c.title });
+    }
+    const tutors = [...byTutor.values()]
+      .map(({ sum, ...t }) => ({ ...t, average: t.ratings ? round(sum / t.ratings) : 0, score: round(weighted(t.ratings ? sum / t.ratings : 0, t.ratings)) }))
+      .toSorted((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+    return { minVotes: RANK_MIN_VOTES, mean: round(mean), courses: courses.map((c, i) => ({ rank: i + 1, ...c })), tutors: tutors.map((t, i) => ({ rank: i + 1, ...t })) };
+  },
+};
 export const staff = {
   ...createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions(), notify, warningCount: (id) => governance.staffExtras.warningCount(id) }),
   ...governance.staffExtras,
 };
 
-export const mockApi = { staff, team, moderation, courseReviews, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

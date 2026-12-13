@@ -41,6 +41,7 @@ async function signIn(email) {
     post: (p, b) => agent.post(`/api/v1${p}`).set("x-csrf-token", csrf).send(b ?? {}),
     put: (p, b) => agent.put(`/api/v1${p}`).set("x-csrf-token", csrf).send(b ?? {}),
     patch: (p, b) => agent.patch(`/api/v1${p}`).set("x-csrf-token", csrf).send(b ?? {}),
+    del: (p, b) => agent.delete(`/api/v1${p}`).set("x-csrf-token", csrf).send(b ?? {}),
   };
 }
 const course = (owner, extra = {}) =>
@@ -85,7 +86,7 @@ describe("staff credentials and requests", () => {
 });
 
 describe("Checkers: workload limit and warnings", () => {
-  it("a Checker takes at most 5 items; Admins give warnings by level; 3 points ask the Admin to decide", async () => {
+  it("a Checker takes at most 5 items; each warning is a point: Warning, Critical, Serious, then suspension at 4", async () => {
     const adminUser = await makeUser("admin@example.com", ["admin"]);
     const tutor = await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
     const busy = await makeUser("busy@example.com", ["checker"]);
@@ -100,27 +101,39 @@ describe("Checkers: workload limit and warnings", () => {
     await admin.post(`/reviews/${items[5]._id}/assign`, { checkerId: String(free._id) }).expect(200);
 
     await admin.post(`/team/checkers/${busy._id}/warnings`, { reason: "short" }).expect(400);
-    await admin.post(`/team/checkers/${busy._id}/warnings`, { level: "mild", reason: "Missed the review deadline" }).expect(400);
-    let res = await admin.post(`/team/checkers/${busy._id}/warnings`, { reason: "Missed the review deadline" }).expect(201);
-    expect(res.body.data).toMatchObject({ warnings: 1, warningPoints: 1, needsDecision: false });
-    res = await admin.post(`/team/checkers/${busy._id}/warnings`, { level: "serious", reason: "Approved content with copied lessons" }).expect(201);
-    expect(res.body.data).toMatchObject({ warnings: 2, warningPoints: 3, needsDecision: true });
-    expect(await Notification.exists({ userId: adminUser._id, title: /3 warning points/ })).toBeTruthy();
+    const give = (why) => admin.post(`/team/checkers/${busy._id}/warnings`, { reason: why });
+    expect((await give("Missed the review deadline").expect(201)).body.data).toMatchObject({ warnings: 1, warningStage: "warning", suspended: false });
+    expect((await give("Approved content with copied lessons").expect(201)).body.data).toMatchObject({ warnings: 2, warningStage: "critical" });
+    expect((await give("Ignored the review criteria again").expect(201)).body.data).toMatchObject({ warnings: 3, warningStage: "serious" });
     expect(await Notification.exists({ userId: busy._id, title: /serious warning/ })).toBeTruthy();
-    const mine = (await (await signIn("busy@example.com")).get("/team/warnings/mine").expect(200)).body.data.items;
-    expect(mine.map((w) => w.level)).toEqual(["serious", "warning"]);
-    expect((await admin.get("/team/checkers").expect(200)).body.data.items.find((c) => c.name === "busy")).toMatchObject({ warnings: 2, warningPoints: 3, needsDecision: true });
-    expect((await admin.get("/admin/staff").expect(200)).body.data.staff.find((m) => m.email === "busy@example.com").stats).toMatchObject({ warnings: 2, warningPoints: 3, needsDecision: true });
+    const busyAgent = await signIn("busy@example.com");
+    expect((await busyAgent.get("/team/warnings/mine").expect(200)).body.data.items.map((w) => w.level)).toEqual(["serious", "critical", "warning"]);
+    // The 4th warning suspends the Checker: signed out, and their reviews go back to Submitted.
+    expect((await give("Shared a Tutor's private files").expect(201)).body.data).toMatchObject({ warnings: 4, warningStage: "suspended", suspended: true });
+    await busyAgent.get("/team/warnings/mine").expect(401);
+    expect(await Content.countDocuments({ checkerId: busy._id, status: "WithChecker" })).toBe(0);
+    expect(await Notification.exists({ userId: adminUser._id, title: /suspended after 4 warnings/ })).toBeTruthy();
+    await give("One more for good measure").expect(409);
+    let member = (await admin.get("/admin/staff").expect(200)).body.data.staff.find((m) => m.email === "busy@example.com");
+    expect(member.suspendedAt).toBeTruthy();
+    expect(member.stats).toMatchObject({ warnings: 4, warningStage: "suspended", warningSuspended: true });
+    await admin.post(`/admin/staff/${busy._id}/restore`).expect(409); // remove a warning first
+    // Removing one warning lowers the stage to Serious and lifts the suspension.
+    const items4 = (await admin.get(`/admin/staff/${busy._id}/warnings`).expect(200)).body.data.items;
+    await admin.post(`/admin/staff/${busy._id}/warnings/${items4[0].id}/remove`, { reason: "x" }).expect(400);
+    member = (await admin.post(`/admin/staff/${busy._id}/warnings/${items4[0].id}/remove`, { reason: "The last report was a mistake" }).expect(200)).body.data.member;
+    expect(member.suspendedAt).toBeNull();
+    expect(member.stats).toMatchObject({ warnings: 3, warningStage: "serious", warningSuspended: false });
+    await admin.post(`/admin/staff/${busy._id}/warnings/${items4[0].id}/remove`, { reason: "The last report was a mistake" }).expect(409);
+    await signIn("busy@example.com");
+    expect((await admin.get("/team/checkers").expect(200)).body.data.items.find((c) => c.name === "busy")).toMatchObject({ warnings: 3, warningStage: "serious" });
     await admin.post(`/admin/staff/${busy._id}/warnings/clear`, { reason: "Talked it through; workload was too high" }).expect(200);
-    expect((await admin.get("/team/checkers").expect(200)).body.data.items.find((c) => c.name === "busy").warnings).toBe(0);
-    // A critical warning alone needs a decision.
-    res = await admin.post(`/team/checkers/${free._id}/warnings`, { level: "critical", reason: "Shared a Tutor's private files" }).expect(201);
-    expect(res.body.data).toMatchObject({ warnings: 1, warningPoints: 3, needsDecision: true });
+    expect((await admin.get("/team/checkers").expect(200)).body.data.items.find((c) => c.name === "busy")).toMatchObject({ warnings: 0, warningStage: "none" });
   });
 });
 
 describe("reports", () => {
-  it("Admins see an item after more than 5 reports, then allow it, warn the Tutor or remove it with a reason", async () => {
+  it("Admins see an item at 5 reports, may ask a Checker, then allow it, warn the Tutor or remove it with a reason", async () => {
     await makeUser("admin@example.com", ["admin"]);
     const tutor = await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
     const c = await course(tutor);
@@ -132,46 +145,61 @@ describe("reports", () => {
     await agents[0].post("/reports", { contentId: String(c._id), lessonId: "l-2", reason: "wrong", details: "Lesson two is outdated" }).expect(201);
     await agents[0].post("/reports", { contentId: String(c._id), lessonId: "l-2", reason: "spam" }).expect(409); // once per lesson
     const admin = await signIn("admin@example.com");
-    for (const a of agents.slice(1, 5)) await a.post("/reports", { contentId: String(c._id), reason: "spam" }).expect(201);
-    expect((await admin.get("/moderation/cases").expect(200)).body.data.items).toHaveLength(0); // 5 is not more than 5
+    for (const a of agents.slice(1, 4)) await a.post("/reports", { contentId: String(c._id), reason: "spam" }).expect(201);
+    expect((await admin.get("/moderation/cases").expect(200)).body.data.items).toHaveLength(0); // 4 is under 5
+    await agents[4].post("/reports", { contentId: String(c._id), reason: "spam" }).expect(201);
     await agents[5].post("/reports", { contentId: String(c._id), reason: "spam" }).expect(201);
     const list = (await admin.get("/moderation/cases").expect(200)).body.data;
-    expect(list.thresholds).toEqual({ critical: 1000, serious: 50, warning: 5 });
-    expect(list.counts).toEqual({ warning: 1, serious: 0, critical: 0 });
+    expect(list.thresholds).toEqual({ serious: 100, critical: 50, warning: 5 });
+    expect(list.counts).toEqual({ warning: 1, critical: 0, serious: 0 });
     const [item] = list.items;
-    expect(item).toMatchObject({ pending: 6, total: 6, level: "warning", reasons: { spam: 5, wrong: 1 } });
-    expect(await Notification.exists({ title: /^Warning: .* reported 6 times/ })).toBeTruthy();
+    expect(item).toMatchObject({ pending: 6, total: 6, level: "warning", reasons: { spam: 5, wrong: 1 }, forwardedTo: null, opinion: null });
+    expect(await Notification.exists({ title: /^Warning: .* reported 5 times/ })).toBeTruthy();
     const detail = (await admin.get(`/moderation/cases/${item.id}`).expect(200)).body.data;
     expect(detail.reports.find((r) => r.reason === "wrong")).toMatchObject({ lessonTitle: "Two", details: "Lesson two is outdated" });
     expect(detail.reports[0].userId).toBeUndefined(); // reporters stay anonymous
     await admin.post(`/moderation/cases/${item.id}/allow`, { reason: "Checked: content is accurate" }).expect(200);
     expect((await admin.get("/moderation/cases").expect(200)).body.data.items).toHaveLength(0);
-    // Reported again, mostly for dangerous content: one level higher.
+    // Reported again: back in the Warning list. The Admin asks a Content Checker for an opinion first.
     for (const a of agents.slice(6, 13)) await a.post("/reports", { contentId: String(c._id), reason: "dangerous" }).expect(201);
     const [again] = (await admin.get("/moderation/cases").expect(200)).body.data.items;
-    expect(again).toMatchObject({ pending: 7, total: 13, level: "serious" });
+    expect(again).toMatchObject({ pending: 7, total: 13, level: "warning" });
+    const checker = await makeUser("checker@example.com", ["checker"]);
+    await admin.post(`/moderation/cases/${item.id}/forward`, { checkerId: String(tutor._id) }).expect(400);
+    const fwd = (await admin.post(`/moderation/cases/${item.id}/forward`, { checkerId: String(checker._id), note: "Is lesson two unsafe?" }).expect(200)).body.data;
+    expect(fwd.forwardedTo).toMatchObject({ id: String(checker._id), name: "checker" });
+    const checkerAgent = await signIn("checker@example.com");
+    await tutorAgent.get("/reports/assigned").expect(403);
+    const assigned = (await checkerAgent.get("/reports/assigned").expect(200)).body.data.items;
+    expect(assigned).toHaveLength(1);
+    expect(assigned[0]).toMatchObject({ title: c.title, forwardNote: "Is lesson two unsafe?" });
+    expect(assigned[0].reports).toHaveLength(7);
+    await checkerAgent.post(`/reports/assigned/${item.id}/opinion`, { recommendation: "ban", note: "Needs a safety note" }).expect(400);
+    await checkerAgent.post(`/reports/assigned/${item.id}/opinion`, { recommendation: "warn", note: "Needs a safety note, not removal" }).expect(200);
+    expect((await admin.get("/moderation/cases").expect(200)).body.data.items[0].opinion).toMatchObject({ recommendation: "warn", note: "Needs a safety note, not removal" });
+    expect(await Notification.exists({ title: /recommends: warn the Tutor/ })).toBeTruthy();
     await admin.post(`/moderation/cases/${item.id}/warn`, { reason: "short" }).expect(400);
     await admin.post(`/moderation/cases/${item.id}/warn`, { reason: "Add a safety note to lesson two" }).expect(200);
     expect(await Notification.exists({ userId: tutor._id, title: /Warning about/ })).toBeTruthy();
     expect(await Content.findById(c._id)).toMatchObject({ status: "Published" });
-    expect(await ModerationCase.findById(item.id)).toMatchObject({ warned: 1, lastAction: "warned", pending: 0 });
+    expect(await ModerationCase.findById(item.id)).toMatchObject({ warned: 1, lastAction: "warned", pending: 0, checkerId: null, opinion: null });
+    expect((await checkerAgent.get("/reports/assigned").expect(200)).body.data.items).toHaveLength(0);
     await admin.post(`/moderation/cases/${item.id}/remove`, { reason: "Copied from another course" }).expect(200);
     expect(await Content.findById(c._id)).toMatchObject({ status: "Removed", removalReason: "Copied from another course" });
     await agents[13].post("/reports", { contentId: String(c._id), reason: "spam" }).expect(404); // no longer public
   });
 
-  it("orders items by severity: over 50 is serious, over 1000 critical", async () => {
+  it("lists items by count: 5+ Warning, 50+ Critical, 100+ Serious", async () => {
     await makeUser("admin@example.com", ["admin"]);
     const tutor = await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
     const [a, b, d] = await Promise.all(["A", "B", "D"].map((t) => course(tutor, { title: t })));
     await ModerationCase.create({ contentId: a._id, total: 8, pending: 8 });
-    await ModerationCase.create({ contentId: b._id, total: 1200, pending: 1001 });
-    await ModerationCase.create({ contentId: d._id, total: 60, pending: 51 });
+    await ModerationCase.create({ contentId: b._id, total: 120, pending: 100 });
+    await ModerationCase.create({ contentId: d._id, total: 60, pending: 50 });
     const admin = await signIn("admin@example.com");
     const data = (await admin.get("/moderation/cases").expect(200)).body.data;
-    expect(data.items.map((i) => [i.title, i.level])).toEqual([["B", "critical"], ["D", "serious"], ["A", "warning"]]);
-    expect(data.counts).toEqual({ warning: 1, serious: 1, critical: 1 });
-    await admin.post(`/moderation/cases/${data.items[0].id}/forward`, { adminId: "x" }).expect(404); // no forwarding any more
+    expect(data.items.map((i) => [i.title, i.level])).toEqual([["B", "serious"], ["D", "critical"], ["A", "warning"]]);
+    expect(data.counts).toEqual({ warning: 1, critical: 1, serious: 1 });
   });
 });
 
@@ -238,8 +266,26 @@ describe("course ratings", () => {
     const forTutor = (await (await signIn("tutor@example.com")).get(`/course-reviews/${c._id}`).expect(200)).body.data;
     expect(forTutor).toMatchObject({ average: 3.5, count: 2, distribution: [0, 0, 1, 1, 0] });
     expect(forTutor.items.map((r) => r.comment)).toContain("Good but short");
-    await (await signIn("admin@example.com")).get(`/course-reviews/${c._id}`).expect(200);
+    const admin = await signIn("admin@example.com");
+    const forAdmin = (await admin.get(`/course-reviews/${c._id}`).expect(200)).body.data;
     await (await signIn("tutor@example.com")).put(`/course-reviews/${c._id}/mine`, { rating: 5 }).expect(403);
     expect(await Report.countDocuments()).toBe(0);
+    // The Admin deletes a comment with a reason: the rating still counts and the learner is told.
+    const withComment = forAdmin.items.find((r) => r.comment === "Good but short");
+    await (await signIn("tutor@example.com")).del(`/course-reviews/${c._id}/comments/${withComment.id}`, { reason: "Off topic" }).expect(403);
+    await admin.del(`/course-reviews/${c._id}/comments/${withComment.id}`, { reason: "no" }).expect(400);
+    await admin.del(`/course-reviews/${c._id}/comments/${withComment.id}`, { reason: "Contains a personal phone number" }).expect(200);
+    await admin.del(`/course-reviews/${c._id}/comments/${withComment.id}`, { reason: "Contains a personal phone number" }).expect(404);
+    const after = (await admin.get(`/course-reviews/${c._id}`).expect(200)).body.data;
+    expect(after).toMatchObject({ average: 3.5, count: 2 });
+    expect(after.items.find((r) => r.id === withComment.id)).toMatchObject({ rating: 3, comment: "", commentRemoved: true });
+    expect(await Notification.exists({ userId: a._id, title: /removed your comment/ })).toBeTruthy();
+    // Rankings and the Tutor's learners (the Admin's "followers" sort).
+    const ranks = (await admin.get("/admin/rankings").expect(200)).body.data;
+    expect(ranks.courses[0]).toMatchObject({ rank: 1, title: "JS Basics", average: 3.5, ratings: 2 });
+    expect(ranks.tutors[0]).toMatchObject({ rank: 1, name: "tutor", courses: 1, ratings: 2, average: 3.5 });
+    await la.get("/admin/rankings").expect(403);
+    const users = (await admin.get("/admin/users").expect(200)).body.data.users;
+    expect(users.find((u) => u.email === "tutor@example.com")).toMatchObject({ learners: 3, courses: 1 });
   });
 });

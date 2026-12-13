@@ -52,6 +52,10 @@
   --color-info-fg: #2563eb;
   --color-success-bg: #dcfce7;
   --color-success-fg: #166534;
+  --color-caution-bg: #fef9c3;
+  --color-caution-fg: #854d0e;
+  --color-severe-bg: #7f1d1d;
+  --color-severe-fg: #ffffff;
   --color-warning-bg: #ffedd5;
   --color-warning-fg: #9a3412;
   --color-danger-bg: #fee2e2;
@@ -73,21 +77,35 @@
 }
 
 /*
- * Desktop and laptop screens (1024px and wider) use a 90% root size: every rem-based token (text, spacing, header,
- * sidebar) shrinks to what the page looked like at 90% browser zoom, which reads better at 100%. It is a percentage, so a
- * reader who raises the browser font size still gets larger text. Phones and tablets keep the full size; wide screens go a
- * step further (81.25%).
+ * Page scale (owner's decision, 2026-12-13): at 100% browser zoom the site looks exactly as it did at 90% browser zoom,
+ * which the owner approved. On laptop and desktop screens the whole page is drawn at 0.9 (CSS zoom, like the browser's own
+ * zoom: text, spacing, borders, images and fixed sizes alike), and the rem density steps below use the same widths the
+ * browser would have seen at 90% (1024 ÷ 0.9 ≈ 922px, 1440 × 0.9 = 1296px). Phones and small tablets keep full size.
+ * --app-zoom lets viewport-height sizes (100vh) fill the screen under the zoom: use the h-viewport utilities or
+ * calc(100vh / var(--app-zoom)).
  */
-@media (min-width: 1024px) {
+:root {
+  --app-zoom: 1;
+}
+@media (min-width: 922px) {
+  :root {
+    --app-zoom: 0.9;
+  }
   html {
+    zoom: 0.9;
     font-size: 90%;
   }
 }
-/* Wide screens (1440px and wider): the owner's preferred density, what the 90% layout looked like at 90% browser zoom. */
-@media (min-width: 1440px) {
+@media (min-width: 1296px) {
   html {
     font-size: 81.25%;
   }
+}
+@utility min-h-viewport {
+  min-height: calc(100vh / var(--app-zoom));
+}
+@utility h-viewport {
+  height: calc(100vh / var(--app-zoom));
 }
 
 @layer base {

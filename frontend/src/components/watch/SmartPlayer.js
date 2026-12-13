@@ -308,7 +308,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       onMouseLeave={() => playing && setActive(false)}
       className={cn(
         "group/player relative overflow-hidden bg-black text-white select-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
-        fullscreen ? "flex h-screen w-screen items-center" : "rounded-card",
+        fullscreen ? "flex h-viewport w-full items-center" : "rounded-card",
         !showControls && "cursor-none",
       )}
     >
@@ -430,7 +430,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       >
         <div className="relative">
           {hover && (
-            <span className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: hover.x }}>
+            <span className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: `${hover.pct}%` }}>
               {formatDuration(hover.time)}
             </span>
           )}
@@ -444,7 +444,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             onMouseMove={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
               const x = clamp(e.clientX - box.left, 0, box.width);
-              setHover({ x, time: (x / box.width) * duration });
+              setHover({ pct: box.width ? (x / box.width) * 100 : 0, time: (x / box.width) * duration });
             }}
             onMouseLeave={() => setHover(null)}
             aria-label="Seek"

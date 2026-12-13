@@ -6,7 +6,7 @@ import { signIn, signOut, watchErrors } from "./helpers";
  * demo adapter. The demo has one Admin, a Content Checker, a Tutor and a Student.
  */
 
-test("a Checker asks the Admin for a new password; the Admin warns by level and decides at 3 points", async ({ page }) => {
+test("a Checker asks the Admin for a new password; each warning is a point: Warning, Critical, Serious, then suspension", async ({ page }) => {
   const errors = watchErrors(page);
   await signIn(page, "checker");
   await page.goto("/settings/account");
@@ -21,28 +21,34 @@ test("a Checker asks the Admin for a new password; the Admin warns by level and 
   await page.goto("/admin/checkers");
   const row = page.getByRole("row", { name: /Demo Content Checker/ });
   await expect(row).toContainText("/ 5");
-  await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
-  await page.getByLabel("Reason for the warning").fill("Missed the review deadline twice.");
-  await page.getByRole("button", { name: "Give warning" }).click();
-  await expect(page.getByText("Warning recorded (1 of 3 points)")).toBeVisible();
-  await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
-  await page.getByLabel(/^Serious warning/).check();
-  await page.getByLabel("Reason for the warning").fill("Approved a lesson with wrong code examples.");
-  await page.getByRole("button", { name: "Give warning" }).click();
-  await expect(page.getByText(/3 warning points: decide on the Staff page/)).toBeVisible();
-  await expect(row).toContainText("3 / 3 pts");
+  const warn = async (reason, button = "Give warning") => {
+    await row.getByRole("button", { name: "Give Demo Content Checker a warning" }).click();
+    await page.getByLabel("Reason for the warning").fill(reason);
+    await page.getByRole("button", { name: button }).click();
+  };
+  await warn("Missed the review deadline twice.");
+  await expect(page.getByText("Warning recorded: Warning (1 of 4)")).toBeVisible();
+  await warn("Approved a lesson with wrong code examples.");
+  await expect(page.getByText("Warning recorded: Critical warning (2 of 4)")).toBeVisible();
+  await warn("Ignored the review criteria on two courses.");
+  await expect(row).toContainText("Serious warning · 3/4");
   await signOut(page);
 
   await signIn(page, "checker");
   await page.goto("/checker");
-  await expect(page.getByRole("heading", { name: /Warnings/ })).toContainText("2 active");
-  await expect(page.getByText("Serious warning").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Warnings/ })).toContainText("Serious warning");
+  await expect(page.getByText("One more warning suspends your account.")).toBeVisible();
   await expect(page.getByText("Approved a lesson with wrong code examples.")).toBeVisible();
   await signOut(page);
 
+  // The 4th warning suspends the Checker; removing one lifts it.
   await signIn(page, "admin");
+  await page.goto("/admin/checkers");
+  await warn("Shared a Tutor's private draft outside the platform.", "Warn and suspend");
+  await expect(page.getByText(/4th warning recorded: the Checker is suspended/)).toBeVisible();
+  await expect(row).toContainText("Suspended");
   await page.goto("/admin/staff");
-  await expect(page.getByText("Demo Content Checker has 3 warning points")).toBeVisible();
+  await expect(page.getByText("Demo Content Checker is suspended after 4 warnings")).toBeVisible();
   await page.getByRole("tab", { name: /Requests/ }).click();
   const requests = page.getByRole("list", { name: "Staff requests" });
   await expect(requests).toContainText("New password");
@@ -50,9 +56,12 @@ test("a Checker asks the Admin for a new password; the Admin warns by level and 
   await expect(requests.getByRole("listitem").filter({ hasText: "New password" })).toContainText("Done");
   await page.getByRole("button", { name: "Decide now" }).click();
   const manage = page.getByRole("dialog", { name: "Demo Content Checker" });
-  await manage.getByLabel("Reason for keeping them").fill("Workload was too high; agreed on a plan.");
-  await manage.getByRole("button", { name: "Keep and clear warnings" }).click();
-  await expect(page.getByText("Demo Content Checker's warnings were cleared.")).toBeVisible();
+  await manage.getByLabel("Reason for removing warnings").fill("The draft was shared by the Tutor, not the Checker.");
+  await manage.getByRole("button", { name: /Remove warning: Shared a Tutor/ }).click();
+  await expect(page.getByText(/A warning was removed. Demo Content Checker is now at: Serious warning/)).toBeVisible();
+  await signOut(page);
+  await signIn(page, "checker"); // the suspension was lifted
+  await expect(page).toHaveURL(/\/checker/);
   expect(errors).toEqual([]);
 });
 
@@ -83,6 +92,26 @@ test("learners report content; the Admin removes it after reports and the Tutor 
   await expect(page.getByRole("tab", { name: /Warning/ })).toContainText("1");
   await page.getByRole("button", { name: "Review reports for Python for Data Analysis with Pandas" }).click();
   await expect(page.getByRole("list", { name: "Recent reports" }).getByRole("listitem")).toHaveCount(6);
+  // Ask the Content Checker for an opinion first.
+  await page.getByText("Ask a Content Checker for an opinion", { exact: true }).click();
+  await page.getByLabel("Content Checker").selectOption({ index: 1 });
+  await page.getByLabel("Note for the Checker (optional)").fill("Are these lessons copied?");
+  await page.getByRole("button", { name: "Forward to Checker" }).click();
+  await expect(page.getByText(/Sent to Demo Content Checker for an opinion/)).toBeVisible();
+  await signOut(page);
+  await signIn(page, "checker");
+  await page.goto("/checker/reports");
+  const item = page.getByRole("article", { name: "Python for Data Analysis with Pandas" });
+  await expect(item).toContainText("Are these lessons copied?");
+  await item.getByText("Remove it").click();
+  await item.getByLabel("Why").fill("Lessons 2 to 5 match another course word for word.");
+  await item.getByRole("button", { name: "Send opinion" }).click();
+  await expect(page.getByText(/Your opinion on .* was sent/)).toBeVisible();
+  await signOut(page);
+  await signIn(page, "admin");
+  await page.goto("/admin/reports");
+  await expect(page.getByText(/recommends: Remove it/)).toBeVisible();
+  await page.getByRole("button", { name: "Review reports for Python for Data Analysis with Pandas" }).click();
   await page.getByLabel("Reason for your decision").fill("Most lessons copy another course word for word.");
   await page.getByRole("button", { name: "Remove content" }).click();
   await expect(page.getByText(/Removed. The Tutor was told/)).toBeVisible();
@@ -98,6 +127,8 @@ test("learners report content; the Admin removes it after reports and the Tutor 
 
   await signIn(page, "admin");
   await page.goto("/admin/appeals");
+  await expect(page.getByRole("tab", { name: /1st appeal/ })).toContainText("1");
+  await expect(page.getByRole("tab", { name: /2nd appeal/ })).toContainText("0");
   await expect(page.getByText("Appeal 1 of 2")).toBeVisible();
   await page.getByLabel("Reason for your decision").fill("The recordings show this is original work.");
   await page.getByRole("button", { name: "Restore content" }).click();
@@ -119,7 +150,9 @@ test("a learner who finished a course rates it; everyone sees the average; the c
   await expect(page.getByText("No ratings yet").first()).toBeVisible();
   await page.getByRole("button", { name: "Submit rating" }).click();
   await expect(page.getByText("Choose 1 to 5 stars.")).toBeVisible();
-  await page.getByRole("radio", { name: "4 stars" }).check({ force: true });
+  // Click the star itself, as a person does (the radio is visually hidden).
+  await page.locator("label").filter({ has: page.getByRole("radio", { name: "4 stars" }) }).click();
+  await expect(page.getByRole("radio", { name: "4 stars" })).toBeChecked();
   await page.getByLabel("Comment for the Tutor (optional)").fill("Great pace, needs more exercises.");
   await page.getByRole("button", { name: "Submit rating" }).click();
   await expect(page.getByText("Thank you for rating this course.")).toBeVisible();
@@ -131,5 +164,25 @@ test("a learner who finished a course rates it; everyone sees the average; the c
   await page.goto("/courses/modern-javascript-deep-dive");
   await expect(page.getByLabel("Rated 4.0 out of 5 by 1 learner").first()).toBeVisible();
   await expect(page.getByText("Great pace, needs more exercises.")).toHaveCount(0);
+  await signOut(page);
+
+  // The Admin ranks courses by rating, reads the comment and deletes it; the rating still counts.
+  await signIn(page, "admin");
+  await page.goto("/admin/rankings");
+  const first = page.getByRole("row").nth(1);
+  await expect(first).toContainText("#1");
+  await expect(first).toContainText(/Modern JavaScript/);
+  await first.getByRole("button", { name: /Ratings and comments for/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Great pace, needs more exercises.");
+  await dialog.getByRole("button", { name: /Delete the comment by/ }).click();
+  await dialog.getByLabel("Reason (the learner reads it)").fill("Moved to the course Q&A.");
+  await dialog.getByRole("button", { name: "Delete comment", exact: true }).click();
+  await expect(dialog).toContainText("Comment deleted by an administrator.");
+  await expect(dialog.getByLabel("Rated 4.0 out of 5 by 1 learner")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.getByRole("tab", { name: /Tutors/ }).click();
+  await expect(page.getByRole("row").nth(1)).toContainText("#1");
   expect(errors).toEqual([]);
 });

@@ -18,6 +18,7 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
+    warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
     // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
     salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to Admins only
@@ -314,13 +315,13 @@ const staffRequestSchema = new Schema(
 );
 export const StaffRequest = mongoose.models.StaffRequest ?? mongoose.model("StaffRequest", staffRequestSchema);
 
-/** An Admin's warning to a Content Checker: warning (1 point), serious (2) or critical (3). At 3 active points the Admin decides to keep or remove them. */
+/** An Admin's warning to a Content Checker, one point each. `level` records the stage it reached: warning, critical, serious, or suspended at the 4th. */
 const warningSchema = new Schema(
   {
     checkerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     adminId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     adminName: { type: String, default: "" },
-    level: { type: String, enum: ["warning", "serious", "critical"], default: "warning" },
+    level: { type: String, enum: ["warning", "critical", "serious", "suspended"], default: "warning" },
     reason: { type: String, required: true, maxlength: 1000 },
     clearedAt: { type: Date, default: null },
     clearedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -358,6 +359,14 @@ const moderationCaseSchema = new Schema(
     lastActionReason: { type: String, default: null },
     lastActionBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     lastActionAt: { type: Date, default: null },
+    checkerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true }, // forwarded to this Checker for an opinion
+    checkerName: { type: String, default: null },
+    forwardedAt: { type: Date, default: null },
+    forwardNote: { type: String, default: null, maxlength: 1000 },
+    opinion: {
+      type: new Schema({ recommendation: { type: String, enum: ["allow", "warn", "remove"] }, note: { type: String, maxlength: 2000 }, at: Date }, { _id: false }),
+      default: null,
+    },
   },
   { timestamps: true },
 );
@@ -388,6 +397,8 @@ const courseReviewSchema = new Schema(
     name: { type: String, default: "" },
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, default: "", maxlength: 1000 },
+    commentRemovedAt: { type: Date, default: null }, // an Admin deleted the comment; the rating stays
+    commentRemovedReason: { type: String, default: null, maxlength: 300 },
   },
   { timestamps: true },
 );

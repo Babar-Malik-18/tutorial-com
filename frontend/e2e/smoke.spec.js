@@ -36,7 +36,8 @@ test("the desktop sidebar collapses to an icon rail and remembers it", async ({ 
   await page.goto("/explore");
   const nav = page.locator("#desktop-sidebar");
   await page.getByRole("button", { name: "Collapse navigation" }).click();
-  await expect(nav).toHaveCSS("width", "84px");
+  // 84 CSS px; the 90% page zoom (globals.css) can round it by a fraction of a pixel.
+  await expect.poll(async () => Math.round(parseFloat(await nav.evaluate((el) => getComputedStyle(el).width)))).toBe(84);
   await expect(nav.getByRole("link", { name: "Explore" })).toBeVisible(); // still labeled, as a compact rail
   await page.reload();
   await expect(page.getByRole("button", { name: "Expand navigation" })).toBeVisible();

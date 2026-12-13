@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
 import { Content, CourseReview, Enrollment } from "../models/index.js";
-import { authenticate, requireCsrf } from "../lib/auth.js";
+import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
-import { notify } from "../lib/notify.js";
+import { notify, recordActivity } from "../lib/notify.js";
 
 /**
  * Course ratings (owner's request, 2026-12-13; M5): a learner who finished every lesson of a course rates it from 1 to 5 and may
@@ -16,6 +16,8 @@ const reviewBody = z.object({
   rating: z.number().int("Choose 1 to 5 stars.").min(1, "Choose 1 to 5 stars.").max(5, "Choose 1 to 5 stars."),
   comment: z.string().trim().max(1000, "Keep the comment under 1000 characters.").default(""),
 });
+const reviewParam = z.object({ id: idParam.shape.id, reviewId: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown review.") });
+const removeBody = z.object({ reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(300, "Keep the reason under 300 characters.") });
 const iso = (d) => (d ? d.toISOString() : null);
 const lessonIdsOf = (c) => (c.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => l.id));
 
@@ -79,7 +81,27 @@ export function reviewsRouter({ config }) {
       if (String(c.ownerId) !== String(req.user._id) && !req.user.roles.includes("admin")) throw forbidden("Only the course's Tutor and the administrators read the comments.");
       const rows = await CourseReview.find({ courseId: c._id }).sort({ updatedAt: -1 }).limit(500);
       const distribution = [1, 2, 3, 4, 5].map((stars) => rows.filter((r) => r.rating === stars).length);
-      ok(res, { title: c.title, average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0, distribution, items: rows.map((r) => ({ id: String(r._id), name: r.name, rating: r.rating, comment: r.comment, updatedAt: iso(r.updatedAt) })) });
+      ok(res, { title: c.title, average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0, distribution, items: rows.map((r) => ({ id: String(r._id), name: r.name, rating: r.rating, comment: r.comment, commentRemoved: Boolean(r.commentRemovedAt), updatedAt: iso(r.updatedAt) })) });
+    }),
+  );
+
+  /**
+   * An Admin deletes a review's comment (owner's request, 2026-12-13). The star rating is real and stays in the average;
+   * only the text goes, and the learner is told why.
+   */
+  router.delete(
+    "/course-reviews/:id/comments/:reviewId",
+    requireRole("admin"),
+    requireCsrf,
+    handler(async (req, res) => {
+      const { reviewId } = parse(reviewParam, req.params);
+      const { reason } = parse(removeBody, req.body ?? {});
+      const c = await course(req);
+      const r = await CourseReview.findOneAndUpdate({ _id: reviewId, courseId: c._id, comment: { $ne: "" } }, { comment: "", commentRemovedAt: new Date(), commentRemovedReason: reason }, { returnDocument: "after", timestamps: false });
+      if (!r) throw new ApiError(404, "NOT_FOUND", "This comment was already deleted.");
+      await notify(r.userId, { category: "course", title: `An administrator removed your comment on “${c.title}”`, body: `${reason} Your rating still counts.`, href: `/courses/${c._id}` });
+      await recordActivity(req.user._id, `Deleted a review comment on “${c.title}”: ${reason}`);
+      ok(res, { deleted: true });
     }),
   );
 

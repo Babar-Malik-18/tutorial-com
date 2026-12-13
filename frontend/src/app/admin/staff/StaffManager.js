@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, ClipboardList, Copy, KeyRound, ShieldCheck, UserPlus, Users, Wallet } from "lucide-react";
-import { WARNING_LIMIT, warningLevel } from "@/lib/governance";
+import { WARNING_LIMIT, stageById } from "@/lib/governance";
 import { StaffRequests } from "./StaffRequests";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -142,7 +142,8 @@ export function StaffManager() {
   const active = (staff ?? []).filter((m) => !m.removedAt);
   const payroll = active.reduce((sum, m) => sum + (m.salaryMinor ?? 0), 0);
   const counts = { all: active.length, removed: (staff ?? []).filter((m) => m.removedAt).length, requests: pendingRequests ?? undefined };
-  const toDecide = active.filter((m) => m.stats.needsDecision);
+  // Suspended at the 4th warning, or one step away (Serious): the Admin decides whether to remove warnings or the Checker.
+  const toDecide = active.filter((m) => ["serious", "suspended"].includes(m.stats.warningStage));
   const managing = staff?.find((m) => m.id === managingId) ?? null;
   const saved = (member, text) => {
     setStaff((list) => list.map((m) => (m.id === member.id ? member : m)));
@@ -176,9 +177,7 @@ export function StaffManager() {
       key: "warnings",
       header: "Warnings",
       render: (m) => (
-        <Badge tone={m.stats.needsDecision ? "danger" : m.stats.warnings ? "warning" : "neutral"}>
-          {m.stats.warningPoints ?? m.stats.warnings ?? 0} / {WARNING_LIMIT} pts
-        </Badge>
+        <Badge tone={stageById(m.stats.warningStage ?? "none").tone}>{m.stats.warnings ? `${stageById(m.stats.warningStage).label} · ${m.stats.warnings}/${WARNING_LIMIT}` : "None"}</Badge>
       ),
     },
     { key: "last", header: "Last active", render: (m) => (m.stats.lastActiveAt ? <span title={formatDate(m.stats.lastActiveAt)}>{formatTimeAgo(m.stats.lastActiveAt)}</span> : <span className="text-muted">Never</span>) },
@@ -218,9 +217,9 @@ export function StaffManager() {
         </Alert>
       )}
       {toDecide.map((m) => (
-        <Alert key={m.id} tone="warning" className="mb-4" title={`${m.name} has ${m.stats.warningPoints ?? m.stats.warnings} warning points`}>
+        <Alert key={m.id} tone={m.stats.warningStage === "suspended" ? "danger" : "warning"} className="mb-4" title={m.stats.warningStage === "suspended" ? `${m.name} is suspended after ${m.stats.warnings} warnings` : `${m.name} has a serious warning (3 of ${WARNING_LIMIT})`}>
           <AlertTriangle className="mr-1 inline size-4" aria-hidden="true" />
-          This Content Checker reached {WARNING_LIMIT} warning points. Decide whether to keep them (clear the warnings) or remove them, with a reason.{" "}
+          {m.stats.warningStage === "suspended" ? "Their reviews went back to Submitted. Remove a warning with a reason to lift the suspension, or remove them from staff." : "One more warning suspends this Content Checker. Review their warnings and remove any that no longer apply."}{" "}
           <button type="button" className="font-semibold underline" onClick={() => setManagingId(m.id)}>
             Decide now
           </button>
@@ -228,7 +227,7 @@ export function StaffManager() {
       ))}
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard icon={Users} label="Active Content Checkers" value={staff ? counts.all : "…"} />
-        <KpiCard icon={AlertTriangle} label="Need a decision" value={staff ? toDecide.length : "…"} hint={`${WARNING_LIMIT} or more warning points`} />
+        <KpiCard icon={AlertTriangle} label="Need a decision" value={staff ? toDecide.length : "…"} hint="Serious warning or suspended" />
         <KpiCard icon={ClipboardList} label="Open requests" value={pendingRequests ?? "…"} />
         <KpiCard icon={Wallet} label="Monthly payroll" value={staff ? formatMoney(payroll) : "…"} hint="Sum of the salaries set for active Checkers" />
       </div>
@@ -466,9 +465,14 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
         </>
 
         <section aria-labelledby="staff-warnings" className="flex flex-col gap-3 border-t border-line pt-4">
-            <h3 id="staff-warnings" className="flex items-center gap-2 text-body-lg font-semibold text-ink">
-              <AlertTriangle className="size-4" aria-hidden="true" /> Warnings ({member.stats.warningPoints ?? 0} of {WARNING_LIMIT} points)
+            <h3 id="staff-warnings" className="flex flex-wrap items-center gap-2 text-body-lg font-semibold text-ink">
+              <AlertTriangle className="size-4" aria-hidden="true" /> Warnings ({member.stats.warnings ?? 0} of {WARNING_LIMIT})
+              <Badge tone={stageById(member.stats.warningStage ?? "none").tone}>{stageById(member.stats.warningStage ?? "none").label}</Badge>
             </h3>
+            <p className="text-caption-md text-muted">Each warning is one point: 1 Warning, 2 Critical, 3 Serious, 4 suspended. Removing one lowers the level; below 4 a warning suspension is lifted.</p>
+            {(member.stats.warnings ?? 0) > 0 && (
+              <TextAreaField label="Reason for removing warnings" rows={2} maxLength={300} value={clearReason} onChange={(e) => setClearReason(e.target.value)} error={errors.clear} hint="Needed for each removal. The Checker reads it." />
+            )}
             {warnings === null ? (
               <Skeleton className="h-16 w-full" />
             ) : warnings.length === 0 ? (
@@ -476,44 +480,66 @@ function ManageStaffModal({ member, actor, onClose, onSaved }) {
             ) : (
               <ol className="divide-y divide-line rounded-control border border-line">
                 {warnings.map((w) => (
-                  <li key={w.id} className="px-3 py-2 text-body-md">
-                    <p className="flex flex-wrap items-center gap-2 text-ink">
-                      <Badge tone={warningLevel(w.level).tone}>{warningLevel(w.level).label}</Badge>
-                      {w.reason}
-                    </p>
-                    <p className="text-caption-md text-muted">
-                      {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
-                      {w.clearedAt ? ` · cleared: ${w.clearReason}` : " · active"}
-                    </p>
+                  <li key={w.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-body-md">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2 text-ink">
+                        <Badge tone={w.clearedAt ? "neutral" : stageById(w.level).tone}>{stageById(w.level).label}</Badge>
+                        {w.reason}
+                      </p>
+                      <p className="text-caption-md text-muted">
+                        {w.adminName || "An administrator"} · {formatDate(w.createdAt)}
+                        {w.clearedAt ? ` · removed: ${w.clearReason}` : " · active"}
+                      </p>
+                    </div>
+                    {!w.clearedAt && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={`Remove warning: ${w.reason}`}
+                        loading={busy === `w-${w.id}`}
+                        onClick={() =>
+                          clearReason.trim().length < 10
+                            ? setErrors({ clear: "Give a reason of at least 10 characters." })
+                            : run(
+                                `w-${w.id}`,
+                                async () => {
+                                  const next = await api.staff.removeWarning(actor, member.id, w.id, clearReason.trim());
+                                  setWarnings(await api.staff.warnings(actor, member.id));
+                                  return next ?? (await api.staff.list(actor)).find((m) => m.id === member.id) ?? member;
+                                },
+                                (m) => `A warning was removed. ${m.name} is now at: ${stageById(m.stats.warningStage ?? "none").label}.`,
+                              )
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ol>
             )}
-            {(member.stats.warnings ?? 0) > 0 && (
-              <>
-                <TextAreaField label="Reason for keeping them" rows={2} maxLength={300} value={clearReason} onChange={(e) => setClearReason(e.target.value)} error={errors.clear} hint="Clearing the active warnings keeps this Checker. To let them go, use Remove from staff above." />
-                <Button
-                  variant="secondary"
-                  className="self-start"
-                  loading={busy === "clear"}
-                  onClick={() =>
-                    clearReason.trim().length < 10
-                      ? setErrors({ clear: "Give a reason of at least 10 characters." })
-                      : run(
-                          "clear",
-                          async () => {
-                            await api.staff.clearWarnings(actor, member.id, clearReason.trim());
-                            setWarnings(await api.staff.warnings(actor, member.id));
-                            setClearReason("");
-                            return (await api.staff.list(actor)).find((m) => m.id === member.id) ?? member;
-                          },
-                          (m) => `${m.name}'s warnings were cleared.`,
-                        )
-                  }
-                >
-                  Keep and clear warnings
-                </Button>
-              </>
+            {(member.stats.warnings ?? 0) > 1 && (
+              <Button
+                variant="secondary"
+                className="self-start"
+                loading={busy === "clear"}
+                onClick={() =>
+                  clearReason.trim().length < 10
+                    ? setErrors({ clear: "Give a reason of at least 10 characters." })
+                    : run(
+                        "clear",
+                        async () => {
+                          await api.staff.clearWarnings(actor, member.id, clearReason.trim());
+                          setWarnings(await api.staff.warnings(actor, member.id));
+                          setClearReason("");
+                          return (await api.staff.list(actor)).find((m) => m.id === member.id) ?? member;
+                        },
+                        (m) => `${m.name}'s warnings were all removed.`,
+                      )
+                }
+              >
+                Remove all warnings
+              </Button>
             )}
           </section>
 

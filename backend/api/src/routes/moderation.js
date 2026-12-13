@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Appeal, Content, ModerationCase, REPORT_REASONS, Report } from "../models/index.js";
+import { Appeal, Content, ModerationCase, REPORT_REASONS, Report, User } from "../models/index.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -10,22 +10,23 @@ import { adminIdList } from "../lib/staff.js";
 /**
  * Reports and appeals, like YouTube (owner's decisions, 2026-12-13; there is no super admin, the Admin decides everything).
  * - Any signed-in learner reports a published video, course or course lesson, once each, with a reason.
- * - Admins see an item once it has more than 5 unreviewed reports, sorted by severity:
- *     Warning: more than 5 reports; Serious: more than 50; Critical: more than 1000.
- *   An item whose reports are mostly about hateful, dangerous or sexual content goes up one level.
- * - The Admin allows the item (reports are closed), warns the Tutor (the item stays up and the Tutor is told why) or
- *   removes it, always with a reason. If reports pile up again after a decision, the item comes back.
+ * - Admins see an item once it has 5 unreviewed reports, in lists by count:
+ *     Warning: 5 or more reports; Critical: 50 or more; Serious: 100 or more (owner's decision, 2026-12-13).
+ * - The Admin may forward an item to a Content Checker for an opinion (allow, warn or remove, with a note), then decides:
+ *   allow it (reports are closed), warn the Tutor (the item stays up and the Tutor is told why) or remove it, always with
+ *   a reason. If reports pile up again after a decision, the item comes back.
  * - A Tutor appeals a removal: the first appeal within APPEAL_WINDOW of the removal, a second only after the first was
  *   rejected and APPEAL_WINDOW has passed since that decision; never more than two. The Admin restores or keeps it removed.
  */
 export const ADMIN_THRESHOLD = 5;
 export const SEVERITY = [
-  { level: "critical", over: 1000 },
-  { level: "serious", over: 50 },
-  { level: "warning", over: ADMIN_THRESHOLD },
+  { level: "serious", atLeast: 100 },
+  { level: "critical", atLeast: 50 },
+  { level: "warning", atLeast: ADMIN_THRESHOLD },
 ];
-const LEVELS = ["warning", "serious", "critical"];
-const SEVERE_REASONS = ["hateful", "dangerous", "sexual"];
+const LEVELS = ["warning", "critical", "serious"];
+const LEVEL_LABEL = { warning: "Warning", critical: "Critical", serious: "Serious" };
+const OPINIONS = ["allow", "warn", "remove"];
 const DAY = 24 * 60 * 60 * 1000;
 export const APPEAL_WINDOW = 30 * DAY;
 const MAX_APPEALS = 2;
@@ -42,15 +43,11 @@ const reportBody = z.object({
 const actionBody = z.object({ reason });
 const appealBody = z.object({ message: z.string().trim().min(20, "Explain why the content should come back (at least 20 characters).").max(2000, "Keep the appeal under 2000 characters.") });
 const decideBody = z.object({ decision: z.enum(["Restore", "Reject"], "Choose Restore or Reject."), reason });
+const forwardBody = z.object({ checkerId: z.string().regex(/^[a-f0-9]{24}$/i, "Choose a Content Checker."), note: z.string().trim().max(1000, "Keep the note under 1000 characters.").default("") });
+const opinionBody = z.object({ recommendation: z.enum(OPINIONS, "Choose allow, warn or remove."), note: reason });
 
-/** The severity level for a number of unreviewed reports, raised one step when most are about severe harm. */
-export function severityOf(pending, reasons = {}) {
-  const base = SEVERITY.find((s) => pending > s.over)?.level ?? null;
-  if (!base) return null;
-  const severe = SEVERE_REASONS.reduce((n, r) => n + (reasons[r] ?? 0), 0);
-  const raise = pending > 0 && severe * 2 >= pending;
-  return raise ? LEVELS[Math.min(LEVELS.length - 1, LEVELS.indexOf(base) + 1)] : base;
-}
+/** The list an item sits in for its number of unreviewed reports: warning (5+), critical (50+) or serious (100+). */
+export const severityOf = (pending) => SEVERITY.find((s) => pending >= s.atLeast)?.level ?? null;
 
 /** Whether the owner may appeal this removal now, and if not, why and from when. */
 export function appealState(content, appeals) {
@@ -96,10 +93,9 @@ export function moderationRouter({ config }) {
       }
       const updated = await ModerationCase.findOneAndUpdate({ contentId: content._id }, { $inc: { total: 1, pending: 1 }, $set: { lastReportAt: new Date() } }, { upsert: true, returnDocument: "after" });
       // Tell the Admins once, at the moment an item crosses into each severity level.
-      const crossed = SEVERITY.find((s) => updated.pending === s.over + 1);
+      const crossed = SEVERITY.find((s) => updated.pending === s.atLeast);
       if (crossed) {
-        const label = { warning: "Warning", serious: "Serious", critical: "Critical" }[crossed.level];
-        await notify(await adminIdList(), { category: "content", title: `${label}: “${content.title}” was reported ${updated.pending} times`, href: "/admin/reports", email: crossed.level !== "warning" });
+        await notify(await adminIdList(), { category: "content", title: `${LEVEL_LABEL[crossed.level]}: “${content.title}” was reported ${updated.pending} times`, href: `/admin/reports?tab=${crossed.level}`, email: crossed.level !== "warning" });
       }
       ok(res, { reported: true }, 201);
     }),
@@ -124,7 +120,11 @@ export function moderationRouter({ config }) {
       pending: m.pending,
       lastReportAt: iso(m.lastReportAt),
       reasons,
-      level: severityOf(m.pending, reasons),
+      level: severityOf(m.pending),
+      forwardedTo: m.checkerId ? { id: String(m.checkerId), name: m.checkerName ?? "" } : null,
+      forwardedAt: iso(m.forwardedAt),
+      forwardNote: m.forwardNote || null,
+      opinion: m.opinion?.recommendation ? { recommendation: m.opinion.recommendation, note: m.opinion.note, at: iso(m.opinion.at) } : null,
       warned: m.warned ?? 0,
       lastAction: m.lastAction,
       lastActionReason: m.lastActionReason,
@@ -132,16 +132,16 @@ export function moderationRouter({ config }) {
     };
   }
 
-  /** Items with more than ADMIN_THRESHOLD unreviewed reports, most severe first. */
+  /** Items with at least ADMIN_THRESHOLD unreviewed reports, most severe first. */
   router.get(
     "/moderation/cases",
     handler(async (_req, res) => {
-      const rows = await caseRows({ pending: { $gt: ADMIN_THRESHOLD } });
+      const rows = await caseRows({ pending: { $gte: ADMIN_THRESHOLD } });
       const items = await Promise.all(rows.map((r) => caseView(r)));
       const rank = (i) => LEVELS.indexOf(i.level);
       items.sort((a, b) => rank(b) - rank(a) || b.pending - a.pending);
       const counts = Object.fromEntries(LEVELS.map((l) => [l, items.filter((i) => i.level === l).length]));
-      ok(res, { thresholds: Object.fromEntries(SEVERITY.map((s) => [s.level, s.over])), counts, items });
+      ok(res, { thresholds: Object.fromEntries(SEVERITY.map((s) => [s.level, s.atLeast])), counts, items });
     }),
   );
 
@@ -167,6 +167,55 @@ export function moderationRouter({ config }) {
     }),
   );
 
+  /** The Admin asks a Content Checker for an opinion on a reported item; the Admin still decides. */
+  router.post(
+    "/moderation/cases/:id/forward",
+    requireCsrf,
+    handler(async (req, res) => {
+      const input = parse(forwardBody, req.body);
+      const { m, c } = await loadCase(req);
+      if (c.status !== "Published") throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
+      const checker = await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null, suspendedAt: null });
+      if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields.", { checkerId: "This Content Checker is not available." });
+      await ModerationCase.updateOne({ _id: m._id }, { checkerId: checker._id, checkerName: checker.name, forwardedAt: new Date(), forwardNote: input.note || null, opinion: null });
+      await notify(checker._id, { category: "content", title: `Give your opinion on reported content: “${c.title}”`, body: input.note || `It has ${m.pending} reports.`, href: "/checker/reports", email: true });
+      await recordActivity(req.user._id, `Forwarded reported content “${c.title}” to ${checker.name}`);
+      ok(res, await caseView({ m: await ModerationCase.findById(m._id), c }));
+    }),
+  );
+
+  /** Reported items the Admin forwarded to this Content Checker, with the reports (reporters stay anonymous). */
+  router.get(
+    "/reports/assigned",
+    handler(async (req, res) => {
+      if (!req.user.roles.includes("checker")) throw forbidden("Only Content Checkers give opinions on reports.");
+      const rows = await caseRows({ checkerId: req.user._id });
+      const items = await Promise.all(
+        rows.map(async (r) => {
+          const reports = await Report.find({ contentId: r.c._id, reviewedAt: null }).sort({ createdAt: -1 }).limit(20);
+          return { ...(await caseView(r)), reports: reports.map((x) => ({ id: String(x._id), reason: x.reason, details: x.details, createdAt: iso(x.createdAt) })) };
+        }),
+      );
+      ok(res, { items });
+    }),
+  );
+
+  router.post(
+    "/reports/assigned/:id/opinion",
+    requireCsrf,
+    handler(async (req, res) => {
+      if (!req.user.roles.includes("checker")) throw forbidden("Only Content Checkers give opinions on reports.");
+      const input = parse(opinionBody, req.body);
+      const { m, c } = await loadCase(req);
+      if (String(m.checkerId) !== String(req.user._id)) throw new ApiError(404, "NOT_FOUND", "This report is not assigned to you.");
+      await ModerationCase.updateOne({ _id: m._id }, { opinion: { recommendation: input.recommendation, note: input.note, at: new Date() } });
+      const label = { allow: "allow it", warn: "warn the Tutor", remove: "remove it" }[input.recommendation];
+      await notify(await adminIdList(), { category: "content", title: `${req.user.name} recommends: ${label} (“${c.title}”)`, body: input.note, href: "/admin/reports" });
+      await recordActivity(req.user._id, `Recommended to ${label} for reported content “${c.title}”`);
+      ok(res, { saved: true });
+    }),
+  );
+
   router.post(
     "/moderation/cases/:id/allow",
     requireCsrf,
@@ -176,7 +225,7 @@ export function moderationRouter({ config }) {
       if (c.status !== "Published") throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
       const now = new Date();
       await Report.updateMany({ contentId: c._id, reviewedAt: null }, { reviewedAt: now });
-      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "allowed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now });
+      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "allowed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now, checkerId: null, checkerName: null, forwardedAt: null, forwardNote: null, opinion: null });
       await recordActivity(req.user._id, `Allowed reported content “${c.title}”: ${why}`);
       ok(res, { allowed: true });
     }),
@@ -192,7 +241,7 @@ export function moderationRouter({ config }) {
       if (c.status !== "Published") throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
       const now = new Date();
       await Report.updateMany({ contentId: c._id, reviewedAt: null }, { reviewedAt: now });
-      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, $inc: { warned: 1 }, lastAction: "warned", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now });
+      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, $inc: { warned: 1 }, lastAction: "warned", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now, checkerId: null, checkerName: null, forwardedAt: null, forwardNote: null, opinion: null });
       await notify(c.ownerId, { category: "content", title: `Warning about “${c.title}” after reports`, body: `${why} Please fix this; content that keeps being reported can be removed.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Warned the Tutor about reported content “${c.title}”: ${why}`);
       ok(res, { warned: true });
@@ -209,7 +258,7 @@ export function moderationRouter({ config }) {
       const removed = await Content.findOneAndUpdate({ _id: c._id, status: "Published" }, { previousStatus: "Published", status: "Removed", removedAt: now, removedBy: req.user._id, removalReason: why }, { returnDocument: "after" });
       if (!removed) throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
       await Report.updateMany({ contentId: c._id, reviewedAt: null }, { reviewedAt: now });
-      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "removed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now });
+      await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "removed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now, checkerId: null, checkerName: null, forwardedAt: null, forwardNote: null, opinion: null });
       await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed reported content “${c.title}”: ${why}`);
       ok(res, { removed: true });

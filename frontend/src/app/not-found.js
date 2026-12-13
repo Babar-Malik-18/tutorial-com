@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/ui/display";
 
 export default function NotFound() {
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-xl items-center px-4">
+    <main id="main" className="mx-auto flex min-h-viewport max-w-xl items-center px-4">
       <EmptyState
         className="w-full"
         icon={SearchX}

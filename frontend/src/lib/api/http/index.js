@@ -96,13 +96,18 @@ const wired = {
     decideRequest: async (_actor, id, body) => (await request(`/admin/staff/requests/${encodeURIComponent(id)}/decide`, { method: "POST", body })).request,
     warnings: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings`)).items,
     clearWarnings: async (_actor, id, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings/clear`, { method: "POST", body: { reason } })).member,
+    removeWarning: async (_actor, id, warningId, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings/${encodeURIComponent(warningId)}/remove`, { method: "POST", body: { reason } })).member,
+  },
+  /** Courses and Tutors ranked by weighted rating (Admin). */
+  rankings: {
+    list: async () => request("/admin/rankings"),
   },
   /** Checkers' workload and warnings (Admins), a Checker's own warnings, and Checkers' requests to the Admin. */
   team: {
     listCheckers: async () => request("/team/checkers"),
     checkerWarnings: async (_actor, id) => (await request(`/team/checkers/${encodeURIComponent(id)}/warnings`)).items,
-    warnChecker: async (_actor, id, reason, level = "warning") => {
-      const result = await request(`/team/checkers/${encodeURIComponent(id)}/warnings`, { method: "POST", body: { reason, level } });
+    warnChecker: async (_actor, id, reason) => {
+      const result = await request(`/team/checkers/${encodeURIComponent(id)}/warnings`, { method: "POST", body: { reason } });
       await refresh.checkers();
       return result;
     },
@@ -117,6 +122,11 @@ const wired = {
     },
     cases: async () => request("/moderation/cases"),
     caseDetail: async (_actor, id) => request(`/moderation/cases/${encodeURIComponent(id)}`),
+    forward: async (_actor, id, body) => request(`/moderation/cases/${encodeURIComponent(id)}/forward`, { method: "POST", body }),
+    assigned: async () => (await request("/reports/assigned")).items,
+    giveOpinion: async (_actor, id, body) => {
+      await request(`/reports/assigned/${encodeURIComponent(id)}/opinion`, { method: "POST", body });
+    },
     allow: async (_actor, id, reason) => {
       await request(`/moderation/cases/${encodeURIComponent(id)}/allow`, { method: "POST", body: { reason } });
     },
@@ -147,6 +157,9 @@ const wired = {
       return result;
     },
     list: async (_actor, courseId) => request(`/course-reviews/${encodeURIComponent(courseId)}`),
+    deleteComment: async (_actor, courseId, reviewId, reason) => {
+      await request(`/course-reviews/${encodeURIComponent(courseId)}/comments/${encodeURIComponent(reviewId)}`, { method: "DELETE", body: { reason } });
+    },
   },
   hydrate,
   auth: {

@@ -25,6 +25,7 @@ import {
   UserCog,
   Flag,
   Scale,
+  Trophy,
   UserCheck,
 } from "lucide-react";
 
@@ -95,6 +96,7 @@ export const navigation = {
         { label: "Review Queue", href: "/checker/queue", icon: ClipboardList },
         { label: "Review Criteria", href: "/checker/criteria", icon: ListChecks },
         { label: "Reviewed History", href: "/checker/history", icon: ClipboardCheck },
+        { label: "Reports to review", href: "/checker/reports", icon: Flag },
       ],
     },
   ],
@@ -116,6 +118,7 @@ export const navigation = {
       items: [
         { label: "Reports", href: "/admin/reports", icon: Flag },
         { label: "Appeals", href: "/admin/appeals", icon: Scale },
+        { label: "Rankings", href: "/admin/rankings", icon: Trophy },
       ],
     },
     {
