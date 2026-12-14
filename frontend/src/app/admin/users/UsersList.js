@@ -23,14 +23,12 @@ const STATUS_FILTER = [
   { value: "unverified", label: "Email not verified" },
 ];
 
-/**
- * Sort options. "Most learners" is the owner's "sort by followers" (2026-12-13): there is no follow feature and Subscribe is
- * out of scope (TBD-14), so a Tutor's audience is the distinct learners enrolled in their courses.
- */
+/** Sort options. "Most followers" counts learners who follow the Tutor (owner's request, 2026-12-14); "Most learners" counts enrollments. */
 const SORTS = [
   { value: "", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
-  { value: "learners", label: "Most learners (followers)" },
+  { value: "followers", label: "Most followers" },
+  { value: "learners", label: "Most learners" },
   { value: "courses", label: "Most courses" },
   { value: "name", label: "Name A–Z" },
 ];
@@ -38,6 +36,7 @@ const byTime = (u) => (u.createdAt ? Date.parse(u.createdAt) : 0);
 const COMPARE = {
   "": (a, b) => byTime(b) - byTime(a),
   oldest: (a, b) => byTime(a) - byTime(b),
+  followers: (a, b) => (b.followers ?? -1) - (a.followers ?? -1) || a.name.localeCompare(b.name),
   learners: (a, b) => (b.learners ?? -1) - (a.learners ?? -1) || a.name.localeCompare(b.name),
   courses: (a, b) => (b.courses ?? -1) - (a.courses ?? -1) || a.name.localeCompare(b.name),
   name: (a, b) => a.name.localeCompare(b.name),
@@ -125,6 +124,7 @@ export function UsersList() {
           { key: "name", header: "Name", render: (u) => <span className="font-medium text-ink">{u.name}</span> },
           { key: "email", header: "Email", render: (u) => u.email },
           { key: "roles", header: "Roles", render: (u) => <span className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r} tone={r === "admin" ? "brand" : "neutral"}>{ROLE_LABELS[r] ?? r}</Badge>)}</span> },
+          { key: "followers", header: "Followers", render: (u) => (u.roles.includes("tutor") ? formatCount(u.followers ?? 0) : <span className="text-subtle">—</span>) },
           { key: "learners", header: "Learners", render: (u) => (u.roles.includes("tutor") ? <span title={`${u.courses ?? 0} published courses`}>{formatCount(u.learners ?? 0)}</span> : <span className="text-subtle">—</span>) },
           { key: "status", header: "Status", render: (u) => <StatusBadge user={u} /> },
           { key: "joined", header: "Joined", render: (u) => (u.createdAt ? formatDate(u.createdAt) : "—") },

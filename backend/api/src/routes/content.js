@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Content, Upload, User } from "../models/index.js";
+import { Content, Upload, User, Follow } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { randomUUID } from "node:crypto";
@@ -31,6 +31,7 @@ export const submissionOf = (c) => ({
   subtitles: c.subtitles ?? { mode: "none", fileName: null },
   notes: c.notes ?? null,
   durationSec: c.durationSec,
+  chapters: c.chapters ?? [],
   status: c.status,
   submittedAt: iso(c.submittedAt),
   checkerId: c.checkerId ? String(c.checkerId) : null,
@@ -47,13 +48,23 @@ export const submissionOf = (c) => ({
   rating: c.type === "Course" ? { average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0 } : null,
 });
 
+/** Chapters inside a video or lesson (owner's request, 2026-12-14): at most 50, sorted, each a start second and a short title. */
+export const cleanChapters = (list, lengthSec = 0) => {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : [])
+    .map((c) => ({ at: Math.max(0, Math.floor(Number(c?.at) || 0)), title: String(c?.title ?? "").trim().slice(0, 80) }))
+    .filter((c) => c.title && (!lengthSec || c.at < lengthSec) && !seen.has(c.at) && seen.add(c.at))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 50);
+};
+
 /** Gives every section and lesson an id and the fields the catalog shows. Only ids the server already issued for this content (`known`)
  * are kept; any other id is replaced, so a client can never claim an id that belongs to another course's lesson. */
 export const withStableIds = (sections = [], known = new Set()) =>
   sections.map((s) => ({
     id: known.has(s.id) ? s.id : `s-${randomUUID()}`,
     title: String(s.title ?? "").trim(),
-    lessons: (s.lessons ?? []).map((l) => ({ id: known.has(l.id) ? l.id : `l-${randomUUID()}`, title: String(l.title ?? "").trim(), durationSec: l.file?.durationSec ?? (Number(l.durationSec) || 0), isFreePreview: Boolean(l.isFreePreview), file: l.file ?? null, subtitles: l.subtitles?.tracks?.length ? { tracks: l.subtitles.tracks } : null })),
+    lessons: (s.lessons ?? []).map((l) => ({ id: known.has(l.id) ? l.id : `l-${randomUUID()}`, title: String(l.title ?? "").trim(), durationSec: l.file?.durationSec ?? (Number(l.durationSec) || 0), isFreePreview: Boolean(l.isFreePreview), file: l.file ?? null, subtitles: l.subtitles?.tracks?.length ? { tracks: l.subtitles.tracks } : null, chapters: cleanChapters(l.chapters, l.file?.durationSec ?? (Number(l.durationSec) || 0)) })),
   }));
 
 const contentBody = z.object({
@@ -68,11 +79,12 @@ const contentBody = z.object({
   thumbnail: z.object({ uploadId: z.string() }).passthrough().nullish(),
   subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish(), tracks: z.array(z.object({ uploadId: z.string() }).passthrough()).max(5).optional() }).nullish(),
   notes: z.object({ fileName: z.string().max(200).nullish(), uploadId: z.string().nullish() }).passthrough().nullish(),
+  chapters: z.array(z.object({ at: z.number().min(0), title: z.string().max(200) })).max(50, "Keep it to 50 chapters.").default([]),
   submit: z.boolean().default(false),
 });
 
 /** What a revision may change; everything else (id, counters, enrollments, likes, comments) stays with the original. */
-const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec", "chapters"];
 
 const idsOf = (sections = []) => new Set(sections.flatMap((s) => [s?.id, ...(s?.lessons ?? []).map((l) => l?.id)]).filter(Boolean));
 
@@ -259,6 +271,7 @@ export function contentRouter({ config }) {
       thumbnail: input.thumbnail,
       subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null, tracks: [] }),
       notes: isCourse ? null : (input.notes ?? null),
+      chapters: isCourse ? [] : cleanChapters(input.chapters, input.file?.durationSec ?? 0),
       durationSec: isCourse ? 0 : (input.file?.durationSec ?? 0), // measured in the Tutor's browser when the file was chosen; no server-side video processing
       status: input.submit ? "Submitted" : "Draft",
       submittedAt: input.submit ? new Date() : null,
@@ -446,7 +459,12 @@ export function contentRouter({ config }) {
       } else if (stage === "WithChecker" && c.checkerId) {
         await releaseChecker(c, stage);
       }
-      if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
+      if (input.decision === "Publish") {
+        await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
+        // Followers hear about new content from the Tutors they follow (owner's request, 2026-12-14).
+        const followers = (await Follow.find({ tutorId: c.tutorId }).select("userId")).map((f) => f.userId).filter((id) => String(id) !== String(c.ownerId));
+        if (followers.length) await notify(followers, { category: "content", title: `${c.tutorName || "A Tutor you follow"} published “${c.title}”`, href: c.type === "Course" ? `/courses/${c._id}` : `/videos/${c._id}` });
+      }
       if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was declined`, body: updated.adminNote, href: "/studio", email: true });
       if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(updated));

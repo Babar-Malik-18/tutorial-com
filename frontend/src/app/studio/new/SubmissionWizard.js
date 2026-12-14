@@ -1,5 +1,6 @@
 "use client";
 
+import { ChaptersField } from "@/components/studio/ChaptersField";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, AudioLines, CheckCircle2, FileVideo, GripVertical, Library, LoaderCircle, Plus, Trash2, UploadCloud } from "lucide-react";
@@ -294,6 +295,7 @@ function DetailsStep({ form, errors, set, categories, videoFile }) {
         error={errors.categoryId}
       />
       <ThumbnailPicker videoFile={form.type === "Video" ? videoFile : null} value={form.thumbnail} onChange={(thumbnail) => set({ thumbnail })} error={errors.thumbnail} />
+      {form.type === "Video" && <ChaptersField value={form.chapters ?? []} lengthSec={form.file?.durationSec ?? 0} onChange={(chapters) => set({ chapters })} />}
       {form.type === "Video" && <SubtitlesAndNotes form={form} errors={errors} set={set} />}
       {form.type === "Course" && (
         <div className="grid gap-4 sm:grid-cols-2">
@@ -487,6 +489,12 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                       </label>
                     )}
                     {lesson.file && <LessonSubtitles lesson={lesson} label={`lesson ${k + 1} of section ${i + 1}`} onChange={(subtitles) => updateLesson(i, k, { subtitles })} />}
+                    {lesson.file && (
+                      <details className="mt-2" open={Boolean(lesson.chapters?.length)}>
+                        <summary className="cursor-pointer text-caption-md font-medium text-primary">Chapters for lesson {k + 1} (optional)</summary>
+                        <ChaptersField label={`Chapters for lesson ${k + 1} of section ${i + 1}`} value={lesson.chapters ?? []} lengthSec={lesson.durationSec ?? lesson.file?.durationSec ?? 0} onChange={(chapters) => updateLesson(i, k, { chapters })} />
+                      </details>
+                    )}
                   </div>
                 )}
               </div>

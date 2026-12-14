@@ -9,7 +9,7 @@ test("a guest finds a tutor through suggestions and Explore, and opens their pro
 
   const box = page.getByRole("combobox", { name: "Search courses, videos and tutors" });
   await box.fill("alan");
-  const option = page.getByRole("option", { name: /Dr\. Alan Smith/ });
+  const option = page.getByRole("option", { name: /^Dr\. Alan Smith/ }); // the Tutor first; their courses follow "by Dr. Alan Smith"
   await expect(option).toBeVisible();
   await box.press("ArrowDown");
   await expect(page.getByRole("option", { selected: true })).toBeVisible();

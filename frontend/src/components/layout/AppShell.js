@@ -15,6 +15,7 @@ import { writeKey } from "@/lib/storage/localStore";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
 import { HeaderSearch } from "./HeaderSearch";
+import { MiniPlayer } from "@/components/watch/MiniPlayer";
 import { cn } from "@/lib/cn";
 
 function matches(pathname, path) {
@@ -365,6 +366,7 @@ export function AppShell({ area, children }) {
           <SiteFooter />
         </main>
       </div>
+      {area === "student" && user && <MiniPlayer />}
     </div>
   );
 }

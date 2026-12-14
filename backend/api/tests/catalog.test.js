@@ -222,13 +222,16 @@ describe("tutor profiles, tutor search and suggestions (G11, M8-FE-1)", () => {
     expect((await anon.get("/catalog/tutors").expect(200)).body.data.items).toHaveLength(2);
   });
 
-  it("suggests matching titles and tutor names as the visitor types, published content only", async () => {
+  it("suggests matching Tutors and titles as the visitor types, published content only", async () => {
     const w = await world();
     await publish(w, video({ title: "Python decorators" }));
     await w.tutor.post("/content", video({ title: "Python secret draft" })).expect(201);
     const items = (await anon.get("/catalog/suggest?q=pyth").expect(200)).body.data.items;
-    expect(items).toEqual([{ kind: "video", id: expect.any(String), title: "Python decorators" }]);
-    expect((await anon.get("/catalog/suggest?q=alan").expect(200)).body.data.items).toEqual([{ kind: "tutor", id: "t-alan", title: "Alan Smith" }]);
+    expect(items).toEqual([{ kind: "video", id: expect.any(String), title: "Python decorators", subtitle: "Alan Smith" }]);
+    // a Tutor's name brings up the Tutor first, then their published content
+    const alan = (await anon.get("/catalog/suggest?q=alan").expect(200)).body.data.items;
+    expect(alan.map((i) => [i.kind, i.title])).toEqual([["tutor", "Alan Smith"], ["video", "Python decorators"]]);
+    expect(alan[0]).toMatchObject({ id: "t-alan", subtitle: expect.any(String) });
     await anon.get("/catalog/suggest?q=").expect(400);
   });
 });

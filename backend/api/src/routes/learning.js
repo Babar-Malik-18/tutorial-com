@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Comment, Content, Enrollment, History, Like, Playlist, ViewEvent, ViewMark, WatchProgress } from "../models/index.js";
+import { Comment, Content, Enrollment, Follow, History, Like, Playlist, User, ViewEvent, ViewMark, WatchProgress } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
@@ -38,13 +38,31 @@ const completeBody = z.object({ completed: z.boolean() });
 const lastBody = z.object({ lessonId: id });
 const lessonRef = z.object({ courseId: id, lessonId: id });
 const likeBody = z.object({ liked: z.boolean() });
-const commentBody = z.object({ text: z.string().trim().min(1, "Write a comment first.").max(COMMENT_MAX, `Keep comments under ${COMMENT_MAX} characters.`) });
+const commentBody = z.object({
+  text: z.string().trim().min(1, "Write a comment first.").max(COMMENT_MAX, `Keep comments under ${COMMENT_MAX} characters.`),
+  parentId: z.string().regex(/^[a-f0-9]{24}$/i, "That comment no longer exists.").nullish(),
+});
+const pinBody = z.object({ pinned: z.boolean() });
 const playlistBody = z.object({ name: z.string().trim().min(1, "Give the playlist a name.").max(PLAYLIST_NAME_MAX, `Keep the name under ${PLAYLIST_NAME_MAX} characters.`) });
 
 const enrollmentOf = (e) => ({ courseId: String(e.courseId), enrolledAt: e.enrolledAt.toISOString(), completedLessonIds: e.completedLessonIds, lastLessonId: e.lastLessonId });
 const historyOf = (h) => ({ courseId: h.courseId, lessonId: h.lessonId, lessonTitle: h.lessonTitle, courseTitle: h.courseTitle, at: h.watchedAt.toISOString() });
 const playlistOf = (p) => ({ id: String(p._id), name: p.name, items: p.items.map((i) => ({ courseId: i.courseId, lessonId: i.lessonId, lessonTitle: i.lessonTitle, courseTitle: i.courseTitle, addedAt: i.addedAt.toISOString() })) });
-const commentOf = (c) => ({ id: String(c._id), userId: String(c.userId), name: c.name, text: c.text, at: c.createdAt.toISOString() });
+const commentOf = (c, me) => ({
+  id: String(c._id),
+  userId: String(c.userId),
+  name: c.name,
+  text: c.text,
+  at: c.createdAt.toISOString(),
+  parentId: c.parentId ? String(c.parentId) : null,
+  byTutor: Boolean(c.byTutor),
+  pinned: Boolean(c.pinnedAt),
+  likeCount: c.likedBy?.length ?? 0,
+  liked: Boolean(me && c.likedBy?.some((id) => String(id) === String(me))),
+});
+/** Pinned first, then newest; replies oldest first so a thread reads in order. */
+const orderComments = (rows) => [...rows.filter((c) => !c.parentId).sort((a, b) => (b.pinnedAt ? 1 : 0) - (a.pinnedAt ? 1 : 0) || b.createdAt - a.createdAt), ...rows.filter((c) => c.parentId).sort((a, b) => a.createdAt - b.createdAt)];
+const isOwner = (user, content) => String(content.ownerId) === String(user._id);
 
 const lessonsOf = (course) => (course.sections ?? []).flatMap((s) => s.lessons ?? []);
 
@@ -150,7 +168,10 @@ export function learningRouter({ config }) {
         History.find({ userId: req.user._id }).sort({ watchedAt: -1 }).limit(HISTORY_LIMIT),
         playlistsOf(req.user._id),
       ]);
-      ok(res, { likes: likes.map((l) => l.lessonId), history: history.map(historyOf), playlists: playlists.map(playlistOf) });
+      // How much of each recent lesson was watched, for "Continue watching" (owner's request, 2026-12-14).
+      const watched = await WatchProgress.find({ userId: req.user._id, lessonId: { $in: history.map((h) => h.lessonId) } }).select("lessonId fraction");
+      const fraction = new Map(watched.map((w) => [w.lessonId, w.fraction]));
+      ok(res, { likes: likes.map((l) => l.lessonId), history: history.map((h) => ({ ...historyOf(h), fraction: fraction.get(h.lessonId) ?? 0 })), playlists: playlists.map(playlistOf) });
     }),
   );
 
@@ -216,9 +237,9 @@ export function learningRouter({ config }) {
       const [likeCount, liked, comments] = await Promise.all([
         Like.countDocuments({ lessonId: found.lesson.id }),
         Like.exists({ userId: req.user._id, lessonId: found.lesson.id }),
-        Comment.find({ lessonId: found.lesson.id }).sort({ createdAt: -1 }).limit(100),
+        Comment.find({ lessonId: found.lesson.id }).sort({ createdAt: -1 }).limit(300),
       ]);
-      ok(res, { likeCount, liked: Boolean(liked), comments: comments.map(commentOf) });
+      ok(res, { likeCount, liked: Boolean(liked), canModerate: isOwner(req.user, found.content), comments: orderComments(comments).map((c) => commentOf(c, req.user._id)) });
     }),
   );
 
@@ -236,26 +257,103 @@ export function learningRouter({ config }) {
     }),
   );
 
+  /* ───────── Following Tutors (owner's request, 2026-12-14; replaces the excluded Subscribe) ───────── */
+
+  router.get(
+    "/engage/follows",
+    handler(async (req, res) => {
+      const rows = await Follow.find({ userId: req.user._id }).sort({ createdAt: -1 });
+      const people = await User.find({ tutorId: { $in: rows.map((r) => r.tutorId) }, roles: "tutor" }).select("name tutorId");
+      const names = new Map(people.map((u) => [u.tutorId, u.name]));
+      ok(res, { items: rows.filter((r) => names.has(r.tutorId)).map((r) => ({ tutorId: r.tutorId, name: names.get(r.tutorId), at: r.createdAt.toISOString() })) });
+    }),
+  );
+
+  router.put(
+    "/engage/follows/:tutorId",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { following } = parse(z.object({ following: z.boolean() }), req.body);
+      const tutor = await User.findOne({ tutorId: String(req.params.tutorId).slice(0, 100), roles: "tutor" }).select("_id tutorId name");
+      if (!tutor) throw new ApiError(404, "NOT_FOUND", "That tutor could not be found.");
+      if (String(tutor._id) === String(req.user._id)) throw new ApiError(400, "VALIDATION_ERROR", "You can't follow yourself.");
+      const key = { userId: req.user._id, tutorId: tutor.tutorId };
+      if (following) {
+        const created = await Follow.updateOne(key, { $setOnInsert: key }, { upsert: true });
+        if (created.upsertedCount) await notify(tutor._id, { category: "account", title: `${req.user.name} started following you` });
+      } else await Follow.deleteOne(key);
+      ok(res, { following, followers: await Follow.countDocuments({ tutorId: tutor.tutorId }) });
+    }),
+  );
+
+  /** A comment, or the Tutor's reply to one (only the content's Tutor replies; one level of replies). */
   router.post(
     "/engage/lessons/:lessonId/comments",
     requireCsrf,
     handler(async (req, res) => {
-      const { text } = parse(commentBody, req.body);
+      const { text, parentId } = parse(commentBody, req.body);
       const found = await resolveLesson(req.params.lessonId);
       await requireWatchable(req.user, found);
-      const comment = await Comment.create({ lessonId: found.lesson.id, userId: req.user._id, name: req.user.name, text });
-      ok(res, commentOf(comment), 201);
+      const tutor = isOwner(req.user, found.content);
+      let parent = null;
+      if (parentId) {
+        if (!tutor) throw forbidden("Only the Tutor of this content replies to comments.");
+        parent = await Comment.findOne({ _id: parentId, lessonId: found.lesson.id, parentId: null });
+        if (!parent) throw new ApiError(404, "NOT_FOUND", "That comment no longer exists.");
+      }
+      const comment = await Comment.create({ lessonId: found.lesson.id, userId: req.user._id, name: req.user.name, text, parentId: parent?._id ?? null, byTutor: tutor });
+      if (parent && String(parent.userId) !== String(req.user._id)) {
+        const href = found.content.type === "Video" ? `/videos/${found.content._id}` : `/courses/${found.content._id}/learn/${found.lesson.id}`;
+        await notify(parent.userId, { category: "course", title: `${req.user.name} replied to your comment on “${found.lesson.title}”`, body: text, href });
+      }
+      ok(res, commentOf(comment, req.user._id), 201);
     }),
   );
 
+  async function commentWithLesson(req) {
+    const comment = isId(req.params.commentId) ? await Comment.findById(req.params.commentId) : null;
+    if (!comment) throw new ApiError(404, "NOT_FOUND", "That comment no longer exists.");
+    return { comment, found: await resolveLesson(comment.lessonId) };
+  }
+
+  /** The Tutor pins one comment per lesson (pinning another unpins the first). */
+  router.put(
+    "/engage/comments/:commentId/pin",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { pinned } = parse(pinBody, req.body);
+      const { comment, found } = await commentWithLesson(req);
+      if (!isOwner(req.user, found.content)) throw forbidden("Only the Tutor of this content pins comments.");
+      if (comment.parentId) throw new ApiError(400, "VALIDATION_ERROR", "Replies can't be pinned.");
+      if (pinned) await Comment.updateMany({ lessonId: comment.lessonId, pinnedAt: { $ne: null } }, { pinnedAt: null });
+      await Comment.updateOne({ _id: comment._id }, { pinnedAt: pinned ? new Date() : null });
+      ok(res, { pinned });
+    }),
+  );
+
+  router.put(
+    "/engage/comments/:commentId/like",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { liked } = parse(likeBody, req.body);
+      const { comment, found } = await commentWithLesson(req);
+      await requireWatchable(req.user, found);
+      const updated = await Comment.findByIdAndUpdate(comment._id, liked ? { $addToSet: { likedBy: req.user._id } } : { $pull: { likedBy: req.user._id } }, { returnDocument: "after" });
+      ok(res, { liked, likeCount: updated.likedBy.length });
+    }),
+  );
+
+  /** The author, the content's Tutor or an Admin deletes a comment; its replies go with it. */
   router.delete(
     "/engage/comments/:commentId",
     requireCsrf,
     handler(async (req, res) => {
       const comment = isId(req.params.commentId) ? await Comment.findById(req.params.commentId) : null;
       if (!comment) throw new ApiError(404, "NOT_FOUND", "That comment no longer exists.");
-      if (String(comment.userId) !== String(req.user._id) && !req.user.roles.includes("admin")) throw forbidden("You can only delete your own comments.");
-      await comment.deleteOne();
+      const mine = String(comment.userId) === String(req.user._id);
+      const tutor = !mine && !req.user.roles.includes("admin") && (await resolveLesson(comment.lessonId).then((f) => isOwner(req.user, f.content), () => false));
+      if (!mine && !tutor && !req.user.roles.includes("admin")) throw forbidden("You can only delete your own comments.");
+      await Comment.deleteMany({ $or: [{ _id: comment._id }, { parentId: comment._id }] });
       ok(res, null);
     }),
   );

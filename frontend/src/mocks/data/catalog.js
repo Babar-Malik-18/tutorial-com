@@ -51,6 +51,8 @@ function buildSections(courseId, outline) {
       title,
       durationSec,
       isFreePreview,
+      // Demo chapters (fictional sample content), shown as marks on the seek bar.
+      chapters: durationSec >= 240 ? [{ at: 0, title: "Introduction" }, { at: Math.round(durationSec / 3), title: "Worked example" }, { at: Math.round((durationSec * 5) / 6), title: "Recap" }] : [],
     })),
   }));
 }

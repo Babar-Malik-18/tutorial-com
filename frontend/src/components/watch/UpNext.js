@@ -9,7 +9,7 @@ import { VideoThumb } from "@/components/course/VideoCard";
 
 /**
  * Related videos to watch next (M8-FE-5 applied to videos): the same programming language first, then the same Tutor,
- * then the most viewed. Nothing plays automatically (autoplay is excluded, D6).
+ * then the most viewed. The first one plays next when autoplay is on (M4-FE-11, owner's request 2026-12-14).
  */
 export function relatedVideos(current, videos, limit = 8) {
   const score = (v) => 2 * Number(v.categoryId === current.categoryId) + Number(v.tutorId === current.tutorId);

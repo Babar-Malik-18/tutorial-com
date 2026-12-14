@@ -89,6 +89,7 @@ const contentSchema = new Schema(
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
+    chapters: { type: Schema.Types.Mixed, default: [] }, // [{ at: seconds, title }] on a video; lessons carry their own (owner's request, 2026-12-14)
     // Real counters. They start at zero and are raised by watching and enrolling (M4, M5); nothing is seeded or estimated.
     views: { type: Number, default: 0, min: 0 },
     enrolledCount: { type: Number, default: 0, min: 0 },
@@ -183,7 +184,17 @@ likeSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
 likeSchema.index({ lessonId: 1 });
 
 const commentSchema = new Schema(
-  { lessonId: { type: String, required: true, index: true }, userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, name: { type: String, required: true }, text: { type: String, required: true, maxlength: 500 } },
+  {
+    lessonId: { type: String, required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    name: { type: String, required: true },
+    text: { type: String, required: true, maxlength: 500 },
+    // Owner's request (2026-12-14): the Tutor replies to and pins comments; learners like them.
+    parentId: { type: Schema.Types.ObjectId, ref: "Comment", default: null, index: true },
+    byTutor: { type: Boolean, default: false },
+    pinnedAt: { type: Date, default: null },
+    likedBy: { type: [Schema.Types.ObjectId], default: [] },
+  },
   { timestamps: true },
 );
 
@@ -404,3 +415,8 @@ const courseReviewSchema = new Schema(
 );
 courseReviewSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 export const CourseReview = mongoose.models.CourseReview ?? mongoose.model("CourseReview", courseReviewSchema);
+
+/** A learner following a Tutor (owner's request, 2026-12-14; replaces the excluded Subscribe). Keyed by the Tutor's public id. */
+const followSchema = new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, tutorId: { type: String, required: true, index: true } }, { timestamps: true });
+followSchema.index({ userId: 1, tutorId: 1 }, { unique: true });
+export const Follow = mongoose.models.Follow ?? mongoose.model("Follow", followSchema);

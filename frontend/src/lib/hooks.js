@@ -31,7 +31,7 @@ export function useStoredValue(key, fallback) {
 }
 
 export const PLAYER_PREFS_KEY = "tutorial-com:player-prefs";
-const DEFAULT_PLAYER_PREFS = Object.freeze({ captionSize: "m", secondLanguage: "off", theater: false, volume: 1, muted: false, rate: 1 });
+const DEFAULT_PLAYER_PREFS = Object.freeze({ captionSize: "m", secondLanguage: "off", theater: false, volume: 1, muted: false, rate: 1, autoplay: true });
 
 /** Video player settings kept on this device: caption size, second subtitle language, theatre mode, volume and speed. */
 export function usePlayerPrefs() {

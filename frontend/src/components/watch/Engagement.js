@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import { Download, Eye, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
 import { ShareDialog } from "@/components/watch/ShareDialog";
 import { ReportButton } from "@/components/watch/ReportDialog";
+import { Comments } from "@/components/watch/Comments";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { SelectField } from "@/components/ui/Field";
-import { Alert, Card } from "@/components/ui/display";
+import { Alert } from "@/components/ui/display";
 import { Modal } from "@/components/ui/interactive";
 
 const NONE = [];
@@ -35,9 +36,6 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
   const [saving, setSaving] = useState(false);
   const [playlistId, setPlaylistId] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [commentError, setCommentError] = useState(null);
-  const [posting, setPosting] = useState(false);
 
   const run = async (action, success) => {
     try {
@@ -83,20 +81,6 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
       setSaveOpen(false);
     } finally {
       setSaving(false);
-    }
-  };
-
-  const post = async (event) => {
-    event.preventDefault();
-    setPosting(true);
-    setCommentError(null);
-    try {
-      await api.engage.comments.add(user, lesson.id, text);
-      setText("");
-    } catch (error) {
-      setCommentError(error.message);
-    } finally {
-      setPosting(false);
     }
   };
 
@@ -146,50 +130,7 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
 
       {between}
 
-      <Card className="mt-4 p-4">
-        <h2 className="text-headline-sm">Comments ({comments.length})</h2>
-        <form onSubmit={post} noValidate className="mt-3 flex flex-col gap-2">
-          <label htmlFor="comment-text" className="sr-only">
-            Add a comment
-          </label>
-          <textarea
-            id="comment-text"
-            rows={2}
-            maxLength={500}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Add a comment…"
-            className="w-full rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
-          />
-          {commentError && (
-            <p role="alert" className="text-caption-md font-medium text-danger-fg">
-              {commentError}
-            </p>
-          )}
-          <div className="flex justify-end">
-            <Button type="submit" size="sm" loading={posting}>
-              Post comment
-            </Button>
-          </div>
-        </form>
-        <ul className="mt-3 divide-y divide-line">
-          {comments.map((c) => (
-            <li key={c.id} className="flex items-start justify-between gap-3 py-2">
-              <div>
-                <p className="text-caption-md text-muted">
-                  {c.name} · <time dateTime={c.at} title={formatDate(c.at)}>{formatTimeAgo(c.at)}</time>
-                </p>
-                <p className="text-body-md">{c.text}</p>
-              </div>
-              {(c.userId === user.id || user.roles.includes("admin")) && (
-                <Button size="sm" variant="ghost" aria-label="Delete comment" onClick={() => run(() => api.engage.comments.remove(user, lesson.id, c.id))}>
-                  Delete
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <Comments user={user} lessonId={lesson.id} comments={comments} tutorId={course.tutorId} />
 
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} path={sharePath} title={lesson.id === course.id ? lesson.title : course.title} />
 

@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import {
   Captions,
+  Keyboard,
+  Minimize2,
+  SkipForward,
   LoaderCircle,
   Maximize,
   MessageSquareText,
@@ -21,6 +25,8 @@ import {
 import { usePlayerPrefs } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { chapterAt } from "@/lib/chapters";
+import { miniPlayer } from "@/lib/miniPlayer";
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const CAPTION_SIZES = {
@@ -34,11 +40,27 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const findCue = (cues, t) => cues?.find((c) => t >= c.start && t < c.end) ?? null;
 const noopSubscribe = () => () => {};
 const resumeKey = (id) => `tutorial-com:resume:${id}`;
+const AUTOPLAY_SEC = 8;
+/** Every shortcut, for the help panel (press ?). `when` hides ones this video can't use. */
+const SHORTCUTS = [
+  ["K / Space", "Play or pause"],
+  ["J / L", "Back or forward 10 seconds"],
+  ["← / →", "Back or forward 5 seconds"],
+  ["0 – 9", "Jump to 0% – 90% of the video"],
+  ["M", "Mute or unmute", "sound"],
+  ["C", "Subtitles on or off", "captions"],
+  ["F", "Full screen"],
+  ["T", "Theatre mode", "theater"],
+  ["I", "Mini player: keep watching while you browse"],
+  ["Shift + N", "Next lesson", "next"],
+  ["?", "Show or hide these shortcuts"],
+  ["Esc", "Close a menu or this panel"],
+];
 
 /** Stands in for a video in demo mode: a clock that plays, pauses, seeks and changes speed like a real video. */
-function useDemoClock(duration) {
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
+export function useDemoClock(duration, startAt = 0, autoPlay = false) {
+  const [time, setTime] = useState(startAt);
+  const [playing, setPlaying] = useState(autoPlay);
   const [rate, setRate] = useState(1);
   useEffect(() => {
     if (!playing) return;
@@ -94,7 +116,8 @@ async function explainFailure(src) {
   }
 }
 
-export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage }) {
+export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage, chapters = [], upNext = null }) {
+  const router = useRouter();
   const [prefs, setPrefs] = usePlayerPrefs();
   const demoMode = !src && !emptyMessage;
   const demo = useDemoClock(durationHint);
@@ -115,12 +138,63 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const [hover, setHover] = useState(null); // { x, time } over the seek bar
   const [pick, setPick] = useState(null); // { cueId, from, to } words chosen in the subtitle
   const [resumed, setResumed] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [autoLeft, setAutoLeft] = useState(null); // seconds before the next lesson starts
+  const [autoCancelled, setAutoCancelled] = useState(false);
 
   const duration = demoMode ? durationHint : video.duration;
   const time = demoMode ? demo.time : video.time;
   const playing = demoMode ? demo.playing : video.playing;
   const ended = demoMode ? demo.time >= durationHint : video.ended;
   const rate = demoMode ? demo.rate : prefs.rate;
+  const chapter = chapterAt(chapters, time);
+
+  // Autoplay (M4-FE-11): when the lesson ends, the next one starts after a short countdown the learner can cancel.
+  const autoNext = Boolean(ended && upNext && prefs.autoplay && !autoCancelled && !failed);
+  const playNext = () => upNext && router.push(upNext.href);
+  useEffect(() => {
+    if (!autoNext) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const left = AUTOPLAY_SEC - Math.floor((Date.now() - started) / 1000);
+      if (left > 0) return setAutoLeft(left);
+      clearInterval(timer);
+      router.push(upNext.href);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [autoNext]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The mini player (M4-FE-9): leaving the page while the lesson plays hands it to a small player that keeps going.
+  const latest = useRef(null);
+  useEffect(() => {
+    latest.current = { title, src: demoMode ? null : src, poster, mediaId, time, durationHint: duration || durationHint, playing, ended };
+  });
+  const pageHref = useRef(null);
+  useEffect(() => {
+    pageHref.current = `${window.location.pathname}${window.location.search}`;
+    return () => {
+      const now = latest.current;
+      if (now?.playing && !now.ended && pageHref.current) miniPlayer.open({ ...now, href: pageHref.current });
+    };
+  }, []);
+  const openMini = () => {
+    miniPlayer.open({ ...latest.current, href: pageHref.current ?? window.location.pathname });
+    pause();
+    latest.current = { ...latest.current, playing: false }; // already handed over
+    router.push("/");
+  };
+
+  // "?" opens the shortcuts from anywhere on the watch page, not only when the player has focus.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "?" || e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+      if (wrapRef.current?.contains(e.target)) return; // the player's own handler takes it
+      e.preventDefault();
+      setHelpOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     if (language !== "off") lastLanguage.current = language;
@@ -271,6 +345,15 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
     if (event.target.closest("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = event.target.closest("button");
     const key = event.key.toLowerCase();
+    if (/^[0-9]$/.test(key) && duration) {
+      event.preventDefault();
+      seek((duration * Number(key)) / 10);
+      return poke();
+    }
+    if (event.key === "N" && event.shiftKey && upNext) {
+      event.preventDefault();
+      return playNext();
+    }
     const actions = {
       k: toggle,
       " ": onButton ? null : toggle,
@@ -282,7 +365,9 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       f: toggleFullscreen,
       c: languages.length ? toggleCaptions : null,
       t: onTheater ? () => onTheater(!theater) : null,
-      escape: menuOpen ? () => setMenuOpen(false) : fakeFull ? () => setFakeFull(false) : null,
+      i: fullscreen ? null : openMini,
+      "?": () => setHelpOpen((o) => !o),
+      escape: helpOpen ? () => setHelpOpen(false) : menuOpen ? () => setMenuOpen(false) : fakeFull ? () => setFakeFull(false) : null,
     };
     const action = actions[key];
     if (!action) return;
@@ -378,7 +463,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
     <div
       ref={wrapRef}
       role="region"
-      aria-label={`Video player: ${title}. Press K to play or pause, J or L to skip 10 seconds, F for full screen, C for captions.`}
+      aria-label={`Video player: ${title}. Press K to play or pause, J or L to skip 10 seconds, F for full screen, C for captions, question mark for all shortcuts.`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onMouseMove={poke}
@@ -441,11 +526,35 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
         </span>
       )}
       {video.waiting && playing && <LoaderCircle aria-label="Loading" className="pointer-events-none absolute top-1/2 left-1/2 size-12 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/90" />}
-      {ended && !failed && (
-        <button type="button" onClick={play} className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/65 px-5 py-3 text-body-md font-semibold hover:bg-black/80">
-          <RotateCcw className="size-5" aria-hidden="true" /> Watch again
-        </button>
+      {ended && !failed && !autoNext && (
+        <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center gap-2">
+          <button type="button" onClick={play} className="flex items-center gap-2 rounded-full bg-black/65 px-5 py-3 text-body-md font-semibold hover:bg-black/80">
+            <RotateCcw className="size-5" aria-hidden="true" /> Watch again
+          </button>
+          {upNext && (
+            <button type="button" onClick={playNext} className="flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-body-md font-semibold hover:bg-primary-hover">
+              <SkipForward className="size-5" aria-hidden="true" /> Next lesson
+            </button>
+          )}
+        </div>
       )}
+      {autoNext && (
+        <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm text-center">
+            <p className="text-caption-md text-white/75">Up next in {autoLeft ?? AUTOPLAY_SEC}</p>
+            <p className="mt-1 line-clamp-2 text-headline-sm">{upNext.title}</p>
+            <div className="mt-4 flex justify-center gap-2">
+              <button type="button" onClick={() => setAutoCancelled(true)} className="rounded-full bg-white/15 px-4 py-2 text-body-md font-semibold hover:bg-white/25">
+                Cancel
+              </button>
+              <button type="button" onClick={playNext} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-body-md font-semibold text-ink hover:bg-white/90">
+                <SkipForward className="size-4" aria-hidden="true" /> Play now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {helpOpen && <ShortcutsPanel onClose={() => setHelpOpen(false)} hide={{ sound: demoMode, captions: !languages.length, theater: !onTheater, next: !upNext }} />}
       {failed && (
         <p role="alert" className="absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-control bg-danger-bg px-4 py-3 text-center text-body-md text-danger-fg">
           {typeof failed === "string" ? failed : FAILURE_MESSAGES.default}
@@ -521,10 +630,16 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       >
         <div className="relative">
           {hover && (
-            <span className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: `${hover.pct}%` }}>
+            <span className="pointer-events-none absolute -top-8 max-w-56 -translate-x-1/2 truncate rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: `${clamp(hover.pct, 8, 92)}%` }}>
+              {chapters.length > 0 && chapterAt(chapters, hover.time) ? `${chapterAt(chapters, hover.time).title} · ` : ""}
               {formatDuration(hover.time)}
             </span>
           )}
+          {/* Chapter marks (M3-FE-12): a gap in the bar where each chapter starts. */}
+          {duration > 0 &&
+            chapters
+              .filter((c) => c.at > 0 && c.at < duration)
+              .map((c) => <span key={c.at} aria-hidden="true" data-testid="chapter-mark" className="pointer-events-none absolute top-1/2 h-2 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-black/80" style={{ left: `${(c.at / duration) * 100}%` }} />)}
           <input
             type="range"
             min={0}
@@ -577,6 +692,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
           )}
           <span className="ms-1 min-w-0 truncate text-caption-md whitespace-nowrap tabular-nums">
             {formatDuration(time)} / {formatDuration(duration)}
+            {chapter && <span className="max-sm:hidden"> · {chapter.title}</span>}
           </span>
 
           <span className="min-w-0 flex-1" />
@@ -614,6 +730,11 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             </button>
             {menuOpen && (
               <PlayerSettings
+                onShortcuts={() => {
+                  setMenuOpen(false);
+                  setHelpOpen(true);
+                }}
+                showAutoplay={Boolean(upNext)}
                 rate={rate}
                 onRate={setRate}
                 prefs={prefs}
@@ -624,6 +745,11 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
               />
             )}
           </div>
+          {!fullscreen && (
+            <button type="button" onClick={openMini} className={cn(iconButton, "max-sm:hidden")} aria-label="Mini player" title="Mini player (I)">
+              <Minimize2 className="size-5" aria-hidden="true" />
+            </button>
+          )}
           {pipSupported && (
             <button type="button" onClick={togglePip} className={cn(iconButton, "max-sm:hidden")} aria-label="Picture in picture">
               <PictureInPicture2 className="size-5" aria-hidden="true" />
@@ -643,7 +769,54 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   );
 }
 
-function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, subtitlesOn, onClose }) {
+/** The keyboard shortcuts (M4-FE-9), opened with "?" or from the settings menu. Drawn inside the player so it works in full screen. */
+function ShortcutsPanel({ onClose, hide }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-3" onClick={onClose}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Keyboard shortcuts"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || e.key === "?") {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-card bg-ink/95 p-4 text-body-md shadow-overlay focus:outline-none"
+      >
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-2 font-semibold">
+            <Keyboard className="size-4" aria-hidden="true" /> Keyboard shortcuts
+          </p>
+          <button type="button" onClick={onClose} className="rounded-full p-1 hover:bg-white/15" aria-label="Close keyboard shortcuts">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-caption-md">
+          {SHORTCUTS.filter(([, , when]) => !when || !hide[when]).map(([keys, what]) => (
+            <div key={keys} className="contents">
+              <dt>
+                <kbd className="rounded-sm border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[0.75rem]">{keys}</kbd>
+              </dt>
+              <dd className="text-white/85">{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, subtitlesOn, onClose, onShortcuts, showAutoplay }) {
   const ref = useRef(null);
   useEffect(() => {
     const onDown = (e) => ref.current && !ref.current.parentElement.contains(e.target) && onClose();
@@ -707,19 +880,18 @@ function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, subtitlesOn,
         </select>
         <span className="mt-1 block text-caption-sm text-white/60">{subtitlesOn ? "Shown under the main subtitles, to compare two languages." : "Turn subtitles on to add a second language."}</span>
       </label>
-      <p className="mt-3 text-caption-md text-white/70">Keyboard shortcuts</p>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption-md text-white/85">
-        <dt className="font-semibold">K / Space</dt>
-        <dd>Play or pause</dd>
-        <dt className="font-semibold">J / L</dt>
-        <dd>Back or forward 10 s</dd>
-        <dt className="font-semibold">← / →</dt>
-        <dd>Back or forward 5 s</dd>
-        <dt className="font-semibold">M · C</dt>
-        <dd>Mute · subtitles on or off</dd>
-        <dt className="font-semibold">F · T</dt>
-        <dd>Full screen · theatre mode</dd>
-      </dl>
+      {showAutoplay && (
+        <label className="mt-3 flex items-center justify-between gap-3">
+          <span>
+            <span className="block">Autoplay next lesson</span>
+            <span className="block text-caption-sm text-white/60">Starts after a short countdown you can cancel.</span>
+          </span>
+          <input type="checkbox" role="switch" checked={prefs.autoplay} onChange={(e) => setPrefs({ autoplay: e.target.checked })} className="size-4 accent-primary" />
+        </label>
+      )}
+      <button type="button" onClick={onShortcuts} className="mt-3 flex w-full items-center gap-2 rounded-control bg-white/10 px-3 py-2 text-left hover:bg-white/20">
+        <Keyboard className="size-4" aria-hidden="true" /> Keyboard shortcuts <span className="ms-auto text-caption-md text-white/60">?</span>
+      </button>
     </div>
   );
 }

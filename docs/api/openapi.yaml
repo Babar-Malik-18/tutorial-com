@@ -161,9 +161,17 @@ paths:
   /engage/likes/{lessonId}:
     put: { tags: [Engagement], summary: "Like or unlike a lesson (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /engage/lessons/{lessonId}/comments:
-    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2). With parentId, the content's Tutor replies to a top-level comment (M4-FE-8)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/comments/{commentId}/pin:
+    put: { tags: [Engagement], summary: "Pin or unpin a top-level comment; one per lesson (the content's Tutor, M4-FE-8)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/comments/{commentId}/like:
+    put: { tags: [Engagement], summary: "Like or unlike a comment (M4-FE-8)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/follows:
+    get: { tags: [Engagement], summary: "The Tutors the user follows (M2-FE-8)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /engage/follows/{tutorId}:
+    put: { tags: [Engagement], summary: "Follow or unfollow a Tutor; followers hear about the Tutor's new content (M2-FE-8)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: No such Tutor } } }
   /engage/comments/{commentId}:
-    delete: { tags: [Engagement], summary: "Delete a comment (its author or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Engagement], summary: "Delete a comment and its replies (its author, the content's Tutor or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/playlists:
     post: { tags: [Engagement], summary: "Create a playlist (M4-FE-3)", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
   /engage/playlists/{playlistId}/items:

@@ -16,6 +16,7 @@ const historyKey = (userId) => `tutorial-com:history:${userId}`;
 const likesKey = (userId) => `tutorial-com:likes:${userId}`;
 const commentsKey = (lessonId) => `tutorial-com:comments:${lessonId}`;
 const playlistsKey = (userId) => `tutorial-com:playlists:${userId}`;
+const followsKey = (userId) => `tutorial-com:follows:${userId}`;
 const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -56,21 +57,40 @@ export function createEngageApi({ allUsers }) {
     key: commentsKey,
     list: (lessonId) => readKey(commentsKey(lessonId), EMPTY),
     /** Empty or over-long comments and signed-out users are rejected (M4-FE-2). */
-    async add(user, lessonId, text) {
+    /** `options.parentId` makes it a reply, which only the content's Tutor writes (`options.asTutor`; the API checks ownership). */
+    async add(user, lessonId, text, { parentId = null, asTutor = false } = {}) {
       await wait();
       requireUser(user);
       const body = typeof text === "string" ? text.trim() : "";
       if (!body) throw new ApiError("VALIDATION_ERROR", "Write a comment first.");
       if (body.length > COMMENT_MAX) throw new ApiError("VALIDATION_ERROR", `Keep comments under ${COMMENT_MAX} characters.`);
-      writeKey(commentsKey(lessonId), [{ id: newId("cm"), userId: user.id, name: user.name, text: body, at: new Date().toISOString() }, ...comments.list(lessonId)]);
+      if (parentId && !asTutor) throw new ApiError("FORBIDDEN", "Only the Tutor of this content replies to comments.");
+      if (parentId && !comments.list(lessonId).some((c) => c.id === parentId && !c.parentId)) throw new ApiError("NOT_FOUND", "That comment no longer exists.");
+      const created = { id: newId("cm"), userId: user.id, name: user.name, text: body, at: new Date().toISOString(), parentId, byTutor: Boolean(asTutor), pinned: false, likedBy: [] };
+      writeKey(commentsKey(lessonId), [created, ...comments.list(lessonId)]);
     },
-    async remove(user, lessonId, commentId) {
+    /** The content's Tutor deletes any comment on it (`asTutor`); replies go with their comment. */
+    async remove(user, lessonId, commentId, { asTutor = false } = {}) {
       await wait();
       requireUser(user);
       const found = comments.list(lessonId).find((c) => c.id === commentId);
       if (!found) throw new ApiError("NOT_FOUND", "That comment no longer exists.");
-      if (found.userId !== user.id && !user.roles?.includes("admin")) throw new ApiError("FORBIDDEN", "You can only delete your own comments.");
-      writeKey(commentsKey(lessonId), comments.list(lessonId).filter((c) => c.id !== commentId));
+      if (found.userId !== user.id && !asTutor && !user.roles?.includes("admin")) throw new ApiError("FORBIDDEN", "You can only delete your own comments.");
+      writeKey(commentsKey(lessonId), comments.list(lessonId).filter((c) => c.id !== commentId && c.parentId !== commentId));
+    },
+    /** One pinned comment per lesson; pinning another unpins the first. Replies can't be pinned. */
+    async pin(user, lessonId, commentId, pinned) {
+      await wait();
+      requireUser(user);
+      const found = comments.list(lessonId).find((c) => c.id === commentId);
+      if (!found) throw new ApiError("NOT_FOUND", "That comment no longer exists.");
+      if (found.parentId) throw new ApiError("VALIDATION_ERROR", "Replies can't be pinned.");
+      writeKey(commentsKey(lessonId), comments.list(lessonId).map((c) => ({ ...c, pinned: c.id === commentId ? pinned : pinned ? false : c.pinned })));
+    },
+    async like(user, lessonId, commentId, liked) {
+      await wait();
+      requireUser(user);
+      writeKey(commentsKey(lessonId), comments.list(lessonId).map((c) => (c.id === commentId ? { ...c, likedBy: liked ? [...new Set([...(c.likedBy ?? []), user.id])] : (c.likedBy ?? []).filter((id) => id !== user.id) } : c)));
     },
   };
 
@@ -116,7 +136,23 @@ export function createEngageApi({ allUsers }) {
 
   // Watch time is measured from real playback only; the demo player is a clock, so nothing is recorded (M9-FE-2).
   const watchProgress = { record: () => {} };
-  return { history, likes, comments, playlists, notes, watchProgress, loadLesson: async () => {} };
+  /** Following Tutors (owner's request, 2026-12-14; replaces the excluded Subscribe). Counts are across this browser's demo accounts. */
+  const follows = {
+    key: followsKey,
+    countKey: (tutorId) => `tutorial-com:followers:${tutorId}`,
+    list: (userId) => (userId ? readKey(followsKey(userId), EMPTY) : EMPTY),
+    count: (tutorId) => allUsers().filter((u) => readKey(followsKey(u.id), EMPTY).includes(tutorId)).length,
+    load: async () => {},
+    async toggle(user, tutorId) {
+      await wait();
+      requireUser(user);
+      if (user.tutorId === tutorId) throw new ApiError("VALIDATION_ERROR", "You can't follow yourself.");
+      const mine = follows.list(user.id);
+      writeKey(followsKey(user.id), mine.includes(tutorId) ? mine.filter((id) => id !== tutorId) : [tutorId, ...mine]);
+    },
+  };
+
+  return { history, likes, comments, playlists, notes, watchProgress, follows, loadLesson: async () => {} };
 }
 
 const DEFAULT_LISTS = Object.freeze([Object.freeze({ id: "pl-watch-later", name: DEFAULT_PLAYLIST, items: EMPTY })]);

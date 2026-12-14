@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FollowButton } from "@/components/tutor/FollowButton";
 import { useEffect } from "react";
 import { BarChart3, CalendarDays, CheckCircle2, Clock, Globe, PlayCircle, SearchX } from "lucide-react";
 import { api } from "@/lib/api";
@@ -129,6 +130,9 @@ export function CourseDetail({ courseId }) {
               <TutorLink tutorId={course.tutorId} name={tutor.name} />
             </p>
             {tutor.headline && <p className="text-body-md text-muted">{tutor.headline}</p>}
+            <div className="mt-2">
+              <FollowButton tutorId={course.tutorId} tutorName={tutor.name} />
+            </div>
             {tutor.bio && <p className="mt-3 text-body-md text-body">{tutor.bio}</p>}
           </div>
         </div>

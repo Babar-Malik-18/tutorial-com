@@ -1,5 +1,6 @@
 "use client";
 
+import { FollowButton } from "@/components/tutor/FollowButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -135,6 +136,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
         userId={user.id}
         lesson={{ ...lesson, poster: api.uploads.thumbnailSrc(course) }}
         courseId={course.id}
+        upNext={next ? { title: next.title, href: `/courses/${course.id}/learn/${next.id}` } : null}
         below={<MoreVideos current={course} />}
         info={
           <>
@@ -144,7 +146,10 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
                   Lesson {index + 1} of {lessons.length}
                 </p>
                 <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
-                <p className="text-body-md text-muted">{tutorName}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <p className="text-body-md text-muted">{tutorName}</p>
+                  <FollowButton tutorId={course.tutorId} tutorName={tutorName} />
+                </div>
               </div>
               {enrollment && (
                 <Button variant={isDone ? "secondary" : "primary"} loading={saving} onClick={toggleComplete}>

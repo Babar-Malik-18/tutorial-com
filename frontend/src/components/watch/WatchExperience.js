@@ -1,5 +1,6 @@
 "use client";
 
+import { chapterAt, formatStamp } from "@/lib/chapters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/lib/api";
@@ -95,7 +96,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null }) {
+function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
@@ -113,8 +114,12 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
   };
   const setLanguage = (code) => api.preferences.setLanguage(userId, code);
 
+  const chapters = lesson.chapters ?? [];
   const tabs = [
     ...sideTabs,
+    ...(chapters.length
+      ? [{ id: "chapters", label: "Chapters", content: <ChapterList chapters={chapters} time={time} onSeek={(t) => controller.current?.seek(t)} /> }]
+      : []),
     {
       id: "transcript",
       label: "Transcript",
@@ -153,6 +158,8 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
           controllerRef={controller}
           theater={theater}
           onTheater={setTheater}
+          chapters={chapters}
+          upNext={upNext}
         />
         <p className="mt-2 text-caption-md text-muted">{note}</p>
       </div>
@@ -163,6 +170,28 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-3">{children}</div>
     </section>
+  );
+}
+
+/** The lesson's chapters (M3-FE-12): the one playing is marked; a click jumps to it. */
+function ChapterList({ chapters, time, onSeek }) {
+  const current = chapterAt(chapters, time);
+  return (
+    <ol className="min-h-0 flex-1 overflow-y-auto p-2">
+      {chapters.map((c) => (
+        <li key={c.at}>
+          <button
+            type="button"
+            onClick={() => onSeek(c.at)}
+            aria-current={current?.at === c.at ? "true" : undefined}
+            className={cn("flex w-full items-center gap-3 rounded-control px-3 py-2 text-left text-body-md hover:bg-neutral-bg", current?.at === c.at && "bg-primary/10 font-semibold text-primary")}
+          >
+            <span className="w-14 shrink-0 text-caption-md text-muted tabular-nums">{formatStamp(c.at)}</span>
+            <span className="min-w-0 flex-1">{c.title}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
   );
 }
 

@@ -118,13 +118,15 @@ export const catalog = {
     const terms = termsOf(q);
     if (!terms.length) return EMPTY_LIST;
     const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
-    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0 }))]
-      .filter((c) => matches(c.title))
-      .toSorted((a, b) => b.views - a.views)
-      .slice(0, 6)
+    const nameOf = (tutorId) => catalog.getTutor(tutorId)?.name ?? "";
+    // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
+    const people = tutors.filter((t) => matches(t.name)).slice(0, 3).map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" }));
+    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views, subtitle: nameOf(c.tutorId) })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0, subtitle: nameOf(v.tutorId) }))]
+      .filter((c) => matches(c.title) || matches(c.subtitle))
+      .toSorted((a, b) => Number(matches(b.title)) - Number(matches(a.title)) || b.views - a.views)
+      .slice(0, 8 - people.length)
       .map(({ views: _views, ...item }) => item);
-    const people = tutors.filter((t) => matches(t.name)).slice(0, 2).map((t) => ({ kind: "tutor", id: t.id, title: t.name }));
-    return [...content, ...people];
+    return [...people, ...content];
   },
 };
 
@@ -684,7 +686,7 @@ export const review = {
 };
 
 /** What an edit of published content may change; the id and counters stay with the original. */
-const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec", "chapters"];
 
 function requireSubmission(submissionId) {
   const found = review.getSubmission(submissionId);
@@ -807,7 +809,7 @@ const finance = createFinanceApi({
   activity: account.activity,
 });
 export const { withdrawals } = finance;
-/** Tutors' reach for the Admin's list: learners across their courses (the "followers" sort; no follow feature exists). */
+/** Tutors' reach for the Admin's list: followers (owner's request, 2026-12-14), and learners across their courses. */
 const reachCache = new WeakMap();
 export const users = {
   ...finance.users,
@@ -819,7 +821,7 @@ export const users = {
         base.map((u) => {
           if (!u.tutorId) return u;
           const mine = catalog.listByTutor(u.tutorId);
-          return { ...u, learners: mine.reduce((n, c) => n + (c.enrolledCount ?? 0), 0), courses: mine.length };
+          return { ...u, followers: engage.follows.count(u.tutorId), learners: mine.reduce((n, c) => n + (c.enrolledCount ?? 0), 0), courses: mine.length };
         }),
       );
     }

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Content, Enrollment, Session, User } from "../models/index.js";
+import { Content, Enrollment, Session, User, Follow } from "../models/index.js";
 import { authenticate, publicUser, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError } from "../lib/errors.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
@@ -41,7 +41,9 @@ export function adminRouter({ config }) {
     handler(async (req, res) => {
       const { items, meta } = await paginate(User, {}, { createdAt: -1 }, req.query, { defaultLimit: 500 });
       const reach = await tutorReach(items.filter((u) => u.roles.includes("tutor")).map((u) => u._id));
-      ok(res, { users: items.map((u) => ({ ...adminView(u), ...(reach.get(String(u._id)) ?? { learners: 0, courses: 0 }) })) }, 200, meta);
+      const tutorIds = items.map((u) => u.tutorId).filter(Boolean);
+      const followers = new Map((await Follow.aggregate([{ $match: { tutorId: { $in: tutorIds } } }, { $group: { _id: "$tutorId", n: { $sum: 1 } } }])).map((r) => [r._id, r.n]));
+      ok(res, { users: items.map((u) => ({ ...adminView(u), ...(reach.get(String(u._id)) ?? { learners: 0, courses: 0 }), followers: u.tutorId ? (followers.get(u.tutorId) ?? 0) : 0 })) }, 200, meta);
     }),
   );
 

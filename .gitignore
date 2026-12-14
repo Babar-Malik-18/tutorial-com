@@ -86,3 +86,4 @@ backend/api/uploads/
 # Local tool output
 /.playwright-mcp/
 *.log
+/Tutorial.com_SRS_SDS_v1.1 Amendment.docx

@@ -101,8 +101,13 @@ export function HeaderSearch() {
                 onMouseEnter={() => setActive(index)}
                 className={cn("flex cursor-pointer items-center gap-3 px-4 py-2 text-body-md text-ink", index === active && "bg-neutral-bg")}
               >
-                <Icon className="size-4 shrink-0 text-muted" aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                <span className={cn("inline-flex size-8 shrink-0 items-center justify-center text-muted", s.kind === "tutor" ? "rounded-full bg-primary/10 text-primary" : "rounded-control bg-neutral-bg")}>
+                  <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{s.title}</span>
+                  {s.subtitle && <span className="block truncate text-caption-md text-muted">{s.kind === "tutor" ? s.subtitle : `by ${s.subtitle}`}</span>}
+                </span>
                 <span className="text-caption-md text-muted">{label}</span>
               </li>
             );
