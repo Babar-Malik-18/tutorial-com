@@ -1,4 +1,4 @@
 flask~=3.1
 gunicorn~=23.0
 faster-whisper~=1.2
-numpy>=1.26
+numpy>=2.5.5
