@@ -320,7 +320,7 @@ export function AppShell({ area, children }) {
               <Button href="/login" variant="ghost" size="sm">
                 Sign in
               </Button>
-              <Button href="/signup" size="sm" className="hidden sm:inline-flex">
+              <Button href="/signup" size="sm" className="max-sm:hidden">
                 Sign up
               </Button>
             </>
