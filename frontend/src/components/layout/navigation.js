@@ -27,6 +27,7 @@ import {
   Scale,
   Trophy,
   UserCheck,
+  Rss,
 } from "lucide-react";
 
 /**
@@ -51,6 +52,7 @@ export const navigation = {
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
         { label: "Your Profile", href: "/profile", icon: User },
         { label: "Watch History", href: "/history", icon: History },
+        { label: "Following", href: "/following", icon: Rss },
         { label: "Playlists", href: "/playlists", icon: ListVideo },
         { label: "Liked Videos", href: "/liked", icon: ThumbsUp },
       ],
@@ -72,6 +74,7 @@ export const navigation = {
       items: [
         { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
         { label: "Content", href: "/studio/content", icon: Library },
+        { label: "Followers", href: "/studio/followers", icon: UserCheck },
         { label: "Create content", href: "/studio/new", icon: Upload },
       ],
     },

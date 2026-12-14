@@ -5,7 +5,7 @@ import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
-import { CHECKER_LIMIT, WARNING_LIMIT, activeWarnings, adminIdList, checkerLoads, isManagedStaff, noWarnings, suspendForWarnings, warningStage } from "../lib/staff.js";
+import { CHECKER_LIMIT, WARNING_LIMIT, activeWarnings, adminIdList, checkerWork, isManagedStaff, noWarnings, suspendForWarnings, warningStage, workView } from "../lib/staff.js";
 import { requestView, warningView } from "./staff.js";
 
 /**
@@ -35,7 +35,7 @@ export function teamRouter({ config }) {
       const checkers = await User.find({ roles: "checker", staffRemovedAt: null }).sort({ name: 1 });
       const ids = checkers.map((c) => c._id);
       const [loads, warnings, reviewed] = await Promise.all([
-        checkerLoads(ids),
+        checkerWork(ids),
         activeWarnings(ids),
         Content.aggregate([{ $match: { checkerId: { $in: ids }, reviewedAt: { $ne: null } } }, { $group: { _id: "$checkerId", n: { $sum: 1 } } }]).then((rows) => new Map(rows.map((r) => [String(r._id), r.n]))),
       ]);
@@ -44,9 +44,9 @@ export function teamRouter({ config }) {
         warningLimit: WARNING_LIMIT,
         items: checkers.map((c) => {
           const id = String(c._id);
-          const load = loads.get(id) ?? 0;
+          const work = workView(loads.get(id));
           const w = warnings.get(id) ?? noWarnings;
-          return { id, name: c.name, email: c.email, load, available: !c.suspendedAt && load < CHECKER_LIMIT, suspended: Boolean(c.suspendedAt), warnings: w.count, warningStage: w.stage, reviewed: reviewed.get(id) ?? 0 };
+          return { id, name: c.name, email: c.email, ...work, available: !c.suspendedAt && work.load < CHECKER_LIMIT, suspended: Boolean(c.suspendedAt), warnings: w.count, warningStage: w.stage, reviewed: reviewed.get(id) ?? 0 };
         }),
       });
     }),

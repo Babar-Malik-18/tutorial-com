@@ -1,6 +1,6 @@
 import { readKey, writeKey } from "@/lib/storage/localStore";
 import { ApiError } from "../errors";
-import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, OPINIONS, REPORT_THRESHOLD, SEVERITY, WARNING_LIMIT, isManagedStaff, opinionLabel, severityOf, severityRank, warningStage } from "@/lib/governance";
+import { APPEAL_WINDOW_DAYS, CHECKER_LIMIT, reviewWeight, OPINIONS, REPORT_THRESHOLD, SEVERITY, WARNING_LIMIT, isManagedStaff, opinionLabel, severityOf, severityRank, warningStage } from "@/lib/governance";
 import { SUSPENSIONS_KEY, suspensions } from "./finance";
 
 /*
@@ -53,7 +53,14 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     writeKey(SUSPENSIONS_KEY, rest);
     return true;
   };
-  const loadOf = (checkerId) => review.listSubmissions().filter((s) => s.status === "WithChecker" && s.checkerId === checkerId).length;
+  /** What a Checker is reviewing now: a video takes 1 of the limit, a course one per lesson (owner's decision, 2026-12-15). */
+  const workOf = (checkerId, exceptId = null) => {
+    const items = review.listSubmissions().filter((s) => s.status === "WithChecker" && s.checkerId === checkerId && s.id !== exceptId);
+    const load = items.reduce((n, s) => n + reviewWeight(s), 0);
+    const courses = items.filter((s) => s.type === "Course").length;
+    return { load, courses, videos: items.length - courses, courseFull: courses > 0 && load >= CHECKER_LIMIT };
+  };
+  const loadOf = (checkerId) => workOf(checkerId).load;
   const requests = () => readKey(REQUESTS_KEY, EMPTY);
   const requestView = (r) => {
     const from = userById(r.fromId);
@@ -62,11 +69,15 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
 
   const team = {
     checkerLoad: loadOf,
-    /** Refuses a Checker who is full (CHECKER_LIMIT items). Used by forwarding and reassigning. */
-    ensureRoom(checkerId) {
+    checkerWork: workOf,
+    /** Refuses a Checker without room for this item. Used by forwarding and reassigning (the item itself is not counted twice). */
+    ensureRoom(checkerId, item) {
       const checker = contentCheckers.find((c) => c.id === checkerId);
-      const load = loadOf(checkerId);
-      if (load >= CHECKER_LIMIT) fail("CHECKER_FULL", `${checker?.name ?? "This Checker"} already has ${CHECKER_LIMIT} items to review. Choose another Content Checker.`, { checkerId: `Full (${load}/${CHECKER_LIMIT}).` });
+      const work = workOf(checkerId, item?.id);
+      const need = reviewWeight(item);
+      if (work.load + need <= CHECKER_LIMIT) return;
+      const busy = work.courseFull ? `${checker?.name ?? "This Checker"} is reviewing a course` : `${checker?.name ?? "This Checker"} is using ${work.load} of ${CHECKER_LIMIT}`;
+      fail("CHECKER_FULL", `${busy}. This item needs ${need} of ${CHECKER_LIMIT}. Choose another Content Checker, or wait until a review comes back.`, { checkerId: `${busy} (${work.load}/${CHECKER_LIMIT}).` });
     },
     async listCheckers(actor) {
       requireAdmin(actor);
@@ -75,11 +86,12 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
         limit: CHECKER_LIMIT,
         warningLimit: WARNING_LIMIT,
         items: contentCheckers.map((c) => {
-          const load = loadOf(c.id);
+          const work = workOf(c.id);
+          const load = work.load;
           const reviewed = review.listSubmissions().filter((s) => s.checkerId === c.id && s.reviewedAt).length;
           const count = activeWarnings(c.id);
           const suspended = Boolean(suspensions()[c.id]);
-          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", load, available: !suspended && load < CHECKER_LIMIT, suspended, warnings: count, warningStage: warningStage(count).id, reviewed };
+          return { id: c.id, name: c.name, email: userById(c.id)?.email ?? "", ...work, available: !suspended && load < CHECKER_LIMIT, suspended, warnings: count, warningStage: warningStage(count).id, reviewed };
         }),
       };
     },

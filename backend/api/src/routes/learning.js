@@ -269,6 +269,40 @@ export function learningRouter({ config }) {
     }),
   );
 
+  /**
+   * The Tutor's own followers (owner's request, 2026-12-15, like a channel's subscriber list): the total, new followers in
+   * the last 28 days, a daily count for that period and the newest 500. A follower whose profile is private is listed
+   * without a name.
+   */
+  router.get(
+    "/engage/followers",
+    handler(async (req, res) => {
+      if (!req.user.roles.includes("tutor") || !req.user.tutorId) throw forbidden("Only Tutors have followers.");
+      const since = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000);
+      const [total, recent, rows] = await Promise.all([
+        Follow.countDocuments({ tutorId: req.user.tutorId }),
+        Follow.find({ tutorId: req.user.tutorId, createdAt: { $gte: since } }).select("createdAt"),
+        Follow.find({ tutorId: req.user.tutorId }).sort({ createdAt: -1 }).limit(500),
+      ]);
+      const people = new Map((await User.find({ _id: { $in: rows.map((r) => r.userId) } }).select("name privacy")).map((u) => [String(u._id), u]));
+      const byDay = new Map();
+      for (const f of recent) byDay.set(f.createdAt.toISOString().slice(0, 10), (byDay.get(f.createdAt.toISOString().slice(0, 10)) ?? 0) + 1);
+      const days = [...Array(28)].map((_, i) => new Date(since.getTime() + (i + 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+      ok(res, {
+        total,
+        last28Days: recent.length,
+        byDay: days.map((day) => ({ day, followers: byDay.get(day) ?? 0 })),
+        items: rows
+          .filter((r) => people.has(String(r.userId)))
+          .map((r) => {
+            const u = people.get(String(r.userId));
+            const hidden = u.privacy?.profileVisible === false;
+            return { id: hidden ? null : String(u._id), name: hidden ? "Private learner" : u.name, private: hidden, at: r.createdAt.toISOString() };
+          }),
+      });
+    }),
+  );
+
   router.put(
     "/engage/follows/:tutorId",
     requireCsrf,
@@ -366,6 +400,38 @@ export function learningRouter({ config }) {
       const mine = await playlistsOf(req.user._id);
       if (mine.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new ApiError(400, "VALIDATION_ERROR", "You already have a playlist with that name.");
       ok(res, playlistOf(await Playlist.create({ userId: req.user._id, name, items: [] })), 201);
+    }),
+  );
+
+  /** Rename or delete one of the user's own lists (owner's request, 2026-12-15). "Watch later" always stays as it is. */
+  async function ownList(req) {
+    const list = isId(req.params.playlistId) ? await Playlist.findOne({ _id: req.params.playlistId, userId: req.user._id }) : null;
+    if (!list) throw new ApiError(404, "NOT_FOUND", "That playlist no longer exists.");
+    if (list.name === DEFAULT_PLAYLIST) throw new ApiError(400, "VALIDATION_ERROR", `“${DEFAULT_PLAYLIST}” can't be renamed or deleted.`);
+    return list;
+  }
+
+  router.put(
+    "/engage/playlists/:playlistId",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { name } = parse(playlistBody, req.body);
+      const list = await ownList(req);
+      const mine = await playlistsOf(req.user._id);
+      if (mine.some((p) => String(p._id) !== String(list._id) && p.name.toLowerCase() === name.toLowerCase())) throw new ApiError(400, "VALIDATION_ERROR", "You already have a playlist with that name.");
+      list.name = name;
+      await list.save();
+      ok(res, playlistOf(list));
+    }),
+  );
+
+  router.delete(
+    "/engage/playlists/:playlistId",
+    requireCsrf,
+    handler(async (req, res) => {
+      const list = await ownList(req);
+      await list.deleteOne();
+      ok(res, null);
     }),
   );
 

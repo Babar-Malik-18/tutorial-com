@@ -26,12 +26,20 @@ test("student engagement: history, like, comment, playlist, notes, and AskTutor 
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Notes" }).click()]);
   expect(download.suggestedFilename()).toMatch(/notes\.txt$/);
 
+  // Save to… like YouTube: a tick per list, and a new list made right here gets the lesson too.
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved to your playlist.")).toBeVisible();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText(/Already saved/)).toBeVisible();
+  const saveTo = page.getByRole("dialog", { name: "Save to…" });
+  await saveTo.getByLabel("Watch later").check();
+  await expect(saveTo.getByLabel("Watch later")).toBeChecked();
+  await saveTo.getByRole("button", { name: "Create new playlist" }).click();
+  await saveTo.getByLabel("New playlist name").fill("Exam prep");
+  await saveTo.getByRole("button", { name: "Create and save" }).click();
+  await expect(saveTo.getByLabel("Exam prep")).toBeChecked();
+  await saveTo.getByLabel("Exam prep").uncheck();
+  await expect(saveTo.getByLabel("Exam prep")).not.toBeChecked();
+  await expect(saveTo.getByLabel("Exam prep")).toBeEnabled();
+  await saveTo.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Saved", exact: true })).toBeVisible();
 
   // Share: several destinations plus copy link
   await page.getByRole("button", { name: "Share" }).click();

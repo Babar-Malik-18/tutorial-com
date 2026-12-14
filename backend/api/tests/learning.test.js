@@ -230,6 +230,15 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     const users = (await w.admin.get("/admin/users")).body.data.users;
     expect(users.find((u) => u.name === "Alan Smith").followers).toBe(2);
     expect((await w.bob.put("/engage/follows/t-alan", { following: false }).expect(200)).body.data).toEqual({ following: false, followers: 1 });
+    // the Tutor sees who follows them; a private profile is listed without a name; learners can't read this list
+    await User.updateOne({ email: "bob@example.com" }, { "privacy.profileVisible": false });
+    await w.bob.put("/engage/follows/t-alan", { following: true }).expect(200);
+    const mine = (await w.tutor.get("/engage/followers").expect(200)).body.data;
+    expect(mine).toMatchObject({ total: 2, last28Days: 2 });
+    expect(mine.items.map((f) => f.name)).toEqual(["Private learner", "Ann"]);
+    expect(mine.byDay).toHaveLength(28);
+    expect(mine.byDay.at(-1).followers).toBe(2);
+    await w.ann.get("/engage/followers").expect(403);
     await request(app).get("/api/v1/engage/follows").expect(401);
   });
 
@@ -249,6 +258,18 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     await w.bob.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(404);
     expect((await w.ann.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(200)).body.data.items).toEqual([]);
     expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).toEqual(["Watch later", "Python basics"]);
+    // rename and delete own lists; Watch later stays; nobody touches another user's list
+    const extra = (await w.ann.post("/engage/playlists", { name: "Revision" }).expect(201)).body.data;
+    await w.ann.post("/engage/playlists", { name: "Exam prep" }).expect(201);
+    await w.ann.put(`/engage/playlists/${extra.id}`, { name: "exam PREP" }).expect(400);
+    expect((await w.ann.put(`/engage/playlists/${extra.id}`, { name: "Weekend" }).expect(200)).body.data.name).toBe("Weekend");
+    await w.bob.put(`/engage/playlists/${extra.id}`, { name: "Mine now" }).expect(404);
+    await w.bob.del(`/engage/playlists/${extra.id}`, {}).expect(404);
+    const later = (await w.ann.get("/engage/state")).body.data.playlists.find((p) => p.name === "Watch later");
+    await w.ann.put(`/engage/playlists/${later.id}`, { name: "Later" }).expect(400);
+    await w.ann.del(`/engage/playlists/${later.id}`, {}).expect(400);
+    await w.ann.del(`/engage/playlists/${extra.id}`, {}).expect(200);
+    expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).not.toContain("Weekend");
   });
 });
 

@@ -126,6 +126,16 @@ export const httpEngage = {
       const updated = await request(`/engage/playlists/${enc(playlistId)}/items/${enc(lessonId)}`, { method: "DELETE", body: {} });
       putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).map((p) => (p.id === updated.id ? updated : p)));
     },
+    async rename(user, playlistId, name) {
+      requireUser(user);
+      const updated = await request(`/engage/playlists/${enc(playlistId)}`, { method: "PUT", body: { name } });
+      putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).map((p) => (p.id === updated.id ? updated : p)));
+    },
+    async remove(user, playlistId) {
+      requireUser(user);
+      await request(`/engage/playlists/${enc(playlistId)}`, { method: "DELETE", body: {} });
+      putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).filter((p) => p.id !== playlistId));
+    },
   },
   /** Following Tutors (owner's request, 2026-12-14). The user's list is filled at sign-in; a Tutor's count when their profile opens. */
   follows: {
@@ -148,6 +158,11 @@ export const httpEngage = {
       const result = await request(`/engage/follows/${enc(tutorId)}`, { method: "PUT", body: { following } });
       putCache(keys.followers(tutorId), result.followers);
       putCache(keys.follows(user.id), result.following ? [tutorId, ...mine.filter((id) => id !== tutorId)] : mine.filter((id) => id !== tutorId));
+    },
+    /** The signed-in Tutor's followers: total, the last 28 days and the list (private learners stay anonymous). */
+    async mine(user) {
+      if (!user?.tutorId) return null;
+      return request("/engage/followers");
     },
   },
   /** Opens a lesson's social data (comments, like count). The mock adapter has everything locally, so it needs no loader. */

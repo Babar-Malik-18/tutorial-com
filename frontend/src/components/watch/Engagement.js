@@ -9,9 +9,8 @@ import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { SelectField } from "@/components/ui/Field";
 import { Alert } from "@/components/ui/display";
-import { Modal } from "@/components/ui/interactive";
+import { SaveDialog } from "@/components/watch/SaveDialog";
 
 const NONE = [];
 
@@ -33,8 +32,6 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
   }, [user?.id, lesson.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [notice, setNotice] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const [playlistId, setPlaylistId] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
 
   const run = async (action, success) => {
@@ -70,19 +67,7 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
     }
   };
 
-  const save = async () => {
-    setSaving(true);
-    try {
-      await api.engage.playlists.addItem(user, playlistId || lists[0].id, { courseId: course.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: course.title });
-      setNotice({ tone: "success", text: "Saved to your playlist." });
-      setSaveOpen(false);
-    } catch (error) {
-      setNotice({ tone: "danger", text: error.message });
-      setSaveOpen(false);
-    } finally {
-      setSaving(false);
-    }
-  };
+  const savedIn = lists.filter((p) => p.items.some((i) => i.lessonId === lesson.id)).length;
 
   return (
     <section aria-label="Lesson interactions" className="mt-6">
@@ -113,7 +98,7 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
           <Share2 className="size-4" aria-hidden="true" /> Share
         </Button>
         <Button variant="secondary" size="sm" onClick={() => setSaveOpen(true)}>
-          <ListPlus className="size-4" aria-hidden="true" /> Save
+          <ListPlus className="size-4" aria-hidden="true" /> {savedIn ? "Saved" : "Save"}
         </Button>
         {hasNotes && (
           <Button variant="secondary" size="sm" onClick={downloadNotes} loading={downloading} title={notesFile ? notesFile.fileName : "Sample notes (demo)"}>
@@ -134,23 +119,7 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
 
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} path={sharePath} title={lesson.id === course.id ? lesson.title : course.title} />
 
-      <Modal
-        open={saveOpen}
-        onClose={() => setSaveOpen(false)}
-        title="Save to playlist"
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setSaveOpen(false)}>
-              Cancel
-            </Button>
-            <Button loading={saving} onClick={save}>
-              Save
-            </Button>
-          </>
-        }
-      >
-        <SelectField label="Playlist" value={playlistId || lists[0]?.id} onChange={(e) => setPlaylistId(e.target.value)} options={lists.map((p) => ({ value: p.id, label: p.name }))} hint="Create more playlists on the Playlists page." />
-      </Modal>
+      <SaveDialog open={saveOpen} onClose={() => setSaveOpen(false)} user={user} lists={lists} item={{ courseId: course.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: course.title }} />
     </section>
   );
 }

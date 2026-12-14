@@ -26,13 +26,21 @@ test("chapters, shortcuts, follow, comment likes, autoplay setting, mini player,
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
 
-  // Autoplay can be turned off in the player settings
-  await page.getByRole("button", { name: "Player settings" }).click();
+  // Autoplay is a switch on top of the player, like YouTube
   const autoplay = page.getByRole("switch", { name: /Autoplay next lesson/ });
-  await expect(autoplay).toBeChecked();
-  await autoplay.uncheck();
-  await expect(autoplay).not.toBeChecked();
-  await page.getByRole("button", { name: "Close settings" }).click();
+  await expect(autoplay).toHaveAttribute("aria-checked", "true");
+  await autoplay.click();
+  await expect(autoplay).toHaveAttribute("aria-checked", "false");
+
+  // Settings: one row per setting, each opening its own page of choices
+  await page.getByRole("button", { name: "Player settings" }).click();
+  const settings = page.getByRole("dialog", { name: "Player settings" });
+  await expect(settings.getByRole("button", { name: /Keyboard shortcuts/ })).toBeVisible();
+  await settings.getByRole("button", { name: /Playback speed/ }).click();
+  await settings.getByRole("button", { name: "1.5x" }).click();
+  await expect(settings.getByRole("button", { name: /Playback speed.*1\.5x/ })).toBeVisible();
+  await page.getByRole("button", { name: "Player settings" }).click();
+  await expect(settings).toBeHidden();
 
   // Follow the Tutor
   await page.getByRole("button", { name: /^Follow Sara Khan/ }).click();
@@ -86,4 +94,34 @@ test("the Tutor replies to and pins a learner's comment", async ({ page }) => {
   await expect(replies.getByLabel("Tutor")).toBeVisible();
   await page.getByRole("button", { name: "Pin" }).first().click();
   await expect(page.getByText("Pinned by the Tutor")).toBeVisible();
+});
+
+test("a Tutor sees their followers; a learner sees a Following feed and manages playlists", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page, "student");
+  await page.goto("/tutors/t-alan-smith");
+  await page.getByRole("button", { name: /^Follow Dr\. Alan Smith/ }).click();
+  await expect(page.getByRole("button", { name: /^Following Dr\. Alan Smith/ })).toBeVisible();
+  await page.goto("/following");
+  await expect(page.getByRole("link", { name: "Dr. Alan Smith" }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Latest uploads" })).toBeVisible();
+
+  await page.goto("/playlists");
+  await page.getByLabel("New playlist name").fill("Revision");
+  await page.getByRole("button", { name: "Create playlist" }).click();
+  await page.getByRole("button", { name: "Rename Revision" }).click();
+  await page.getByRole("dialog").getByLabel("Playlist name").fill("Weekend");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: /^Weekend/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rename Watch later" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete Weekend" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByRole("heading", { name: /^Weekend/ })).toHaveCount(0);
+  await signOut(page);
+
+  await signIn(page, "tutor");
+  await page.goto("/studio/followers");
+  await expect(page.getByRole("heading", { name: "Followers", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /Demo Student/ })).toBeVisible();
+  expect(errors).toEqual([]);
 });

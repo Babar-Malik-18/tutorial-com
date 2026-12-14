@@ -14,7 +14,7 @@ import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 import { PreviewModal } from "@/components/watch/ContentPreview";
-import { CHECKER_LIMIT } from "@/lib/governance";
+import { CHECKER_LIMIT, lessonCountOf, reviewWeight, workLabel } from "@/lib/governance";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -27,7 +27,7 @@ const TABS = [
 const DECISIONS = {
   Publish: { label: "Approve and publish", description: "Make the content available to students.", icon: Rocket },
   Return: { label: "Decline", description: "Send it back to the Tutor with the reason: the Checker's remarks, or your own message.", icon: Undo2 },
-  Reassign: { label: "Reassign", description: "Ask a different Content Checker for a fresh review.", icon: UserRoundCog },
+  Reassign: { label: "Reassign", description: "Ask a Content Checker (another, or the same one again) for a fresh review.", icon: UserRoundCog },
 };
 const DIRECT_STAGES = ["Submitted", "WithChecker"];
 
@@ -43,15 +43,17 @@ export function ContentApprovals() {
   useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
-  // At most CHECKER_LIMIT items per Checker (owner's decision, 2026-12-13): full Checkers can't be chosen.
-  const loadOf = (c) => c.load ?? api.team.checkerLoad?.(c.id) ?? 0;
-  const isFull = (c) => loadOf(c) >= CHECKER_LIMIT;
-  const checkerOption = (c) => ({ value: c.id, label: `${c.name} (${loadOf(c)}/${CHECKER_LIMIT}${isFull(c) ? ", full" : ""})`, disabled: isFull(c) });
+  // A Checker's limit is CHECKER_LIMIT points: a video takes 1, a course one per lesson up to all 5 (owner's decisions,
+  // 2026-12-13 and 2026-12-15). A Checker without room for this item can't be chosen; the item itself is not counted twice.
+  const workOf = (c) => (typeof c.load === "number" ? c : (api.team.checkerWork?.(c.id) ?? { load: api.team.checkerLoad?.(c.id) ?? 0 }));
+  const fits = (c, item) => !item || workOf(c).load - (item.status === "WithChecker" && item.checkerId === c.id ? reviewWeight(item) : 0) + reviewWeight(item) <= CHECKER_LIMIT;
+  const checkerOption = (c, item) => ({ value: c.id, label: `${c.name} (${workLabel(workOf(c))}${fits(c, item) ? "" : ", no room"})${item?.checkerId === c.id ? " · same Checker" : ""}`, disabled: !fits(c, item) });
+  const needs = (item) => (item?.type === "Course" ? `This course has ${lessonCountOf(item)} lessons, so it needs ${reviewWeight(item)} of a Checker's ${CHECKER_LIMIT} places.` : `A video needs 1 of a Checker's ${CHECKER_LIMIT} places.`);
   // Open on the stage that needs the Admin: a decision first, then forwarding.
   const [tab, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin") ? "AwaitingAdmin" : "Submitted"));
   const [forwarding, setForwarding] = useState(null);
   const [pickedChecker, setCheckerId] = useState("");
-  const checkerId = pickedChecker || checkers.find((c) => !isFull(c))?.id || ""; // the list can still be loading when the API supplies it
+  const checkerId = pickedChecker || checkers.find((c) => fits(c, forwarding))?.id || ""; // the list can still be loading when the API supplies it
   const [deciding, setDeciding] = useState(null);
   const [decision, setDecision] = useState({ decision: "", note: "", checkerId: "" });
   const [errors, setErrors] = useState({});
@@ -81,7 +83,7 @@ export function ContentApprovals() {
 
   const openDecision = (submission) => {
     setDeciding(submission);
-    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => c.id !== submission.checkerId && !isFull(c))?.id ?? "" });
+    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => fits(c, submission))?.id ?? "" });
     setErrors({});
   };
 
@@ -172,8 +174,8 @@ export function ContentApprovals() {
           </>
         }
       >
-        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map(checkerOption)} hint={`Each Checker reviews at most ${CHECKER_LIMIT} items at a time. If everyone is full, add a Checker from the Staff page.`} />
-        {checkers.length > 0 && checkers.every(isFull) && <Alert tone="warning" className="mt-3">Every Content Checker is full right now. Decide directly, wait for a review to finish, or add a Checker on the Staff page.</Alert>}
+        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map((c) => checkerOption(c, forwarding))} hint={`${needs(forwarding)} A Checker reviews at most ${CHECKER_LIMIT} videos at a time; a course of ${CHECKER_LIMIT} or more lessons is their only task until they send it back.`} />
+        {checkers.length > 0 && !checkers.some((c) => fits(c, forwarding)) && <Alert tone="warning" className="mt-3">No Content Checker has room for this right now. Decide directly, wait for a review to come back, or add a Checker on the Staff page.</Alert>}
       </Modal>
 
       <Modal
@@ -239,7 +241,8 @@ export function ContentApprovals() {
                 label="New Content Checker"
                 value={decision.checkerId}
                 onChange={(e) => setDecision((d) => ({ ...d, checkerId: e.target.value }))}
-                options={checkers.filter((c) => c.id !== deciding.checkerId).map(checkerOption)}
+                options={[{ value: "", label: "Choose a Content Checker" }, ...checkers.map((c) => checkerOption(c, deciding))]}
+                hint={needs(deciding)}
                 error={errors.checkerId}
               />
             )}

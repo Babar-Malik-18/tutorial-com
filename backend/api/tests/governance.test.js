@@ -100,6 +100,20 @@ describe("Checkers: workload limit and warnings", () => {
     expect(full.body.error.code).toBe("CHECKER_FULL");
     await admin.post(`/reviews/${items[5]._id}/assign`, { checkerId: String(free._id) }).expect(200);
 
+    // A course counts one per lesson, up to the whole limit (owner's decision, 2026-12-15): 5+ lessons fills a Checker.
+    const lessons = (n) => [{ id: "s1", title: "S", lessons: [...Array(n)].map((_, i) => ({ id: `l${i}`, title: `L${i}` })) }];
+    const big = await Content.create({ type: "Course", ownerId: tutor._id, tutorId: "t-one", title: "Big course", status: "Submitted", sections: lessons(7) });
+    const small = await Content.create({ type: "Course", ownerId: tutor._id, tutorId: "t-one", title: "Small course", status: "Submitted", sections: lessons(3) });
+    const solo = await makeUser("solo@example.com", ["checker"]);
+    const tooBig = await admin.post(`/reviews/${big._id}/assign`, { checkerId: String(free._id) }).expect(409); // free has 1 video: 1 + 5 > 5
+    expect(tooBig.body.error.message).toMatch(/7 lessons and needs 5 of 5/);
+    await admin.post(`/reviews/${big._id}/assign`, { checkerId: String(solo._id) }).expect(200);
+    const soloRow = (await admin.get("/reviews/checkers").expect(200)).body.data.items.find((c) => c.name === "solo");
+    expect(soloRow).toMatchObject({ load: 5, courses: 1, videos: 0, courseFull: true, available: false });
+    expect((await admin.post(`/reviews/${small._id}/assign`, { checkerId: String(solo._id) }).expect(409)).body.error.message).toMatch(/solo is reviewing a course/);
+    await admin.post(`/reviews/${small._id}/assign`, { checkerId: String(free._id) }).expect(200); // 1 + 3 fits
+    expect((await admin.get("/team/checkers").expect(200)).body.data.items.find((c) => c.name === "free")).toMatchObject({ load: 4, videos: 1, courses: 1, courseFull: false });
+
     await admin.post(`/team/checkers/${busy._id}/warnings`, { reason: "short" }).expect(400);
     const give = (why) => admin.post(`/team/checkers/${busy._id}/warnings`, { reason: why });
     expect((await give("Missed the review deadline").expect(201)).body.data).toMatchObject({ warnings: 1, warningStage: "warning", suspended: false });

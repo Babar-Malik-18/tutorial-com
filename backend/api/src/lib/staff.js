@@ -29,10 +29,36 @@ export function refuseManagedStaff(user, what) {
 export const activeAdmins = () => User.find({ roles: "admin", staffRemovedAt: null, suspendedAt: null }).sort({ name: 1 });
 export const adminIdList = async () => (await activeAdmins()).map((u) => u._id);
 
-/** How many items each Checker is reviewing now, by id. */
-export async function checkerLoads(ids) {
-  const rows = await Content.aggregate([{ $match: { status: "WithChecker", checkerId: { $in: ids } } }, { $group: { _id: "$checkerId", n: { $sum: 1 } } }]);
-  return new Map(rows.map((r) => [String(r._id), r.n]));
+/**
+ * How much of a Checker's limit an item takes (owner's decision, 2026-12-15): a video is 1; a course counts its lessons, up
+ * to the whole limit. So a course of CHECKER_LIMIT or more lessons is the Checker's only task until it goes back to the Admin,
+ * and a Checker reviews at most CHECKER_LIMIT videos at a time, as before.
+ */
+export const lessonCount = (c) => (c.sections ?? []).reduce((n, s) => n + (s?.lessons?.length ?? 0), 0);
+export const reviewWeight = (c) => (c.type === "Course" ? Math.min(CHECKER_LIMIT, Math.max(1, lessonCount(c))) : 1);
+export const noWork = Object.freeze({ load: 0, videos: 0, courses: 0 });
+
+/** What each Checker is reviewing now, by id: { load, videos, courses }. `exclude` leaves one item out (it is being reassigned). */
+export async function checkerWork(ids, { exclude = null } = {}) {
+  const items = await Content.find({ status: "WithChecker", checkerId: { $in: ids }, ...(exclude ? { _id: { $ne: exclude } } : {}) }).select("type sections checkerId");
+  const out = new Map();
+  for (const c of items) {
+    const key = String(c.checkerId);
+    const w = out.get(key) ?? { ...noWork };
+    w.load += reviewWeight(c);
+    if (c.type === "Course") w.courses += 1;
+    else w.videos += 1;
+    out.set(key, w);
+  }
+  return out;
+}
+
+/** A Checker's row for the Admin: the weighted load, what it is made of, and whether a course fills it. */
+export const workView = (w = noWork) => ({ load: w.load, videos: w.videos, courses: w.courses, courseFull: w.courses > 0 && w.load >= CHECKER_LIMIT });
+
+/** How many limit points each Checker is using now, by id. */
+export async function checkerLoads(ids, options) {
+  return new Map([...(await checkerWork(ids, options))].map(([id, w]) => [id, w.load]));
 }
 
 /** Active warnings per Checker id: the count (one point each) and the stage it gives. */

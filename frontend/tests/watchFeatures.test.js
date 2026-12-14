@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { engage } from "@/lib/api/mock";
+import { engage, team } from "@/lib/api/mock";
+import { writeKey } from "@/lib/storage/localStore";
+import { CHECKER_LIMIT, reviewWeight, workLabel } from "@/lib/governance";
 import { chapterAt, chaptersToText, formatStamp, parseChapters } from "@/lib/chapters";
 import { continueWatching, recommendCourses } from "@/lib/recommend";
 import { threadComments } from "@/components/watch/Comments";
@@ -88,5 +90,48 @@ describe("following and the mini player", () => {
     expect(miniPlayer.get()).toMatchObject({ title: "A" });
     miniPlayer.close();
     expect(miniPlayer.get()).toBeNull();
+  });
+});
+
+describe("owner's pass 5 (2026-12-15)", () => {
+  it("renames and deletes the learner's own playlists, never Watch later", async () => {
+    const me = { id: "u-pl", name: "P", roles: ["student"] };
+    await engage.playlists.create(me, "Revision");
+    await engage.playlists.create(me, "Exam prep");
+    const revision = engage.playlists.list(me.id).find((p) => p.name === "Revision");
+    await engage.playlists.rename(me, revision.id, "Weekend");
+    expect(engage.playlists.list(me.id).map((p) => p.name)).toEqual(["Watch later", "Weekend", "Exam prep"]);
+    await expect(engage.playlists.rename(me, revision.id, "exam PREP")).rejects.toThrow(/already have/);
+    const later = engage.playlists.list(me.id).find((p) => p.name === "Watch later");
+    await expect(engage.playlists.rename(me, later.id, "Later")).rejects.toThrow(/always there/);
+    await expect(engage.playlists.remove(me, later.id)).rejects.toThrow(/always there/);
+    await engage.playlists.remove(me, revision.id);
+    expect(engage.playlists.list(me.id).map((p) => p.name)).toEqual(["Watch later", "Exam prep"]);
+  });
+
+  it("shows a Tutor their followers, with private learners kept anonymous", async () => {
+    const tutor = { id: "u-tutor", tutorId: "t-alan-smith", roles: ["student", "tutor"] };
+    expect(await engage.follows.mine({ id: "u-student", roles: ["student"] })).toBeNull();
+    await engage.follows.toggle({ id: "u-student", roles: ["student"] }, "t-alan-smith");
+    let mine = await engage.follows.mine(tutor);
+    expect(mine).toMatchObject({ total: 1, last28Days: 1 });
+    expect(mine.byDay).toHaveLength(28);
+    expect(mine.byDay.at(-1).followers).toBe(1);
+    expect(mine.items[0]).toMatchObject({ id: "u-student", private: false });
+    writeKey("tutorial-com:settings:u-student", { privacy: { profileVisible: false } });
+    mine = await engage.follows.mine(tutor);
+    expect(mine.items[0]).toEqual(expect.objectContaining({ id: null, name: "Private learner", private: true }));
+  });
+
+  it("counts a course by its lessons, up to all of a Checker's places", () => {
+    const course = (n) => ({ type: "Course", sections: [{ lessons: Array.from({ length: n }, (_, i) => ({ id: `l${i}` })) }] });
+    expect(reviewWeight({ type: "Video" })).toBe(1);
+    expect(reviewWeight(course(0))).toBe(1);
+    expect(reviewWeight(course(3))).toBe(3);
+    expect(reviewWeight(course(9))).toBe(CHECKER_LIMIT);
+    expect(workLabel({ load: 5, courses: 1, videos: 0, courseFull: true })).toBe("5/5 · reviewing a course");
+    expect(workLabel({ load: 3, courses: 1, videos: 1 })).toBe("3/5 · 1 course, 1 video");
+    expect(() => team.ensureRoom("u-checker", course(7))).toThrow(/needs 5 of 5/);
+    expect(() => team.ensureRoom("u-checker", { type: "Video" })).not.toThrow();
   });
 });

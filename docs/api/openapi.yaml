@@ -168,12 +168,17 @@ paths:
     put: { tags: [Engagement], summary: "Like or unlike a comment (M4-FE-8)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /engage/follows:
     get: { tags: [Engagement], summary: "The Tutors the user follows (M2-FE-8)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /engage/followers:
+    get: { tags: [Engagement], summary: "The Tutor's own followers: total, last 28 days by day, newest 500 (private profiles unnamed)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/follows/{tutorId}:
     put: { tags: [Engagement], summary: "Follow or unfollow a Tutor; followers hear about the Tutor's new content (M2-FE-8)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: No such Tutor } } }
   /engage/comments/{commentId}:
     delete: { tags: [Engagement], summary: "Delete a comment and its replies (its author, the content's Tutor or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/playlists:
     post: { tags: [Engagement], summary: "Create a playlist (M4-FE-3)", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/playlists/{playlistId}:
+    put: { tags: [Engagement], summary: "Rename one of the user's own playlists (not Watch later)", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    delete: { tags: [Engagement], summary: "Delete one of the user's own playlists (not Watch later)", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /engage/playlists/{playlistId}/items:
     post: { tags: [Engagement], summary: "Save a lesson to the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already saved } } }
   /engage/playlists/{playlistId}/items/{lessonId}:

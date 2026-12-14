@@ -18,7 +18,11 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await play.click();
     await page.getByLabel("Seek").fill("5");
     await expect(page.getByLabel("Seek")).toHaveValue("5");
-    await page.getByLabel("Speed").selectOption("2");
+    await page.getByRole("button", { name: "Player settings" }).click();
+    await page.getByRole("button", { name: /Playback speed/ }).click();
+    await page.getByRole("button", { name: "2x" }).click();
+    await expect(page.getByRole("button", { name: /Playback speed.*2x/ })).toBeVisible();
+    await page.getByRole("button", { name: "Player settings" }).click();
 
     // Subtitles: switch language and keep the choice across a reload
     const subtitles = page.getByLabel("Subtitles");

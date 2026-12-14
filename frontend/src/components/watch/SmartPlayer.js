@@ -4,7 +4,15 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   Captions,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Gauge,
   Keyboard,
+  Languages,
+  Repeat,
+  SlidersHorizontal,
+  Type,
   Minimize2,
   SkipForward,
   LoaderCircle,
@@ -39,6 +47,14 @@ const RESUME_MIN_SEC = 10;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const findCue = (cues, t) => cues?.find((c) => t >= c.start && t < c.end) ?? null;
 const noopSubscribe = () => () => {};
+// Keyboard shortcuts only mean something with a mouse and keyboard; phones and tablets don't get the menu entry.
+const pointerQuery = "(hover: hover) and (pointer: fine)";
+const subscribePointer = (cb) => {
+  const mq = window.matchMedia?.(pointerQuery);
+  mq?.addEventListener?.("change", cb);
+  return () => mq?.removeEventListener?.("change", cb);
+};
+const speedLabel = (s) => (s === 1 ? "Normal" : `${s}x`);
 const resumeKey = (id) => `tutorial-com:resume:${id}`;
 const AUTOPLAY_SEC = 8;
 /** Every shortcut, for the help panel (press ?). `when` hides ones this video can't use. */
@@ -129,6 +145,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quality, setQuality] = useState(null); // the picture height the browser is playing, e.g. 720
   const [nativeFull, setFullscreen] = useState(false);
   // Full screen drawn with CSS where the browser can't make a custom player full screen (iPhone Safari).
   const [fakeFull, setFakeFull] = useState(false);
@@ -167,16 +184,33 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   // The mini player (M4-FE-9): leaving the page while the lesson plays hands it to a small player that keeps going.
   const latest = useRef(null);
   useEffect(() => {
-    latest.current = { title, src: demoMode ? null : src, poster, mediaId, time, durationHint: duration || durationHint, playing, ended };
+    latest.current = { title, src: demoMode ? null : src, poster, mediaId, time, durationHint: duration || durationHint, playing, ended, stopDemo: demo.pause };
   });
   const pageHref = useRef(null);
   useEffect(() => {
     pageHref.current = `${window.location.pathname}${window.location.search}`;
+    // Coming back to a page the router kept hidden: pick up where the mini player (or the last visit) got to.
+    const video = videoRef.current;
+    const saved = mediaId ? Number(window.localStorage.getItem(resumeKey(mediaId)) || 0) : 0;
+    if (video?.readyState >= 1 && saved > video.currentTime + 2 && saved < video.duration - RESUME_MIN_SEC) video.currentTime = saved;
     return () => {
       const now = latest.current;
       if (now?.playing && !now.ended && pageHref.current) miniPlayer.open({ ...now, href: pageHref.current });
+      // Next keeps a page we leave alive but hidden (cacheComponents), so the <video> would go on playing out of
+      // sight with its sound still on. Stop it, and remember the place so coming back resumes there.
+      if (video) {
+        if (mediaId && video.currentTime > RESUME_MIN_SEC && !video.ended) {
+          try {
+            window.localStorage.setItem(resumeKey(mediaId), String(Math.floor(video.currentTime)));
+          } catch {
+            // Storage blocked: resuming is a convenience only.
+          }
+        }
+        video.pause();
+      }
+      now?.stopDemo?.();
     };
-  }, []);
+  }, [mediaId]);
   const openMini = () => {
     miniPlayer.open({ ...latest.current, href: pageHref.current ?? window.location.pathname });
     pause();
@@ -380,6 +414,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const onLoadedMetadata = () => {
     sync();
     const v = videoRef.current;
+    if (v?.videoHeight) setQuality(v.videoHeight);
     if (!v || !mediaId) return;
     const saved = Number(window.localStorage.getItem(resumeKey(mediaId)) || 0);
     if (saved > RESUME_MIN_SEC && saved < v.duration - RESUME_MIN_SEC) {
@@ -452,6 +487,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const bufferedPct = demoMode ? 100 : duration ? (video.buffered / duration) * 100 : 0;
   const volumePct = prefs.muted ? 0 : prefs.volume * 100;
   const pipSupported = useSyncExternalStore(noopSubscribe, () => Boolean(document.pictureInPictureEnabled), () => false) && !demoMode;
+  const finePointer = useSyncExternalStore(subscribePointer, () => window.matchMedia?.(pointerQuery).matches ?? true, () => true);
   const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
   const barSelect = "h-8 rounded-control border border-white/20 bg-white/10 px-2 text-caption-md text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
 
@@ -488,6 +524,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
           src={src}
           poster={poster || undefined}
           playsInline
+          loop={prefs.loop}
           preload="metadata"
           aria-label={title}
           className={cn("aspect-video w-full bg-black", fullscreen && "h-full")}
@@ -572,6 +609,28 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             className="font-semibold text-sky-300 hover:underline"
           >
             Start over
+          </button>
+        </div>
+      )}
+
+      {/* Top of the player, like YouTube: the autoplay switch (when there is a next lesson). */}
+      {upNext && !ended && (
+        <div className={cn("absolute top-2 right-2 z-10 transition-opacity duration-200", showControls ? "opacity-100" : "pointer-events-none opacity-0")}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prefs.autoplay}
+            aria-label={`Autoplay next lesson is ${prefs.autoplay ? "on" : "off"}`}
+            title={`Autoplay is ${prefs.autoplay ? "on" : "off"}`}
+            onClick={() => setPrefs({ autoplay: !prefs.autoplay })}
+            className="flex items-center gap-2 rounded-full bg-black/55 py-1 ps-3 pe-1 text-caption-md font-semibold backdrop-blur-sm hover:bg-black/70 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <span className="max-sm:sr-only">Autoplay</span>
+            <span aria-hidden="true" className={cn("relative h-5 w-9 rounded-full transition-colors", prefs.autoplay ? "bg-white" : "bg-white/30")}>
+              <span className={cn("absolute top-0.5 flex size-4 items-center justify-center rounded-full transition-all", prefs.autoplay ? "left-[1.1rem] bg-ink text-white" : "left-0.5 bg-white text-ink")}>
+                {prefs.autoplay ? <Play className="size-2.5 translate-x-px" /> : <Pause className="size-2.5" />}
+              </span>
+            </span>
           </button>
         </div>
       )}
@@ -698,10 +757,15 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
           <span className="min-w-0 flex-1" />
 
           {languages.length > 0 && (
-            <label className="flex shrink-0 items-center gap-1" title="Subtitles (C)">
-              <Captions className="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+            <button type="button" onClick={toggleCaptions} className={cn(iconButton, "sm:hidden")} aria-label="Captions" aria-pressed={language !== "off"}>
+              <Captions className={cn("size-5", language !== "off" && "border-b-2 border-primary")} aria-hidden="true" />
+            </button>
+          )}
+          {languages.length > 0 && (
+            <label className="hidden shrink-0 items-center gap-1 sm:flex" title="Subtitles (C)">
+              <Captions className="size-4 shrink-0" aria-hidden="true" />
               <span className="sr-only">Subtitles</span>
-              <select value={language} onChange={(e) => onLanguage(e.target.value)} className={cn(barSelect, "max-w-[5.5rem] sm:max-w-44")}>
+              <select value={language} onChange={(e) => onLanguage(e.target.value)} className={cn(barSelect, "max-w-44")}>
                 <option value="off" className="text-ink">
                   Off
                 </option>
@@ -713,16 +777,6 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
               </select>
             </label>
           )}
-          <label className="hidden items-center sm:flex">
-            <span className="sr-only">Speed</span>
-            <select value={rate} onChange={(e) => setRate(Number(e.target.value))} className={barSelect}>
-              {SPEEDS.map((s) => (
-                <option key={s} value={s} className="text-ink">
-                  {s === 1 ? "1x" : `${s}x`}
-                </option>
-              ))}
-            </select>
-          </label>
 
           <div className="relative">
             <button type="button" onClick={() => setMenuOpen((o) => !o)} className={iconButton} aria-label="Player settings" aria-expanded={menuOpen} aria-haspopup="true">
@@ -730,17 +784,23 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             </button>
             {menuOpen && (
               <PlayerSettings
-                onShortcuts={() => {
-                  setMenuOpen(false);
-                  setHelpOpen(true);
-                }}
-                showAutoplay={Boolean(upNext)}
+                onShortcuts={
+                  finePointer
+                    ? () => {
+                        setMenuOpen(false);
+                        setHelpOpen(true);
+                      }
+                    : null
+                }
                 rate={rate}
                 onRate={setRate}
                 prefs={prefs}
                 setPrefs={setPrefs}
-                languages={languages.filter((l) => l.code !== language)}
-                subtitlesOn={language !== "off"}
+                languages={languages}
+                language={language}
+                onLanguage={onLanguage}
+                quality={demoMode ? undefined : quality}
+                canLoop={!demoMode}
                 onClose={() => setMenuOpen(false)}
               />
             )}
@@ -816,82 +876,94 @@ function ShortcutsPanel({ onClose, hide }) {
   );
 }
 
-function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, subtitlesOn, onClose, onShortcuts, showAutoplay }) {
+/**
+ * The settings menu, laid out like YouTube's: one row per setting showing its current value; a row opens its own page of
+ * choices, with a back arrow. Keyboard shortcuts are offered only where there is a keyboard and mouse.
+ */
+function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, language, onLanguage, quality, canLoop, onClose, onShortcuts }) {
   const ref = useRef(null);
+  const [page, setPage] = useState("main");
   useEffect(() => {
     const onDown = (e) => ref.current && !ref.current.parentElement.contains(e.target) && onClose();
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [onClose]);
-  const sizes = [
-    ["s", "Small"],
-    ["m", "Medium"],
-    ["l", "Large"],
-  ];
+  const labelOf = (code) => (code === "off" ? "Off" : (languages.find((l) => l.code === code)?.label ?? code));
+  const subtitlesOn = language !== "off";
+  const sizes = { s: "Small", m: "Medium", l: "Large" };
+  const qualityLabel = quality ? `Auto (${quality}p)` : "Auto";
+  const pages = {
+    subtitles: { title: "Subtitles/CC", options: [["off", "Off"], ...languages.map((l) => [l.code, l.label])], value: language, pick: onLanguage },
+    second: { title: "Second subtitles", options: [["off", "None"], ...languages.filter((l) => l.code !== language).map((l) => [l.code, l.label])], value: prefs.secondLanguage, pick: (v) => setPrefs({ secondLanguage: v }) },
+    size: { title: "Subtitle size", options: Object.entries(sizes), value: prefs.captionSize, pick: (v) => setPrefs({ captionSize: v }) },
+    speed: { title: "Playback speed", options: SPEEDS.map((sp) => [sp, speedLabel(sp)]), value: rate, pick: onRate },
+    quality: { title: "Quality", options: [["auto", qualityLabel]], value: "auto", pick: () => {}, note: "The video plays at the quality it was uploaded in, adjusted to your connection by your browser." },
+  };
+  const current = pages[page];
+  const row = "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left hover:bg-white/15 focus-visible:bg-white/15 focus-visible:outline-none";
+
   return (
-    <div ref={ref} role="dialog" aria-label="Player settings" className="absolute right-0 bottom-11 z-10 w-[min(18rem,calc(100vw-2rem))] max-h-[70dvh] overflow-y-auto rounded-card bg-ink/95 p-3 text-body-md shadow-overlay backdrop-blur">
-      <div className="flex items-center justify-between">
-        <p className="font-semibold">Player settings</p>
-        <button type="button" onClick={onClose} className="rounded-full p-1 hover:bg-white/15" aria-label="Close settings">
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
-      {/* Phones: the speed lives here, since the control bar has no room for it. */}
-      <div className="sm:hidden">
-        <p className="mt-3 text-caption-md text-white/70">Playback rate</p>
-        <div className="mt-1 grid grid-cols-4 gap-1" role="group" aria-label="Playback rate">
-          {SPEEDS.map((s) => (
-            <button key={s} type="button" aria-pressed={rate === s} onClick={() => onRate(s)} className={cn("rounded-control px-1 py-1.5 text-caption-md font-medium", rate === s ? "bg-white text-ink" : "bg-white/10 hover:bg-white/20")}>
-              {s}x
-            </button>
-          ))}
-        </div>
-      </div>
-      <p className="mt-3 text-caption-md text-white/70">Subtitle size</p>
-      <div className="mt-1 grid grid-cols-3 gap-1" role="group" aria-label="Subtitle size">
-        {sizes.map(([code, label]) => (
-          <button
-            key={code}
-            type="button"
-            aria-pressed={prefs.captionSize === code}
-            onClick={() => setPrefs({ captionSize: code })}
-            className={cn("rounded-control px-2 py-1.5 text-caption-md font-medium", prefs.captionSize === code ? "bg-white text-ink" : "bg-white/10 hover:bg-white/20")}
-          >
-            {label}
+    <div ref={ref} role="dialog" aria-label="Player settings" className="absolute right-0 bottom-11 z-10 w-[min(19rem,calc(100vw-2rem))] max-h-[min(70dvh,26rem)] overflow-y-auto rounded-card bg-ink/95 py-2 text-body-md shadow-overlay backdrop-blur">
+      {current ? (
+        <>
+          <button type="button" onClick={() => setPage("main")} className={cn(row, "border-b border-white/15 font-semibold")} aria-label={`Back to settings from ${current.title}`}>
+            <ChevronLeft className="size-4" aria-hidden="true" /> {current.title}
           </button>
-        ))}
-      </div>
-      <label className="mt-3 block">
-        <span className="text-caption-md text-white/70">Second subtitle language</span>
-        <select
-          value={prefs.secondLanguage}
-          onChange={(e) => setPrefs({ secondLanguage: e.target.value })}
-          disabled={!subtitlesOn || languages.length === 0}
-          className="mt-1 h-9 w-full rounded-control border border-white/20 bg-white/10 px-2 text-body-md text-white disabled:opacity-50"
-        >
-          <option value="off" className="text-ink">
-            None
-          </option>
-          {languages.map((l) => (
-            <option key={l.code} value={l.code} className="text-ink">
-              {l.label}
-            </option>
-          ))}
-        </select>
-        <span className="mt-1 block text-caption-sm text-white/60">{subtitlesOn ? "Shown under the main subtitles, to compare two languages." : "Turn subtitles on to add a second language."}</span>
-      </label>
-      {showAutoplay && (
-        <label className="mt-3 flex items-center justify-between gap-3">
-          <span>
-            <span className="block">Autoplay next lesson</span>
-            <span className="block text-caption-sm text-white/60">Starts after a short countdown you can cancel.</span>
-          </span>
-          <input type="checkbox" role="switch" checked={prefs.autoplay} onChange={(e) => setPrefs({ autoplay: e.target.checked })} className="size-4 accent-primary" />
-        </label>
+          <div role="group" aria-label={current.title} className="mt-1">
+            {current.options.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={current.value === value}
+                onClick={() => {
+                  current.pick(value);
+                  setPage("main");
+                }}
+                className={row}
+              >
+                <Check className={cn("size-4 shrink-0", current.value === value ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+          {current.note && <p className="px-3 pt-2 text-caption-sm text-white/60">{current.note}</p>}
+        </>
+      ) : (
+        <>
+          {languages.length > 0 && <SettingRow icon={Captions} label="Subtitles/CC" value={labelOf(language)} onClick={() => setPage("subtitles")} className={row} />}
+          {languages.length > 1 && subtitlesOn && <SettingRow icon={Languages} label="Second subtitles" value={labelOf(prefs.secondLanguage === language ? "off" : prefs.secondLanguage).replace(/^Off$/, "None")} onClick={() => setPage("second")} className={row} />}
+          {languages.length > 0 && <SettingRow icon={Type} label="Subtitle size" value={sizes[prefs.captionSize]} onClick={() => setPage("size")} className={row} />}
+          <SettingRow icon={Gauge} label="Playback speed" value={speedLabel(rate)} onClick={() => setPage("speed")} className={row} />
+          {quality !== undefined && <SettingRow icon={SlidersHorizontal} label="Quality" value={qualityLabel} onClick={() => setPage("quality")} className={row} />}
+          {canLoop && (
+            <button type="button" role="switch" aria-checked={Boolean(prefs.loop)} onClick={() => setPrefs({ loop: !prefs.loop })} className={row}>
+              <Repeat className="size-5 shrink-0" aria-hidden="true" />
+              <span className="flex-1">Loop video</span>
+              <span aria-hidden="true" className={cn("relative h-4 w-8 rounded-full", prefs.loop ? "bg-primary" : "bg-white/30")}>
+                <span className={cn("absolute top-0.5 size-3 rounded-full bg-white transition-all", prefs.loop ? "left-[1.1rem]" : "left-0.5")} />
+              </span>
+            </button>
+          )}
+          {onShortcuts && (
+            <button type="button" onClick={onShortcuts} className={row}>
+              <Keyboard className="size-5 shrink-0" aria-hidden="true" />
+              <span className="flex-1">Keyboard shortcuts</span>
+              <kbd className="rounded-sm border border-white/25 px-1.5 text-caption-sm text-white/70">?</kbd>
+            </button>
+          )}
+        </>
       )}
-      <button type="button" onClick={onShortcuts} className="mt-3 flex w-full items-center gap-2 rounded-control bg-white/10 px-3 py-2 text-left hover:bg-white/20">
-        <Keyboard className="size-4" aria-hidden="true" /> Keyboard shortcuts <span className="ms-auto text-caption-md text-white/60">?</span>
-      </button>
     </div>
+  );
+}
+
+function SettingRow({ icon: Icon, label, value, onClick, className }) {
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      <Icon className="size-5 shrink-0" aria-hidden="true" />
+      <span className="flex-1">{label}</span>
+      <span className="max-w-[45%] truncate text-caption-md text-white/70">{value}</span>
+      <ChevronRight className="size-4 shrink-0 text-white/70" aria-hidden="true" />
+    </button>
   );
 }

@@ -75,8 +75,8 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     await expect(review.decide("sub-105", { decision: "Publish" })).rejects.toMatchObject({ code: "INVALID_STATE" });
   });
 
-  it("reassigns to a different checker and clears the previous recommendation", async () => {
-    await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "u-checker" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  it("reassigns to a checker, the same one included, and clears the previous recommendation", async () => {
+    await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "nobody" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.decide("sub-106", { decision: "Reassign", checkerId: "c-farah" });
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "WithChecker", checkerId: "c-farah", recommendation: null });
   });

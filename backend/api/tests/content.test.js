@@ -184,15 +184,18 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     await w.tutor.post(`/reviews/${fourth.id}/decision`, { decision: "Publish" }).expect(403);
   });
 
-  it("reassigns to a different checker for a fresh review", async () => {
+  it("reassigns for a fresh review, to another checker or the same one", async () => {
     const w = await world();
     const sub = await submit(w);
     await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Fine from my side." }).expect(200);
-    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker.id }).expect(400); // same checker
     await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
     const after = (await w.admin.get(`/content/${sub.id}`)).body.data;
     expect(after).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id, recommendation: null });
+    // the same Checker can be asked again (owner's decision, 2026-12-15); the item itself is not counted twice
+    await w.checker2.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Needs clearer audio." }).expect(200);
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
+    expect((await w.admin.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id });
   });
 
   it("lists checkers for the admin only, and every review route needs sign-in and CSRF", async () => {

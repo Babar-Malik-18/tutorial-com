@@ -3,6 +3,21 @@
  * Content Checkers and makes every content decision). The API enforces the same values.
  */
 export const CHECKER_LIMIT = 5;
+
+/**
+ * How much of a Checker's limit an item takes (owner's decision, 2026-12-15): a video is 1; a course counts its lessons, up to
+ * the whole limit. A course of 5 or more lessons is the Checker's only task until the review goes back to the Admin.
+ */
+export const lessonCountOf = (item) => (item?.sections ?? []).reduce((n, s) => n + (s?.lessons?.length ?? 0), 0);
+export const reviewWeight = (item) => (item?.type === "Course" ? Math.min(CHECKER_LIMIT, Math.max(1, lessonCountOf(item))) : 1);
+
+/** A Checker's load for the Admin's lists, e.g. "3/5 · 1 course, 2 videos" or "5/5 · reviewing a course". */
+export function workLabel(c) {
+  const load = c.load ?? 0;
+  if (c.courseFull) return `${load}/${CHECKER_LIMIT} · reviewing a course`;
+  const parts = [c.courses ? `${c.courses} course${c.courses === 1 ? "" : "s"}` : null, c.videos ? `${c.videos} video${c.videos === 1 ? "" : "s"}` : null].filter(Boolean);
+  return `${load}/${CHECKER_LIMIT}${parts.length ? ` · ${parts.join(", ")}` : ""}`;
+}
 export const APPEAL_WINDOW_DAYS = 30;
 
 /**

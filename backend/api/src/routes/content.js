@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
-import { CHECKER_LIMIT, checkerLoads } from "../lib/staff.js";
+import { CHECKER_LIMIT, checkerWork, lessonCount, noWork, reviewWeight, workView } from "../lib/staff.js";
 
 const REVIEW_COMMENT_MIN = 10;
 const REVIEW_COMMENT_MAX = 2000;
@@ -178,11 +178,18 @@ const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).
 const DECIDABLE = ["Submitted", "WithChecker", "AwaitingAdmin"];
 
 /** A Checker who was still reviewing is told that the Admin decided, so they do not keep working on it. */
-/** A Checker can take this item only with room under the limit (owner's decision, 2026-12-13). */
-async function ensureRoom(checker) {
-  const load = (await checkerLoads([checker._id])).get(String(checker._id)) ?? 0;
-  if (load >= CHECKER_LIMIT) throw new ApiError(409, "CHECKER_FULL", `${checker.name} already has ${CHECKER_LIMIT} items to review. Choose another Content Checker.`, { checkerId: `${checker.name} is full (${load}/${CHECKER_LIMIT}).` });
+/**
+ * A Checker can take this item only if its weight fits under the limit (owner's decisions, 2026-12-13 and 2026-12-15): a video
+ * takes 1, a course one per lesson up to the whole limit. `item` itself is left out of the count when it is being reassigned.
+ */
+async function ensureRoom(checker, item) {
   if (checker.suspendedAt) throw new ApiError(409, "CHECKER_UNAVAILABLE", `${checker.name} is not available. Choose another Content Checker.`, { checkerId: `${checker.name} is not available.` });
+  const work = (await checkerWork([checker._id], { exclude: item._id })).get(String(checker._id)) ?? noWork;
+  const need = reviewWeight(item);
+  if (work.load + need <= CHECKER_LIMIT) return;
+  const what = item.type === "Course" ? `This course has ${lessonCount(item)} lessons and needs ${need} of ${CHECKER_LIMIT}` : "This video needs 1";
+  const busy = work.courses > 0 && work.load >= CHECKER_LIMIT ? `${checker.name} is reviewing a course` : `${checker.name} is using ${work.load} of ${CHECKER_LIMIT}`;
+  throw new ApiError(409, "CHECKER_FULL", `${busy}. ${what}. Choose another Content Checker, or wait until a review comes back.`, { checkerId: `${busy} (${work.load}/${CHECKER_LIMIT}).` });
 }
 
 async function releaseChecker(c, stage) {
@@ -350,12 +357,12 @@ export function contentRouter({ config }) {
     adminOnly,
     handler(async (_req, res) => {
       const checkers = await User.find({ roles: "checker", staffRemovedAt: null }).sort({ name: 1 });
-      const loads = await checkerLoads(checkers.map((u) => u._id));
+      const work = await checkerWork(checkers.map((u) => u._id));
       ok(res, {
         limit: CHECKER_LIMIT,
         items: checkers.map((u) => {
-          const load = loads.get(String(u._id)) ?? 0;
-          return { id: String(u._id), name: u.name, load, available: !u.suspendedAt && load < CHECKER_LIMIT };
+          const w = workView(work.get(String(u._id)));
+          return { id: String(u._id), name: u.name, ...w, available: !u.suspendedAt && w.load < CHECKER_LIMIT };
         }),
       });
     }),
@@ -372,7 +379,7 @@ export function contentRouter({ config }) {
       if (c.status !== "Submitted") throw new ApiError(409, "INVALID_STATE", "Only newly submitted content can be forwarded.");
       const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker", staffRemovedAt: null }) : null;
       if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
-      await ensureRoom(checker);
+      await ensureRoom(checker, c);
       Object.assign(c, { status: "WithChecker", checkerId: checker._id });
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
@@ -447,8 +454,8 @@ export function contentRouter({ config }) {
       } else {
         const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
-        if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
-        await ensureRoom(next);
+        // The same Checker may be asked again (owner's decision, 2026-12-15), for example after the Tutor's changes.
+        await ensureRoom(next, c);
         patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
       const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });

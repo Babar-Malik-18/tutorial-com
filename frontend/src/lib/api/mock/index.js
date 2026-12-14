@@ -608,7 +608,7 @@ export const review = {
     const current = requireSubmission(submissionId);
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
-    governance.team.ensureRoom(checkerId);
+    governance.team.ensureRoom(checkerId, current);
     patchSubmission(submissionId, { status: "WithChecker", checkerId });
     notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
@@ -644,7 +644,7 @@ export const review = {
   /**
    * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
    * "Publish" only after an Approve recommendation; "Return" sends it back to the tutor
-   * with a note; "Reassign" sends it to another checker for a fresh review.
+   * with a note; "Reassign" sends it to a checker (another, or the same one again) for a fresh review.
    */
   async decide(submissionId, input) {
     await wait();
@@ -653,7 +653,7 @@ export const review = {
     if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
-    if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId);
+    if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId, current);
     const decidedAt = new Date().toISOString();
     const directDecision = current.status !== "AwaitingAdmin" || (input.decision === "Publish" && current.recommendation !== "Approve");
     if (input.decision !== "Reassign" && current.status === "WithChecker" && current.checkerId) {
@@ -828,7 +828,7 @@ export const users = {
     return reachCache.get(base);
   },
 };
-export const engage = createEngageApi({ allUsers });
+export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { available: true, ...checkoutApi, ...finance.payments };
 

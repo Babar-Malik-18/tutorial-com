@@ -38,8 +38,9 @@ test.describe("learning and engagement use the real API", () => {
     await expect(page.getByRole("paragraph").filter({ hasText: "Great first lesson" })).toBeVisible();
     await expect(page.getByLabel("Add a comment")).toHaveValue("");
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved to your playlist.")).toBeVisible();
+    await page.getByRole("dialog", { name: "Save to…" }).getByLabel("Watch later").check();
+    await expect(page.getByRole("dialog", { name: "Save to…" }).getByLabel("Watch later")).toBeChecked();
+    await page.getByRole("dialog", { name: "Save to…" }).getByRole("button", { name: "Done" }).click();
 
     // The server holds it: a brand-new browser (no localStorage, no cookies) signs in and sees everything.
     const fresh = await browser.newContext();

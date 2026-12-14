@@ -5,7 +5,7 @@ import { AlertTriangle, ShieldCheck, UserPlus } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { WARNING_LIMIT, stageById, warningStage } from "@/lib/governance";
+import { WARNING_LIMIT, stageById, warningStage, workLabel } from "@/lib/governance";
 import { Alert, Badge, EmptyState, PageHeader, ProgressBar, Skeleton } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
@@ -63,8 +63,9 @@ export function CheckersManager() {
       render: (c) => (
         <div className="min-w-32">
           <p className="text-body-md text-ink">
-            {c.load} / {limit} {c.load >= limit && <Badge tone="warning">Full</Badge>}
+            {c.load} / {limit} {c.courseFull ? <Badge tone="info">Reviewing a course</Badge> : c.load >= limit && <Badge tone="warning">Full</Badge>}
           </p>
+          {(c.courses > 0 || c.videos > 0) && <p className="text-caption-md text-muted">{workLabel(c).split(" · ")[1]}</p>}
           <ProgressBar value={(c.load / limit) * 100} label={`${c.name}: ${c.load} of ${limit}`} />
         </div>
       ),

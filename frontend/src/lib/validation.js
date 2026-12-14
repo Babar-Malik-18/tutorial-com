@@ -142,7 +142,6 @@ export function validateDecision({ decision, note, checkerId } = {}, submission,
     else if (text && text.length < REVIEW_COMMENT_MIN) errors.note = `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`;
   } else if (decision === "Reassign") {
     if (!checkers.some((c) => c.id === checkerId)) errors.checkerId = "Choose a Content Checker.";
-    else if (checkerId === submission?.checkerId) errors.checkerId = "Choose a different Content Checker.";
   } else {
     errors.decision = "Choose a decision.";
   }

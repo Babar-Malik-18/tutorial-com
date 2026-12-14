@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Flag } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { SEVERITY, opinionLabel, reasonLabel, severityLabel } from "@/lib/governance";
+import { SEVERITY, opinionLabel, reasonLabel, severityLabel, workLabel } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -217,7 +217,7 @@ function CaseModal({ id, actor, onClose, onDone }) {
             <details className="rounded-control border border-line px-3 py-2">
               <summary className="cursor-pointer text-body-md font-semibold text-ink">Ask a Content Checker for an opinion</summary>
               <div className="mt-3 flex flex-col gap-3">
-                <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={[{ value: "", label: "Choose…" }, ...checkers.map((c) => ({ value: c.id, label: `${c.name} (${c.load} reviewing)` }))]} />
+                <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={[{ value: "", label: "Choose…" }, ...checkers.map((c) => ({ value: c.id, label: `${c.name} (${workLabel(c)})` }))]} />
                 <TextAreaField label="Note for the Checker (optional)" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
                 <Button variant="secondary" className="self-start" loading={busy === "forward"} onClick={forward}>
                   Forward to Checker

@@ -17,6 +17,8 @@ const likesKey = (userId) => `tutorial-com:likes:${userId}`;
 const commentsKey = (lessonId) => `tutorial-com:comments:${lessonId}`;
 const playlistsKey = (userId) => `tutorial-com:playlists:${userId}`;
 const followsKey = (userId) => `tutorial-com:follows:${userId}`;
+const followedAtKey = (userId) => `tutorial-com:followed-at:${userId}`;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -24,7 +26,7 @@ function requireUser(user) {
   if (!user?.id) throw new ApiError("UNAUTHENTICATED", "Sign in first.");
 }
 
-export function createEngageApi({ allUsers }) {
+export function createEngageApi({ allUsers, isPrivate = () => false }) {
   const history = {
     key: historyKey,
     list: (userId) => (userId ? readKey(historyKey(userId), EMPTY) : EMPTY),
@@ -126,7 +128,33 @@ export function createEngageApi({ allUsers }) {
       requireUser(user);
       writeKey(playlistsKey(user.id), playlists.list(user.id).map((p) => (p.id === playlistId ? { ...p, items: p.items.filter((i) => i.lessonId !== lessonId) } : p)));
     },
+    /** Renames one of the user's own lists (owner's request, 2026-12-15). "Watch later" keeps its name. */
+    async rename(user, playlistId, name) {
+      await wait();
+      requireUser(user);
+      const current = playlists.list(user.id);
+      const target = ownList(current, playlistId);
+      const text = typeof name === "string" ? name.trim() : "";
+      if (!text) throw new ApiError("VALIDATION_ERROR", "Give the playlist a name.");
+      if (text.length > PLAYLIST_NAME_MAX) throw new ApiError("VALIDATION_ERROR", `Keep the name under ${PLAYLIST_NAME_MAX} characters.`);
+      if (current.some((p) => p.id !== target.id && p.name.toLowerCase() === text.toLowerCase())) throw new ApiError("VALIDATION_ERROR", "You already have a playlist with that name.");
+      writeKey(playlistsKey(user.id), current.map((p) => (p.id === target.id ? { ...p, name: text } : p)));
+    },
+    /** Deletes one of the user's own lists; the videos themselves are not touched. */
+    async remove(user, playlistId) {
+      await wait();
+      requireUser(user);
+      const current = playlists.list(user.id);
+      const target = ownList(current, playlistId);
+      writeKey(playlistsKey(user.id), current.filter((p) => p.id !== target.id));
+    },
   };
+  function ownList(current, playlistId) {
+    const target = current.find((p) => p.id === playlistId);
+    if (!target) throw new ApiError("NOT_FOUND", "Playlist not found.");
+    if (target.name === DEFAULT_PLAYLIST) throw new ApiError("VALIDATION_ERROR", `“${DEFAULT_PLAYLIST}” is always there and can't be renamed or deleted.`);
+    return target;
+  }
 
   /** Plain-text sample notes for a lesson (M4-FE-5). Real notes come from the Tutor's upload later (M3-FE-1). */
   const notes = {
@@ -149,6 +177,23 @@ export function createEngageApi({ allUsers }) {
       if (user.tutorId === tutorId) throw new ApiError("VALIDATION_ERROR", "You can't follow yourself.");
       const mine = follows.list(user.id);
       writeKey(followsKey(user.id), mine.includes(tutorId) ? mine.filter((id) => id !== tutorId) : [tutorId, ...mine]);
+      writeKey(followedAtKey(user.id), { ...readKey(followedAtKey(user.id), {}), [tutorId]: new Date().toISOString() });
+    },
+    /**
+     * A Tutor's own followers (owner's request, 2026-12-15), like a channel's subscriber list: the total, the last 28 days
+     * day by day, and who they are. A learner whose profile is private shows as "Private learner".
+     */
+    async mine(user) {
+      await wait();
+      if (!user?.tutorId) return null;
+      const items = allUsers()
+        .filter((u) => u.id !== user.id && follows.list(u.id).includes(user.tutorId))
+        .map((u) => {
+          const hidden = isPrivate(u.id);
+          return { id: hidden ? null : u.id, name: hidden ? "Private learner" : u.name, private: hidden, at: readKey(followedAtKey(u.id), {})[user.tutorId] ?? null };
+        })
+        .sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")));
+      return { total: items.length, ...followersByDay(items), items };
     },
   };
 
@@ -156,3 +201,16 @@ export function createEngageApi({ allUsers }) {
 }
 
 const DEFAULT_LISTS = Object.freeze([Object.freeze({ id: "pl-watch-later", name: DEFAULT_PLAYLIST, items: EMPTY })]);
+
+/** The last 28 days of a followers list, for the Tutor's chart: new followers on each day (as the API sends it). */
+export function followersByDay(items, now = Date.now()) {
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const start = today.getTime() - 27 * DAY_MS;
+  const dated = items.map((f) => (f.at ? new Date(f.at).getTime() : 0));
+  const byDay = Array.from({ length: 28 }, (_, i) => {
+    const from = start + i * DAY_MS;
+    return { day: new Date(from).toISOString().slice(0, 10), followers: dated.filter((t) => t >= from && t < from + DAY_MS).length };
+  });
+  return { last28Days: dated.filter((t) => t >= start).length, byDay };
+}
