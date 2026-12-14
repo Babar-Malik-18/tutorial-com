@@ -40,6 +40,11 @@ const looksLikeImage = (mime, head) => {
   return head.length >= 12 && head.subarray(0, 4).toString("latin1") === "RIFF" && head.subarray(8, 12).toString("latin1") === "WEBP";
 };
 
+/** Study notes (M4-FE-5): PDF, plain text or Markdown up to 5 MB. PDFs are checked by their header; text must not contain NUL bytes. */
+const NOTES_TYPES = { "application/pdf": "pdf", "text/plain": "txt", "text/markdown": "md" };
+export const NOTES_MAX_BYTES = 5 * 1024 * 1024;
+const looksLikeNotes = (mime, head) => (mime === "application/pdf" ? head.subarray(0, 5).toString("latin1") === "%PDF-" : !head.includes(0));
+
 export const uploadView = (u) => ({ uploadId: String(u._id), kind: u.kind, name: u.name, mimeType: u.mimeType, sizeBytes: u.sizeBytes, durationSec: u.durationSec, language: u.language, storage: "local" });
 
 /** Who may fetch this upload. Returns true or throws 403/404. */
@@ -48,7 +53,7 @@ async function requireAccess(user, upload) {
   const id = String(upload._id);
   // A file can be used by a live item and by its revision under review (M3-FE-8): access is granted if any holder allows it.
   const holders = await Content.find({
-    $or: [{ "file.uploadId": id }, { "thumbnail.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
+    $or: [{ "file.uploadId": id }, { "thumbnail.uploadId": id }, { "notes.uploadId": id }, { "subtitles.tracks.uploadId": id }, { "sections.lessons.file.uploadId": id }, { "sections.lessons.subtitles.tracks.uploadId": id }],
   }).select("type status checkerId ownerId sections");
   let refusal = new ApiError(404, "NOT_FOUND", "That file is not available.");
   for (const holder of holders) {
@@ -76,7 +81,7 @@ export function mediaRouter({ config, storage }) {
   /** Reads the raw request body into storage. The body is the file itself (no multipart), so memory use stays flat for large videos. */
   async function receive(req, { kind, mimeTypes, maxBytes, ext }) {
     const mime = String(req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    const expected = { video: "Upload an MP4 or WebM video.", subtitle: "Upload a WebVTT (.vtt) subtitle file.", thumbnail: "Upload a JPG, PNG or WebP image." };
+    const expected = { video: "Upload an MP4 or WebM video.", subtitle: "Upload a WebVTT (.vtt) subtitle file.", thumbnail: "Upload a JPG, PNG or WebP image.", notes: "Upload the notes as a PDF, TXT or Markdown (.md) file." };
     if (!(mime in mimeTypes)) throw new ApiError(415, "UNSUPPORTED_TYPE", expected[kind]);
     const length = Number(req.get("content-length"));
     if (!Number.isFinite(length) || length <= 0) throw new ApiError(411, "LENGTH_REQUIRED", "The file size must be sent with the upload.");
@@ -158,6 +163,23 @@ export function mediaRouter({ config, storage }) {
     }),
   );
 
+  router.put(
+    "/uploads/notes",
+    auth,
+    requireRole("tutor"),
+    requireCsrf,
+    handler(async (req, res) => {
+      // Stored with a neutral ".notes" key; the real type is kept on the upload record and sent when the file is served.
+      const { key, mime, sizeBytes } = await receive(req, { kind: "notes", mimeTypes: NOTES_TYPES, maxBytes: NOTES_MAX_BYTES, ext: () => "notes" });
+      if (!looksLikeNotes(mime, await storage.head(key, 512))) {
+        await storage.remove(key);
+        throw new ApiError(400, "INVALID_FILE", "That file is not a valid PDF, TXT or Markdown file.");
+      }
+      const upload = await Upload.create({ ownerId: req.user._id, kind: "notes", name: cleanName(req.get("x-file-name"), `notes.${NOTES_TYPES[mime]}`), mimeType: mime, sizeBytes, storageKey: key });
+      ok(res, uploadView(upload), 201);
+    }),
+  );
+
   /** Streams a file with HTTP range support, so players can seek. */
   router.get(
     "/media/:uploadId",
@@ -169,7 +191,12 @@ export function mediaRouter({ config, storage }) {
       const size = await storage.size(upload.storageKey).catch(() => {
         throw new ApiError(404, "NOT_FOUND", "That file is not available.");
       });
-      res.set({ "Content-Type": upload.mimeType, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "Cross-Origin-Resource-Policy": "cross-origin" });
+      res.set({ "Content-Type": upload.mimeType, "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff" });
+      if (upload.kind === "notes") {
+        // Notes are always downloaded, never shown inside the API's own origin.
+        const ascii = upload.name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+        res.set("Content-Disposition", `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(upload.name)}`);
+      }
       const header = req.get("range");
       let start = 0;
       let end = size - 1;

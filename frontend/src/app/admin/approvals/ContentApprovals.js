@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Rocket, Undo2, UserRoundCog } from "lucide-react";
+import { Play, Rocket, Undo2, UserRoundCog } from "lucide-react";
 import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
@@ -13,39 +13,53 @@ import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
+import { PreviewModal } from "@/components/watch/ContentPreview";
+import { CHECKER_LIMIT, lessonCountOf, reviewWeight, workLabel } from "@/lib/governance";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
   { id: "WithChecker", label: "With checker" },
   { id: "AwaitingAdmin", label: "Decision needed" },
   { id: "Published", label: "Published" },
-  { id: "Rejected", label: "Returned" },
+  { id: "Rejected", label: "Declined" },
 ];
 
 const DECISIONS = {
-  Publish: { label: "Publish", description: "Make the content available to students.", icon: Rocket },
-  Return: { label: "Return to tutor", description: "Send it back with a note explaining what to change.", icon: Undo2 },
-  Reassign: { label: "Reassign", description: "Ask a different Content Checker for a fresh review.", icon: UserRoundCog },
+  Publish: { label: "Approve and publish", description: "Make the content available to students.", icon: Rocket },
+  Return: { label: "Decline", description: "Send it back to the Tutor with the reason: the Checker's remarks, or your own message.", icon: Undo2 },
+  Reassign: { label: "Reassign", description: "Ask a Content Checker (another, or the same one again) for a fresh review.", icon: UserRoundCog },
 };
+const DIRECT_STAGES = ["Submitted", "WithChecker"];
 
 const recommendationBadge = (s) =>
   s.recommendation ? <Badge tone={s.recommendation === "Approve" ? "success" : "danger"}>{s.recommendation}</Badge> : "-";
 
-/** Content approvals (K02, K03, K04): forward submissions to a Checker, then decide on the recommendation (M3-FE-2, M3-FE-5). */
+/**
+ * Content approvals (K02, K03, K04): forward submissions to a Checker, then decide on the recommendation (M3-FE-2, M3-FE-5).
+ * The Admin may also decide directly at any stage, without waiting for a Checker (D3 as revised 2026-12-12), and can play
+ * the content first.
+ */
 export function ContentApprovals() {
   useCatalog(); // re-render when the live catalog loads or changes
   const submissions = useSubmissions();
   const checkers = api.review.listCheckers();
+  // A Checker's limit is CHECKER_LIMIT points: a video takes 1, a course one per lesson up to all 5 (owner's decisions,
+  // 2026-12-13 and 2026-12-15). A Checker without room for this item can't be chosen; the item itself is not counted twice.
+  const workOf = (c) => (typeof c.load === "number" ? c : (api.team.checkerWork?.(c.id) ?? { load: api.team.checkerLoad?.(c.id) ?? 0 }));
+  const fits = (c, item) => !item || workOf(c).load - (item.status === "WithChecker" && item.checkerId === c.id ? reviewWeight(item) : 0) + reviewWeight(item) <= CHECKER_LIMIT;
+  const checkerOption = (c, item) => ({ value: c.id, label: `${c.name} (${workLabel(workOf(c))}${fits(c, item) ? "" : ", no room"})${item?.checkerId === c.id ? " · same Checker" : ""}`, disabled: !fits(c, item) });
+  const needs = (item) => (item?.type === "Course" ? `This course has ${lessonCountOf(item)} lessons, so it needs ${reviewWeight(item)} of a Checker's ${CHECKER_LIMIT} places.` : `A video needs 1 of a Checker's ${CHECKER_LIMIT} places.`);
   // Open on the stage that needs the Admin: a decision first, then forwarding.
   const [tab, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin") ? "AwaitingAdmin" : "Submitted"));
   const [forwarding, setForwarding] = useState(null);
   const [pickedChecker, setCheckerId] = useState("");
-  const checkerId = pickedChecker || checkers[0]?.id || ""; // the list can still be loading when the API supplies it
+  const checkerId = pickedChecker || checkers.find((c) => fits(c, forwarding))?.id || ""; // the list can still be loading when the API supplies it
   const [deciding, setDeciding] = useState(null);
   const [decision, setDecision] = useState({ decision: "", note: "", checkerId: "" });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [previewing, setPreviewing] = useState(null);
 
   const count = (status) => submissions.filter((s) => s.status === status).length;
   const [query, setQuery] = useState("");
@@ -69,7 +83,7 @@ export function ContentApprovals() {
 
   const openDecision = (submission) => {
     setDeciding(submission);
-    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => c.id !== submission.checkerId)?.id ?? "" });
+    setDecision({ decision: "", note: "", checkerId: checkers.find((c) => fits(c, submission))?.id ?? "" });
     setErrors({});
   };
 
@@ -80,7 +94,7 @@ export function ContentApprovals() {
     setBusy(true);
     try {
       await api.review.decide(deciding.id, decision);
-      const outcome = { Publish: "was published", Return: "was returned to the tutor", Reassign: `was reassigned to ${checkerName(decision.checkerId)}` };
+      const outcome = { Publish: "was approved and published", Return: "was declined and sent back to the Tutor", Reassign: `was reassigned to ${checkerName(decision.checkerId)}` };
       setNotice({ tone: "success", text: `“${deciding.title}” ${outcome[decision.decision]}.` });
       setDeciding(null);
     } catch (error) {
@@ -100,33 +114,39 @@ export function ContentApprovals() {
   if (tab !== "Submitted") columns.push({ key: "checker", header: "Checker", render: (s) => checkerName(s.checkerId) });
   if (["AwaitingAdmin", "Published", "Rejected"].includes(tab)) columns.push({ key: "recommendation", header: "Recommendation", render: recommendationBadge });
   if (tab === "Published" || tab === "Rejected") columns.push({ key: "decidedAt", header: "Decided", render: (s) => formatDate(s.decidedAt) });
-  if (tab === "Submitted" || tab === "AwaitingAdmin") {
-    columns.push({
-      key: "action",
-      header: <span className="sr-only">Action</span>,
-      render: (s) =>
-        tab === "Submitted" ? (
-          <Button size="sm" onClick={() => setForwarding(s)}>
+  columns.push({
+    key: "action",
+    header: <span className="sr-only">Actions</span>,
+    render: (s) => (
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => setPreviewing(s)} aria-label={`Play ${s.title}`}>
+          <Play className="size-4" aria-hidden="true" /> Play
+        </Button>
+        {tab === "Submitted" && (
+          <Button size="sm" variant="secondary" onClick={() => setForwarding(s)}>
             Forward to checker
           </Button>
-        ) : (
-          <Button size="sm" onClick={() => openDecision(s)}>
-            Decide
+        )}
+        {["Submitted", "WithChecker", "AwaitingAdmin"].includes(tab) && (
+          <Button size="sm" variant={tab === "AwaitingAdmin" ? "primary" : "secondary"} onClick={() => openDecision(s)}>
+            {tab === "AwaitingAdmin" ? "Decide" : "Decide now"}
           </Button>
-        ),
-    });
-  }
+        )}
+      </div>
+    ),
+  });
 
-  // Publish is offered only after a Checker "Approve" (working assumption D3, M3-FE-5).
+  // Reassigning needs a different Checker; content that is not with a Checker yet is forwarded instead.
   const decisionOptions = deciding
     ? Object.entries(DECISIONS)
-        .filter(([value]) => value !== "Publish" || deciding.recommendation === "Approve")
+        .filter(([value]) => value !== "Reassign" || deciding.status !== "Submitted")
         .map(([value, option]) => ({ value, ...option }))
     : [];
+  const direct = deciding && (DIRECT_STAGES.includes(deciding.status) || (decision.decision === "Publish" && deciding.recommendation !== "Approve"));
 
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Content approvals" description="Forward new submissions to a Content Checker, then publish, return or reassign them once reviewed." />
+      <PageHeader title="Content approvals" description="Forward new submissions to a Content Checker, or decide directly. Play any item before you decide." />
       {notice && (
         <Alert tone={notice.tone} className="mb-3">
           {notice.text}
@@ -154,14 +174,15 @@ export function ContentApprovals() {
           </>
         }
       >
-        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map((c) => ({ value: c.id, label: c.name }))} />
+        <SelectField label="Content Checker" value={checkerId} onChange={(e) => setCheckerId(e.target.value)} options={checkers.map((c) => checkerOption(c, forwarding))} hint={`${needs(forwarding)} A Checker reviews at most ${CHECKER_LIMIT} videos at a time; a course of ${CHECKER_LIMIT} or more lessons is their only task until they send it back.`} />
+        {checkers.length > 0 && !checkers.some((c) => fits(c, forwarding)) && <Alert tone="warning" className="mt-3">No Content Checker has room for this right now. Decide directly, wait for a review to come back, or add a Checker on the Staff page.</Alert>}
       </Modal>
 
       <Modal
         open={Boolean(deciding)}
         onClose={() => setDeciding(null)}
         title="Publication decision"
-        description={deciding ? `“${deciding.title}”, reviewed by ${checkerName(deciding.checkerId)} on ${formatDate(deciding.reviewedAt)}.` : undefined}
+        description={deciding ? (deciding.reviewedAt ? `“${deciding.title}”, reviewed by ${checkerName(deciding.checkerId)} on ${formatDate(deciding.reviewedAt)}.` : `“${deciding.title}”, not reviewed by a Content Checker yet.`) : undefined}
         footer={
           <>
             <Button variant="secondary" onClick={() => setDeciding(null)}>
@@ -176,12 +197,21 @@ export function ContentApprovals() {
         {deciding && (
           <div className="flex flex-col gap-4">
             {errors.form && <Alert tone="danger">{errors.form}</Alert>}
-            <div className="rounded-control border border-line p-3">
-              <p className="text-body-md">Checker recommendation: {recommendationBadge(deciding)}</p>
-              <p className="mt-1 text-body-md text-body">{deciding.checkerComments}</p>
-            </div>
-            {deciding.recommendation !== "Approve" && (
-              <Alert tone="warning">Publishing is not available because the Content Checker recommended rejection.</Alert>
+            {deciding.recommendation ? (
+              <div className="rounded-control border border-line p-3">
+                <p className="text-body-md">Checker recommendation: {recommendationBadge(deciding)}</p>
+                <p className="mt-1 text-body-md text-body">{deciding.checkerComments}</p>
+              </div>
+            ) : (
+              <p className="rounded-control border border-line p-3 text-body-md text-muted">{deciding.status === "WithChecker" ? `${checkerName(deciding.checkerId)} is still reviewing this. Deciding now ends that review.` : "No Content Checker has reviewed this yet."}</p>
+            )}
+            <Button variant="secondary" size="sm" className="self-start" onClick={() => setPreviewing(deciding)}>
+              <Play className="size-4" aria-hidden="true" /> Play the content
+            </Button>
+            {direct && decision.decision && decision.decision !== "Reassign" && (
+              <Alert tone="warning">
+                {deciding.recommendation === "Reject" && decision.decision === "Publish" ? "The Content Checker recommended rejection. " : ""}This is a direct decision: it is final and is recorded in the activity log.
+              </Alert>
             )}
             <RadioCards
               legend="Decision"
@@ -192,10 +222,13 @@ export function ContentApprovals() {
               options={decisionOptions}
               error={errors.decision}
             />
+            {decision.decision === "Return" && deciding.status === "AwaitingAdmin" && deciding.checkerComments && (
+              <p className="text-body-md text-body">The Checker&apos;s remarks above are sent to the Tutor as the reason. Write your own message below only to replace them.</p>
+            )}
             {decision.decision === "Return" && (
               <TextAreaField
-                label="Note for the tutor"
-                required
+                label={deciding.status === "AwaitingAdmin" && deciding.checkerComments ? "Your message instead (optional)" : "Reason for the tutor"}
+                required={!(deciding.status === "AwaitingAdmin" && deciding.checkerComments)}
                 rows={3}
                 maxLength={REVIEW_COMMENT_MAX}
                 value={decision.note}
@@ -208,7 +241,8 @@ export function ContentApprovals() {
                 label="New Content Checker"
                 value={decision.checkerId}
                 onChange={(e) => setDecision((d) => ({ ...d, checkerId: e.target.value }))}
-                options={checkers.filter((c) => c.id !== deciding.checkerId).map((c) => ({ value: c.id, label: c.name }))}
+                options={[{ value: "", label: "Choose a Content Checker" }, ...checkers.map((c) => checkerOption(c, deciding))]}
+                hint={needs(deciding)}
                 error={errors.checkerId}
               />
             )}
@@ -216,6 +250,7 @@ export function ContentApprovals() {
         )}
       </Modal>
 
+      <PreviewModal submission={previewing} onClose={() => setPreviewing(null)} />
     </div>
   );
 }

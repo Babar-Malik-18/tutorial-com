@@ -3,8 +3,8 @@ import { loadConfig } from "../src/config.js";
 import { createStaffAccount } from "../src/bootstrap.js";
 
 /**
- * Creates the first Admin (or a Content Checker). Usage, from backend/api:
- *   ACCOUNT_ROLE=admin ACCOUNT_NAME="Full Name" ACCOUNT_EMAIL=you@example.com ACCOUNT_PASSWORD='...' npm run create-account
+ * Creates the first Admin or a Content Checker. Usage, from backend/api:
+ *   ACCOUNT_ROLE=admin|checker ACCOUNT_NAME="Full Name" ACCOUNT_EMAIL=you@example.com ACCOUNT_PASSWORD='...' npm run create-account
  * The password is read from the environment only and is never printed.
  */
 const config = loadConfig();

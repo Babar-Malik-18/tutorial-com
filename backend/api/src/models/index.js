@@ -18,6 +18,10 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
+    warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
+    // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
+    staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
+    salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to Admins only
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
@@ -35,7 +39,7 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset", "email", "revert"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email", "revert", "password"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
@@ -85,6 +89,7 @@ const contentSchema = new Schema(
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
+    chapters: { type: Schema.Types.Mixed, default: [] }, // [{ at: seconds, title }] on a video; lessons carry their own (owner's request, 2026-12-14)
     // Real counters. They start at zero and are raised by watching and enrolling (M4, M5); nothing is seeded or estimated.
     views: { type: Number, default: 0, min: 0 },
     enrolledCount: { type: Number, default: 0, min: 0 },
@@ -97,10 +102,14 @@ const contentSchema = new Schema(
     reviewedAt: { type: Date, default: null },
     adminNote: { type: String, default: null },
     decidedAt: { type: Date, default: null },
+    directDecision: { type: Boolean, default: false }, // the Admin decided without (or against) a Checker's Approve
     previousStatus: { type: String, default: null },
     removedAt: { type: Date, default: null },
     removedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     removalReason: { type: String, default: null },
+    // Course ratings (owner's request, 2026-12-13): the public average out of 5 and how many learners rated it.
+    ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
+    ratingCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true },
 );
@@ -175,7 +184,17 @@ likeSchema.index({ userId: 1, lessonId: 1 }, { unique: true });
 likeSchema.index({ lessonId: 1 });
 
 const commentSchema = new Schema(
-  { lessonId: { type: String, required: true, index: true }, userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, name: { type: String, required: true }, text: { type: String, required: true, maxlength: 500 } },
+  {
+    lessonId: { type: String, required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    name: { type: String, required: true },
+    text: { type: String, required: true, maxlength: 500 },
+    // Owner's request (2026-12-14): the Tutor replies to and pins comments; learners like them.
+    parentId: { type: Schema.Types.ObjectId, ref: "Comment", default: null, index: true },
+    byTutor: { type: Boolean, default: false },
+    pinnedAt: { type: Date, default: null },
+    likedBy: { type: [Schema.Types.ObjectId], default: [] },
+  },
   { timestamps: true },
 );
 
@@ -196,7 +215,7 @@ const settingSchema = new Schema({ key: { type: String, required: true, unique: 
 const uploadSchema = new Schema(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    kind: { type: String, enum: ["video", "subtitle", "thumbnail"], required: true },
+    kind: { type: String, enum: ["video", "subtitle", "thumbnail", "notes"], required: true },
     name: { type: String, required: true, maxlength: 200 },
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, required: true, min: 0 },
@@ -286,3 +305,118 @@ const subtitleJobSchema = new Schema(
   { timestamps: true },
 );
 export const SubtitleJob = mongoose.models.SubtitleJob ?? mongoose.model("SubtitleJob", subtitleJobSchema);
+
+/*
+ * Staff governance and content moderation (owner's decisions, 2026-12-13). Every action records who took it and a reason.
+ */
+
+/** A Content Checker's request to the Admin for a new password or email (Checkers can't change their own). */
+const staffRequestSchema = new Schema(
+  {
+    fromId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    kind: { type: String, enum: ["password", "email"], required: true },
+    message: { type: String, required: true, maxlength: 1000 },
+    newEmail: { type: String, default: null },
+    status: { type: String, enum: ["Pending", "Done", "Declined"], default: "Pending", index: true },
+    response: { type: String, default: null, maxlength: 1000 },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+export const StaffRequest = mongoose.models.StaffRequest ?? mongoose.model("StaffRequest", staffRequestSchema);
+
+/** An Admin's warning to a Content Checker, one point each. `level` records the stage it reached: warning, critical, serious, or suspended at the 4th. */
+const warningSchema = new Schema(
+  {
+    checkerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    adminId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    adminName: { type: String, default: "" },
+    level: { type: String, enum: ["warning", "critical", "serious", "suspended"], default: "warning" },
+    reason: { type: String, required: true, maxlength: 1000 },
+    clearedAt: { type: Date, default: null },
+    clearedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    clearReason: { type: String, default: null, maxlength: 1000 },
+  },
+  { timestamps: true },
+);
+export const Warning = mongoose.models.Warning ?? mongoose.model("Warning", warningSchema);
+
+export const REPORT_REASONS = ["wrong", "spam", "off-topic", "hateful", "dangerous", "sexual", "copyright", "other"];
+/** One learner's report about a published video or course (or one lesson of a course). One per user, content and lesson. */
+const reportSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    contentId: { type: Schema.Types.ObjectId, ref: "Content", required: true, index: true },
+    lessonId: { type: String, default: null },
+    reason: { type: String, enum: REPORT_REASONS, required: true },
+    details: { type: String, default: "", maxlength: 500 },
+    reviewedAt: { type: Date, default: null }, // set when an Admin allowed or removed the content
+  },
+  { timestamps: true },
+);
+reportSchema.index({ userId: 1, contentId: 1, lessonId: 1 }, { unique: true });
+export const Report = mongoose.models.Report ?? mongoose.model("Report", reportSchema);
+
+/** The moderation record of one reported item: report counters and the Admin's last action. */
+const moderationCaseSchema = new Schema(
+  {
+    contentId: { type: Schema.Types.ObjectId, ref: "Content", required: true, unique: true },
+    total: { type: Number, default: 0, min: 0 }, // every report ever made
+    pending: { type: Number, default: 0, min: 0 }, // reports no Admin has acted on yet
+    lastReportAt: { type: Date, default: null },
+    warned: { type: Number, default: 0, min: 0 }, // times the Tutor was warned about this item
+    lastAction: { type: String, enum: ["allowed", "warned", "removed", null], default: null },
+    lastActionReason: { type: String, default: null },
+    lastActionBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    lastActionAt: { type: Date, default: null },
+    checkerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true }, // forwarded to this Checker for an opinion
+    checkerName: { type: String, default: null },
+    forwardedAt: { type: Date, default: null },
+    forwardNote: { type: String, default: null, maxlength: 1000 },
+    opinion: {
+      type: new Schema({ recommendation: { type: String, enum: ["allow", "warn", "remove"] }, note: { type: String, maxlength: 2000 }, at: Date }, { _id: false }),
+      default: null,
+    },
+  },
+  { timestamps: true },
+);
+export const ModerationCase = mongoose.models.ModerationCase ?? mongoose.model("ModerationCase", moderationCaseSchema);
+
+/** A Tutor's appeal against an Admin's removal. At most two per removal; the second only 30 days after the first was rejected. */
+const appealSchema = new Schema(
+  {
+    contentId: { type: Schema.Types.ObjectId, ref: "Content", required: true, index: true },
+    ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    removedAt: { type: Date, required: true }, // ties the appeal to one removal
+    number: { type: Number, enum: [1, 2], required: true },
+    message: { type: String, required: true, maxlength: 2000 },
+    status: { type: String, enum: ["Pending", "Restored", "Rejected"], default: "Pending", index: true },
+    decisionReason: { type: String, default: null, maxlength: 2000 },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+export const Appeal = mongoose.models.Appeal ?? mongoose.model("Appeal", appealSchema);
+
+/** A learner's rating (1 to 5) and private comment on a course they finished. The average is public; comments are for the Tutor and Admins. */
+const courseReviewSchema = new Schema(
+  {
+    courseId: { type: Schema.Types.ObjectId, ref: "Content", required: true, index: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    name: { type: String, default: "" },
+    rating: { type: Number, required: true, min: 1, max: 5 },
+    comment: { type: String, default: "", maxlength: 1000 },
+    commentRemovedAt: { type: Date, default: null }, // an Admin deleted the comment; the rating stays
+    commentRemovedReason: { type: String, default: null, maxlength: 300 },
+  },
+  { timestamps: true },
+);
+courseReviewSchema.index({ userId: 1, courseId: 1 }, { unique: true });
+export const CourseReview = mongoose.models.CourseReview ?? mongoose.model("CourseReview", courseReviewSchema);
+
+/** A learner following a Tutor (owner's request, 2026-12-14; replaces the excluded Subscribe). Keyed by the Tutor's public id. */
+const followSchema = new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, tutorId: { type: String, required: true, index: true } }, { timestamps: true });
+followSchema.index({ userId: 1, tutorId: 1 }, { unique: true });
+export const Follow = mongoose.models.Follow ?? mongoose.model("Follow", followSchema);

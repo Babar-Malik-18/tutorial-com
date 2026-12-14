@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/Button";
 import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
+import { MyWarnings } from "./MyWarnings";
+import { CHECKER_LIMIT, reviewWeight } from "@/lib/governance";
 
 /** The signed-in Checker's submissions: the queue (waiting for them) and what they have reviewed. */
 function useMyReviews() {
@@ -50,7 +52,7 @@ export function CheckerDashboard() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Content Checker dashboard" description="Review content the administrator has forwarded to you, and send your recommendation back to the admin." />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <KpiCard icon={ClipboardList} label="Waiting for your review" value={queue.length} />
+        <KpiCard icon={ClipboardList} label="Your review load" value={`${Math.min(CHECKER_LIMIT, queue.reduce((n, item) => n + reviewWeight(item), 0))} / ${CHECKER_LIMIT}`} hint={`${queue.length} waiting. A video takes 1 place; a course takes one per lesson, so a course of ${CHECKER_LIMIT}+ lessons fills your queue.`} />
         <KpiCard icon={Send} label="Sent to admin" value={sentToAdmin.length} />
         <KpiCard icon={Hourglass} label="Total assigned to you" value={mine.length} />
       </div>
@@ -68,6 +70,7 @@ export function CheckerDashboard() {
           See your reviewed history
         </Link>
       </p>
+      <MyWarnings />
     </div>
   );
 }

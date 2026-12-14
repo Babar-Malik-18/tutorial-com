@@ -120,7 +120,6 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await w.checker.get("/content").expect(200)).body.data.items).toHaveLength(1);
     await w.checker2.get(`/content/${sub.id}`).expect(403);
     await w.checker2.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Looks good to me." }).expect(403);
-    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(409); // no recommendation yet
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "" }).expect(400);
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Accurate and clear throughout." }).expect(200);
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Changed my mind later." }).expect(409);
@@ -133,13 +132,11 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await Notification.find({ userId: tutor._id })).map((n) => n.title)).toEqual(expect.arrayContaining([expect.stringMatching(/published/), expect.stringMatching(/now with a Content Checker/)]));
   });
 
-  it("will not publish after a Reject recommendation, but can return it with a note", async () => {
+  it("returns content after a Reject recommendation with a note", async () => {
     const w = await world();
     const sub = await submit(w);
     await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Audio is unclear in places." }).expect(200);
-    const refused = await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(400);
-    expect(refused.body.error.details.decision).toMatch(/recommends approval/);
     await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Return", note: "short" }).expect(400);
     await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Return", note: "Please fix the audio and resubmit." }).expect(200);
     const returned = (await w.tutor.get(`/content/${sub.id}`)).body.data;
@@ -149,15 +146,56 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect(again).toMatchObject({ status: "Submitted", recommendation: null, checkerComments: null, checkerId: null });
   });
 
-  it("reassigns to a different checker for a fresh review", async () => {
+  it("declines with the Checker's remarks when the Admin writes no message", async () => {
+    const w = await world();
+    const sub = await submit(w);
+    await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Lesson 2 uses an outdated API." }).expect(200);
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Return" }).expect(200);
+    expect((await w.tutor.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "Rejected", adminNote: "Lesson 2 uses an outdated API." });
+    const tutor = await User.findOne({ email: "tutor@example.com" });
+    expect(await Notification.findOne({ userId: tutor._id, title: /was declined/ })).toMatchObject({ body: "Lesson 2 uses an outdated API." });
+    // Without a Checker review the Admin must write the reason.
+    const direct = await submit(w);
+    await w.admin.post(`/reviews/${direct.id}/decision`, { decision: "Return" }).expect(400);
+  });
+
+  it("lets the admin decide directly, without or against a checker review (D3 as revised 2026-12-12)", async () => {
+    const w = await world();
+    // Straight from Submitted: published without any checker
+    const first = await submit(w);
+    const published = (await w.admin.post(`/reviews/${first.id}/decision`, { decision: "Publish" }).expect(200)).body.data;
+    expect(published).toMatchObject({ status: "Published", directDecision: true, checkerId: null });
+    // While with a checker: returned directly, and the checker is told the review is no longer needed
+    const second = await submit(w);
+    await w.admin.post(`/reviews/${second.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.admin.post(`/reviews/${second.id}/decision`, { decision: "Return", note: "Please add an introduction first." }).expect(200);
+    await w.checker.post(`/reviews/${second.id}/recommendation`, { recommendation: "Approve", comments: "Too late to review this." }).expect(409);
+    const checker = await User.findOne({ email: "checker@example.com" });
+    expect((await Notification.find({ userId: checker._id })).map((n) => n.title)).toEqual(expect.arrayContaining([expect.stringMatching(/no longer needed/)]));
+    // Against a Reject recommendation: the admin may still publish
+    const third = await submit(w);
+    await w.admin.post(`/reviews/${third.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${third.id}/recommendation`, { recommendation: "Reject", comments: "Audio is unclear in places." }).expect(200);
+    expect((await w.admin.post(`/reviews/${third.id}/decision`, { decision: "Publish" }).expect(200)).body.data).toMatchObject({ status: "Published", directDecision: true });
+    // A decided item cannot be decided again; tutors and checkers never decide
+    await w.admin.post(`/reviews/${third.id}/decision`, { decision: "Return", note: "Too late for this one." }).expect(409);
+    const fourth = await submit(w);
+    await w.tutor.post(`/reviews/${fourth.id}/decision`, { decision: "Publish" }).expect(403);
+  });
+
+  it("reassigns for a fresh review, to another checker or the same one", async () => {
     const w = await world();
     const sub = await submit(w);
     await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
     await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Fine from my side." }).expect(200);
-    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker.id }).expect(400); // same checker
     await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
     const after = (await w.admin.get(`/content/${sub.id}`)).body.data;
     expect(after).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id, recommendation: null });
+    // the same Checker can be asked again (owner's decision, 2026-12-15); the item itself is not counted twice
+    await w.checker2.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Reject", comments: "Needs clearer audio." }).expect(200);
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
+    expect((await w.admin.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id });
   });
 
   it("lists checkers for the admin only, and every review route needs sign-in and CSRF", async () => {

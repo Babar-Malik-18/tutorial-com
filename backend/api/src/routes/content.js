@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Content, Upload, User } from "../models/index.js";
+import { Content, Upload, User, Follow } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { randomUUID } from "node:crypto";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
+import { CHECKER_LIMIT, checkerWork, lessonCount, noWork, reviewWeight, workView } from "../lib/staff.js";
 
 const REVIEW_COMMENT_MIN = 10;
 const REVIEW_COMMENT_MAX = 2000;
@@ -30,6 +31,7 @@ export const submissionOf = (c) => ({
   subtitles: c.subtitles ?? { mode: "none", fileName: null },
   notes: c.notes ?? null,
   durationSec: c.durationSec,
+  chapters: c.chapters ?? [],
   status: c.status,
   submittedAt: iso(c.submittedAt),
   checkerId: c.checkerId ? String(c.checkerId) : null,
@@ -38,10 +40,23 @@ export const submissionOf = (c) => ({
   reviewedAt: iso(c.reviewedAt),
   adminNote: c.adminNote ?? null,
   decidedAt: iso(c.decidedAt),
+  directDecision: Boolean(c.directDecision),
   previousStatus: c.previousStatus ?? null,
   removedAt: iso(c.removedAt),
   removalReason: c.removalReason ?? null,
+  removedByAdmin: Boolean(c.removedBy && String(c.removedBy) !== String(c.ownerId)),
+  rating: c.type === "Course" ? { average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0 } : null,
 });
+
+/** Chapters inside a video or lesson (owner's request, 2026-12-14): at most 50, sorted, each a start second and a short title. */
+export const cleanChapters = (list, lengthSec = 0) => {
+  const seen = new Set();
+  return (Array.isArray(list) ? list : [])
+    .map((c) => ({ at: Math.max(0, Math.floor(Number(c?.at) || 0)), title: String(c?.title ?? "").trim().slice(0, 80) }))
+    .filter((c) => c.title && (!lengthSec || c.at < lengthSec) && !seen.has(c.at) && seen.add(c.at))
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 50);
+};
 
 /** Gives every section and lesson an id and the fields the catalog shows. Only ids the server already issued for this content (`known`)
  * are kept; any other id is replaced, so a client can never claim an id that belongs to another course's lesson. */
@@ -49,7 +64,7 @@ export const withStableIds = (sections = [], known = new Set()) =>
   sections.map((s) => ({
     id: known.has(s.id) ? s.id : `s-${randomUUID()}`,
     title: String(s.title ?? "").trim(),
-    lessons: (s.lessons ?? []).map((l) => ({ id: known.has(l.id) ? l.id : `l-${randomUUID()}`, title: String(l.title ?? "").trim(), durationSec: l.file?.durationSec ?? (Number(l.durationSec) || 0), isFreePreview: Boolean(l.isFreePreview), file: l.file ?? null, subtitles: l.subtitles?.tracks?.length ? { tracks: l.subtitles.tracks } : null })),
+    lessons: (s.lessons ?? []).map((l) => ({ id: known.has(l.id) ? l.id : `l-${randomUUID()}`, title: String(l.title ?? "").trim(), durationSec: l.file?.durationSec ?? (Number(l.durationSec) || 0), isFreePreview: Boolean(l.isFreePreview), file: l.file ?? null, subtitles: l.subtitles?.tracks?.length ? { tracks: l.subtitles.tracks } : null, chapters: cleanChapters(l.chapters, l.file?.durationSec ?? (Number(l.durationSec) || 0)) })),
   }));
 
 const contentBody = z.object({
@@ -63,12 +78,13 @@ const contentBody = z.object({
   file: z.object({ name: z.string(), sizeBytes: z.number().optional(), mimeType: z.string().optional(), uploadId: z.string().optional(), storage: z.string().optional() }).passthrough().nullish(),
   thumbnail: z.object({ uploadId: z.string() }).passthrough().nullish(),
   subtitles: z.object({ mode: z.enum(["none", "auto", "upload"]), fileName: z.string().max(200).nullish(), tracks: z.array(z.object({ uploadId: z.string() }).passthrough()).max(5).optional() }).nullish(),
-  notes: z.object({ fileName: z.string().max(200) }).nullish(),
+  notes: z.object({ fileName: z.string().max(200).nullish(), uploadId: z.string().nullish() }).passthrough().nullish(),
+  chapters: z.array(z.object({ at: z.number().min(0), title: z.string().max(200) })).max(50, "Keep it to 50 chapters.").default([]),
   submit: z.boolean().default(false),
 });
 
 /** What a revision may change; everything else (id, counters, enrollments, likes, comments) stays with the original. */
-const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec", "chapters"];
 
 const idsOf = (sections = []) => new Set(sections.flatMap((s) => [s?.id, ...(s?.lessons ?? []).map((l) => l?.id)]).filter(Boolean));
 
@@ -90,6 +106,15 @@ async function ownThumbnail(user, uploadId) {
   const message = "That thumbnail could not be found. Choose or upload it again.";
   if (!found) throw new ApiError(400, "VALIDATION_ERROR", message, { thumbnail: message });
   return { uploadId: String(found._id), mimeType: found.mimeType };
+}
+
+/** The caller's own study-notes file (M4-FE-5), or null when none was attached. */
+async function ownNotes(user, uploadId) {
+  if (uploadId === undefined || uploadId === null || uploadId === "") return null;
+  const found = isId(uploadId) ? await Upload.findOne({ _id: uploadId, ownerId: user._id, kind: "notes" }) : null;
+  const message = "That notes file could not be found. Upload it again.";
+  if (!found) throw new ApiError(400, "VALIDATION_ERROR", message, { notes: message });
+  return { uploadId: String(found._id), fileName: found.name, mimeType: found.mimeType, sizeBytes: found.sizeBytes };
 }
 
 /** The caller's own subtitle uploads, as tracks. The language comes from the upload record, and each language appears once. */
@@ -145,9 +170,32 @@ const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).
 /**
  * Content management and the review workflow (M3-FE-1…10).
  * Draft → Submitted → WithChecker → AwaitingAdmin → Published | Rejected ("Returned"); Removed.
- * The Checker recommends and the Admin decides, publishing only after an Approve (D3).
+ * The Checker recommends and the Admin decides. Since 2026-12-12 (the owner's decision, revising D3) the Admin may also
+ * publish or return content directly, without a Checker review or against a Checker's recommendation; such decisions are
+ * marked `directDecision` and recorded in the activity log.
  * Ownership and role are enforced here, never by the front end (NFR-13).
  */
+const DECIDABLE = ["Submitted", "WithChecker", "AwaitingAdmin"];
+
+/** A Checker who was still reviewing is told that the Admin decided, so they do not keep working on it. */
+/**
+ * A Checker can take this item only if its weight fits under the limit (owner's decisions, 2026-12-13 and 2026-12-15): a video
+ * takes 1, a course one per lesson up to the whole limit. `item` itself is left out of the count when it is being reassigned.
+ */
+async function ensureRoom(checker, item) {
+  if (checker.suspendedAt) throw new ApiError(409, "CHECKER_UNAVAILABLE", `${checker.name} is not available. Choose another Content Checker.`, { checkerId: `${checker.name} is not available.` });
+  const work = (await checkerWork([checker._id], { exclude: item._id })).get(String(checker._id)) ?? noWork;
+  const need = reviewWeight(item);
+  if (work.load + need <= CHECKER_LIMIT) return;
+  const what = item.type === "Course" ? `This course has ${lessonCount(item)} lessons and needs ${need} of ${CHECKER_LIMIT}` : "This video needs 1";
+  const busy = work.courses > 0 && work.load >= CHECKER_LIMIT ? `${checker.name} is reviewing a course` : `${checker.name} is using ${work.load} of ${CHECKER_LIMIT}`;
+  throw new ApiError(409, "CHECKER_FULL", `${busy}. ${what}. Choose another Content Checker, or wait until a review comes back.`, { checkerId: `${busy} (${work.load}/${CHECKER_LIMIT}).` });
+}
+
+async function releaseChecker(c, stage) {
+  if (stage === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
+}
+
 export function contentRouter({ config }) {
   const router = Router();
   router.use(["/content", "/reviews"], authenticate(config)); // scoped so unknown paths still reach the 404 handler
@@ -195,6 +243,7 @@ export function contentRouter({ config }) {
     // Files are tied to the Tutor's own uploads (M3-FE-1, M3-FE-4); what is stored comes from the upload record.
     input.file = input.type === "Video" && input.file ? await ownVideo(req.user, input.file.uploadId, "file") : null;
     input.thumbnail = await ownThumbnail(req.user, input.thumbnail?.uploadId);
+    input.notes = input.type === "Video" ? await ownNotes(req.user, input.notes?.uploadId) : null;
     if (input.subtitles?.mode === "auto") {
       throw new ApiError(400, "VALIDATION_ERROR", "Automatic subtitles are not available yet: no language service is configured. Upload WebVTT files instead.", { subtitles: "Automatic subtitles are not available yet. Upload WebVTT files instead." });
     }
@@ -229,6 +278,7 @@ export function contentRouter({ config }) {
       thumbnail: input.thumbnail,
       subtitles: isCourse ? null : (input.subtitles ?? { mode: "none", fileName: null, tracks: [] }),
       notes: isCourse ? null : (input.notes ?? null),
+      chapters: isCourse ? [] : cleanChapters(input.chapters, input.file?.durationSec ?? 0),
       durationSec: isCourse ? 0 : (input.file?.durationSec ?? 0), // measured in the Tutor's browser when the file was chosen; no server-side video processing
       status: input.submit ? "Submitted" : "Draft",
       submittedAt: input.submit ? new Date() : null,
@@ -296,7 +346,7 @@ export function contentRouter({ config }) {
       if (admin && reason.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
       Object.assign(c, { previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
       await c.save();
-      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: reason, href: "/studio/content", email: true });
+      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: `${reason} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed content “${c.title}”`);
       ok(res);
     }),
@@ -306,8 +356,15 @@ export function contentRouter({ config }) {
     "/reviews/checkers",
     adminOnly,
     handler(async (_req, res) => {
-      const checkers = await User.find({ roles: "checker" }).sort({ name: 1 });
-      ok(res, { items: checkers.map((u) => ({ id: String(u._id), name: u.name })) });
+      const checkers = await User.find({ roles: "checker", staffRemovedAt: null }).sort({ name: 1 });
+      const work = await checkerWork(checkers.map((u) => u._id));
+      ok(res, {
+        limit: CHECKER_LIMIT,
+        items: checkers.map((u) => {
+          const w = workView(work.get(String(u._id)));
+          return { id: String(u._id), name: u.name, ...w, available: !u.suspendedAt && w.load < CHECKER_LIMIT };
+        }),
+      });
     }),
   );
 
@@ -320,12 +377,14 @@ export function contentRouter({ config }) {
       const { checkerId } = parse(z.object({ checkerId: z.string() }), req.body);
       const c = await load(req.params.id);
       if (c.status !== "Submitted") throw new ApiError(409, "INVALID_STATE", "Only newly submitted content can be forwarded.");
-      const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker" }) : null;
+      const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker", staffRemovedAt: null }) : null;
       if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
+      await ensureRoom(checker, c);
       Object.assign(c, { status: "WithChecker", checkerId: checker._id });
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
       await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
+      await recordActivity(req.user._id, `Forwarded “${c.title}” to ${checker.name}`);
       ok(res, submissionOf(c));
     }),
   );
@@ -347,11 +406,15 @@ export function contentRouter({ config }) {
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
       await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
+      await recordActivity(req.user._id, `Reviewed “${c.title}”: recommended ${input.recommendation === "Approve" ? "approval" : "rejection"}`);
       ok(res, submissionOf(updated));
     }),
   );
 
-  /** Admin decision (M3-FE-5, D3): Publish only after an Approve; Return sends it back with a note; Reassign picks another Checker. */
+  /**
+   * Admin decision (M3-FE-5; D3 as revised 2026-12-12): Publish, Return with a note, or Reassign to another Checker. The Admin
+   * may decide at any review stage: after the Checker's recommendation, or directly while it waits for or is with a Checker.
+   */
   router.post(
     "/reviews/:id/decision",
     adminOnly,
@@ -359,38 +422,57 @@ export function contentRouter({ config }) {
     handler(async (req, res) => {
       const input = parse(decisionBody, req.body);
       const c = await load(req.params.id);
-      if (c.status !== "AwaitingAdmin") throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
+      if (!DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+      const stage = c.status;
+      // Published without an Approve from a Checker: allowed for the Admin, and recorded as a direct decision.
+      const direct = stage !== "AwaitingAdmin" || (input.decision === "Publish" && c.recommendation !== "Approve");
       const note = input.note ?? "";
       const now = new Date();
       let patch;
       if (input.decision === "Publish") {
-        if (c.recommendation !== "Approve") throw new ApiError(400, "VALIDATION_ERROR", "Content can only be published after the Content Checker recommends approval.", { decision: "Content can only be published after the Content Checker recommends approval." });
         const original = c.revisionOf ? await Content.findById(c.revisionOf) : null;
         if (original && original.status === "Published") {
           // An approved edit: claim the revision once, apply it to the live original, and drop the copy.
-          const claimed = await Content.findOneAndDelete({ _id: c._id, status: "AwaitingAdmin" });
-          if (!claimed) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
-          original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now });
+          const claimed = await Content.findOneAndDelete({ _id: c._id, status: stage });
+          if (!claimed) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+          original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now, directDecision: direct });
           await original.save();
           await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content", email: true });
-          await recordActivity(req.user._id, `Published changes to “${original.title}”`);
+          await recordActivity(req.user._id, `Published changes to “${original.title}”${direct ? " (direct decision)" : ""}`);
+          await releaseChecker(c, stage);
           return ok(res, submissionOf(original));
         }
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
-        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
+        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, directDecision: direct, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {
-        if (note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
-        patch = { status: "Rejected", adminNote: note, decidedAt: now };
+        // Declined (owner's decision, 2026-12-13): the Checker's remarks are sent to the Tutor as the reason, unless the
+        // Admin writes their own message. Without a Checker review the Admin must write one.
+        const checkerSays = stage === "AwaitingAdmin" && c.checkerComments ? c.checkerComments : "";
+        if (note.length < REVIEW_COMMENT_MIN && !checkerSays) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
+        if (note && note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`, { note: `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.` });
+        patch = { status: "Rejected", adminNote: note || checkerSays, decidedAt: now, directDecision: direct };
       } else {
-        const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker" }) : null;
+        const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
-        if (String(next._id) === String(c.checkerId)) throw new ApiError(400, "VALIDATION_ERROR", "Choose a different Content Checker.", { checkerId: "Choose a different Content Checker." });
-        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null };
+        // The same Checker may be asked again (owner's decision, 2026-12-15), for example after the Tutor's changes.
+        await ensureRoom(next, c);
+        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
-      const updated = await Content.findOneAndUpdate({ _id: c._id, status: "AwaitingAdmin" }, patch, { returnDocument: "after" });
-      if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission has no review recommendation to act on.");
-      if (input.decision === "Publish") await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
-      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was returned with feedback`, body: note, href: "/studio", email: true });
+      const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+      if (input.decision !== "Reassign") {
+        await recordActivity(req.user._id, `${input.decision === "Publish" ? "Published" : "Returned"} “${c.title}”${direct ? " (direct decision)" : ""}`);
+        await releaseChecker(c, stage);
+      } else if (stage === "WithChecker" && c.checkerId) {
+        await releaseChecker(c, stage);
+      }
+      if (input.decision === "Publish") {
+        await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
+        // Followers hear about new content from the Tutors they follow (owner's request, 2026-12-14).
+        const followers = (await Follow.find({ tutorId: c.tutorId }).select("userId")).map((f) => f.userId).filter((id) => String(id) !== String(c.ownerId));
+        if (followers.length) await notify(followers, { category: "content", title: `${c.tutorName || "A Tutor you follow"} published “${c.title}”`, href: c.type === "Course" ? `/courses/${c._id}` : `/videos/${c._id}` });
+      }
+      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was declined`, body: updated.adminNote, href: "/studio", email: true });
       if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(updated));
     }),

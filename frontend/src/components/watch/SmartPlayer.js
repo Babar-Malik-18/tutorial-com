@@ -1,8 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import {
   Captions,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Gauge,
+  Keyboard,
+  Languages,
+  Repeat,
+  SlidersHorizontal,
+  Type,
+  Minimize2,
+  SkipForward,
   LoaderCircle,
   Maximize,
   MessageSquareText,
@@ -21,6 +33,8 @@ import {
 import { usePlayerPrefs } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { chapterAt } from "@/lib/chapters";
+import { miniPlayer } from "@/lib/miniPlayer";
 
 export const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 const CAPTION_SIZES = {
@@ -33,12 +47,36 @@ const RESUME_MIN_SEC = 10;
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const findCue = (cues, t) => cues?.find((c) => t >= c.start && t < c.end) ?? null;
 const noopSubscribe = () => () => {};
+// Keyboard shortcuts only mean something with a mouse and keyboard; phones and tablets don't get the menu entry.
+const pointerQuery = "(hover: hover) and (pointer: fine)";
+const subscribePointer = (cb) => {
+  const mq = window.matchMedia?.(pointerQuery);
+  mq?.addEventListener?.("change", cb);
+  return () => mq?.removeEventListener?.("change", cb);
+};
+const speedLabel = (s) => (s === 1 ? "Normal" : `${s}x`);
 const resumeKey = (id) => `tutorial-com:resume:${id}`;
+const AUTOPLAY_SEC = 8;
+/** Every shortcut, for the help panel (press ?). `when` hides ones this video can't use. */
+const SHORTCUTS = [
+  ["K / Space", "Play or pause"],
+  ["J / L", "Back or forward 10 seconds"],
+  ["← / →", "Back or forward 5 seconds"],
+  ["0 – 9", "Jump to 0% – 90% of the video"],
+  ["M", "Mute or unmute", "sound"],
+  ["C", "Subtitles on or off", "captions"],
+  ["F", "Full screen"],
+  ["T", "Theatre mode", "theater"],
+  ["I", "Mini player: keep watching while you browse"],
+  ["Shift + N", "Next lesson", "next"],
+  ["?", "Show or hide these shortcuts"],
+  ["Esc", "Close a menu or this panel"],
+];
 
 /** Stands in for a video in demo mode: a clock that plays, pauses, seeks and changes speed like a real video. */
-function useDemoClock(duration) {
-  const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
+export function useDemoClock(duration, startAt = 0, autoPlay = false) {
+  const [time, setTime] = useState(startAt);
+  const [playing, setPlaying] = useState(autoPlay);
   const [rate, setRate] = useState(1);
   useEffect(() => {
     if (!playing) return;
@@ -94,7 +132,8 @@ async function explainFailure(src) {
   }
 }
 
-export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage }) {
+export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, languages, language, onLanguage, cuesFor, onAsk, onTime, onWatched, controllerRef, theater, onTheater, emptyMessage, chapters = [], upNext = null }) {
+  const router = useRouter();
   const [prefs, setPrefs] = usePlayerPrefs();
   const demoMode = !src && !emptyMessage;
   const demo = useDemoClock(durationHint);
@@ -106,16 +145,90 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const [failed, setFailed] = useState(false);
   const [active, setActive] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [quality, setQuality] = useState(null); // the picture height the browser is playing, e.g. 720
+  const [nativeFull, setFullscreen] = useState(false);
+  // Full screen drawn with CSS where the browser can't make a custom player full screen (iPhone Safari).
+  const [fakeFull, setFakeFull] = useState(false);
+  const fullscreen = nativeFull || fakeFull;
+  const [skipHint, setSkipHint] = useState(null); // -1 or 1 after a double tap on a side
+  const touch = useRef({ last: 0, timer: null, fromTouch: false });
   const [hover, setHover] = useState(null); // { x, time } over the seek bar
   const [pick, setPick] = useState(null); // { cueId, from, to } words chosen in the subtitle
   const [resumed, setResumed] = useState(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [autoLeft, setAutoLeft] = useState(null); // seconds before the next lesson starts
+  const [autoCancelled, setAutoCancelled] = useState(false);
 
   const duration = demoMode ? durationHint : video.duration;
   const time = demoMode ? demo.time : video.time;
   const playing = demoMode ? demo.playing : video.playing;
   const ended = demoMode ? demo.time >= durationHint : video.ended;
   const rate = demoMode ? demo.rate : prefs.rate;
+  const chapter = chapterAt(chapters, time);
+
+  // Autoplay (M4-FE-11): when the lesson ends, the next one starts after a short countdown the learner can cancel.
+  const autoNext = Boolean(ended && upNext && prefs.autoplay && !autoCancelled && !failed);
+  const playNext = () => upNext && router.push(upNext.href);
+  useEffect(() => {
+    if (!autoNext) return;
+    const started = Date.now();
+    const timer = setInterval(() => {
+      const left = AUTOPLAY_SEC - Math.floor((Date.now() - started) / 1000);
+      if (left > 0) return setAutoLeft(left);
+      clearInterval(timer);
+      router.push(upNext.href);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [autoNext]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The mini player (M4-FE-9): leaving the page while the lesson plays hands it to a small player that keeps going.
+  const latest = useRef(null);
+  useEffect(() => {
+    latest.current = { title, src: demoMode ? null : src, poster, mediaId, time, durationHint: duration || durationHint, playing, ended, stopDemo: demo.pause };
+  });
+  const pageHref = useRef(null);
+  useEffect(() => {
+    pageHref.current = `${window.location.pathname}${window.location.search}`;
+    // Coming back to a page the router kept hidden: pick up where the mini player (or the last visit) got to.
+    const video = videoRef.current;
+    const saved = mediaId ? Number(window.localStorage.getItem(resumeKey(mediaId)) || 0) : 0;
+    if (video?.readyState >= 1 && saved > video.currentTime + 2 && saved < video.duration - RESUME_MIN_SEC) video.currentTime = saved;
+    return () => {
+      const now = latest.current;
+      if (now?.playing && !now.ended && pageHref.current) miniPlayer.open({ ...now, href: pageHref.current });
+      // Next keeps a page we leave alive but hidden (cacheComponents), so the <video> would go on playing out of
+      // sight with its sound still on. Stop it, and remember the place so coming back resumes there.
+      if (video) {
+        if (mediaId && video.currentTime > RESUME_MIN_SEC && !video.ended) {
+          try {
+            window.localStorage.setItem(resumeKey(mediaId), String(Math.floor(video.currentTime)));
+          } catch {
+            // Storage blocked: resuming is a convenience only.
+          }
+        }
+        video.pause();
+      }
+      now?.stopDemo?.();
+    };
+  }, [mediaId]);
+  const openMini = () => {
+    miniPlayer.open({ ...latest.current, href: pageHref.current ?? window.location.pathname });
+    pause();
+    latest.current = { ...latest.current, playing: false }; // already handed over
+    router.push("/");
+  };
+
+  // "?" opens the shortcuts from anywhere on the watch page, not only when the player has focus.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "?" || e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+      if (wrapRef.current?.contains(e.target)) return; // the player's own handler takes it
+      e.preventDefault();
+      setHelpOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     if (language !== "off") lastLanguage.current = language;
@@ -136,10 +249,39 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   }, [time]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const onChange = () => setFullscreen(Boolean(document.fullscreenElement) && document.fullscreenElement === wrapRef.current);
+    const onChange = () => {
+      const el = document.fullscreenElement ?? document.webkitFullscreenElement;
+      setFullscreen(Boolean(el) && el === wrapRef.current);
+      if (!el) {
+        try {
+          screen.orientation?.unlock?.();
+        } catch {
+          // Not lockable here.
+        }
+      }
+    };
     document.addEventListener("fullscreenchange", onChange);
-    return () => document.removeEventListener("fullscreenchange", onChange);
+    document.addEventListener("webkitfullscreenchange", onChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("webkitfullscreenchange", onChange);
+    };
   }, []);
+  // The CSS full screen covers the page, so the page behind it must not scroll.
+  useEffect(() => {
+    if (!fakeFull) return undefined;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, [fakeFull]);
+  useEffect(() => {
+    if (skipHint === null) return undefined;
+    const timer = setTimeout(() => setSkipHint(null), 650);
+    return () => clearTimeout(timer);
+  }, [skipHint]);
+  useEffect(() => () => clearTimeout(touch.current.timer), []);
 
   useEffect(() => () => clearTimeout(hideTimer.current), []);
 
@@ -164,9 +306,24 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   };
   const setRate = (r) => (demoMode ? demo.setRate(r) : setPrefs({ rate: r }));
   const toggleMute = () => setPrefs({ muted: !prefs.muted });
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen?.();
-    else wrapRef.current?.requestFullscreen?.().catch(() => {});
+  /**
+   * Full screen on every device: the Fullscreen API where it exists (turning phones to landscape, as YouTube does), and
+   * a CSS full screen where it doesn't (iPhone Safari only lets a bare <video> go full screen, which would hide our
+   * subtitles and AskTutor controls).
+   */
+  const toggleFullscreen = async () => {
+    if (fakeFull) return setFakeFull(false);
+    const doc = document;
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) return (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    const el = wrapRef.current;
+    const request = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
+    try {
+      if (!request) throw new Error("Full screen is not supported here.");
+      await request.call(el);
+      if (window.matchMedia?.("(pointer: coarse)").matches) await screen.orientation?.lock?.("landscape").catch(() => {});
+    } catch {
+      setFakeFull(true);
+    }
   };
   const togglePip = async () => {
     try {
@@ -189,10 +346,48 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   };
   const showControls = !playing || active || menuOpen;
 
+  /** Touch: a tap shows the controls (or plays/pauses when they are showing); a double tap on a side skips 10 seconds. */
+  const onSurfacePointerUp = (event) => {
+    if (event.pointerType === "mouse") return;
+    const t = touch.current;
+    t.fromTouch = true;
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const side = x < box.width / 3 ? -1 : x > (box.width * 2) / 3 ? 1 : 0;
+    const now = Date.now();
+    clearTimeout(t.timer);
+    if (side && now - t.last < 300) {
+      t.last = 0;
+      seek(time + side * 10);
+      setSkipHint(side);
+      poke();
+      return;
+    }
+    t.last = now;
+    const controlsShown = showControls;
+    t.timer = setTimeout(() => (controlsShown ? toggle() : poke()), side ? 300 : 0);
+  };
+  const onSurfaceClick = () => {
+    if (touch.current.fromTouch) {
+      touch.current.fromTouch = false; // handled by the touch handler
+      return;
+    }
+    toggle();
+  };
+
   const onKeyDown = (event) => {
     if (event.target.closest("input, select, textarea") || event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = event.target.closest("button");
     const key = event.key.toLowerCase();
+    if (/^[0-9]$/.test(key) && duration) {
+      event.preventDefault();
+      seek((duration * Number(key)) / 10);
+      return poke();
+    }
+    if (event.key === "N" && event.shiftKey && upNext) {
+      event.preventDefault();
+      return playNext();
+    }
     const actions = {
       k: toggle,
       " ": onButton ? null : toggle,
@@ -204,7 +399,9 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       f: toggleFullscreen,
       c: languages.length ? toggleCaptions : null,
       t: onTheater ? () => onTheater(!theater) : null,
-      escape: menuOpen ? () => setMenuOpen(false) : null,
+      i: fullscreen ? null : openMini,
+      "?": () => setHelpOpen((o) => !o),
+      escape: helpOpen ? () => setHelpOpen(false) : menuOpen ? () => setMenuOpen(false) : fakeFull ? () => setFakeFull(false) : null,
     };
     const action = actions[key];
     if (!action) return;
@@ -217,6 +414,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const onLoadedMetadata = () => {
     sync();
     const v = videoRef.current;
+    if (v?.videoHeight) setQuality(v.videoHeight);
     if (!v || !mediaId) return;
     const saved = Number(window.localStorage.getItem(resumeKey(mediaId)) || 0);
     if (saved > RESUME_MIN_SEC && saved < v.duration - RESUME_MIN_SEC) {
@@ -289,6 +487,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const bufferedPct = demoMode ? 100 : duration ? (video.buffered / duration) * 100 : 0;
   const volumePct = prefs.muted ? 0 : prefs.volume * 100;
   const pipSupported = useSyncExternalStore(noopSubscribe, () => Boolean(document.pictureInPictureEnabled), () => false) && !demoMode;
+  const finePointer = useSyncExternalStore(subscribePointer, () => window.matchMedia?.(pointerQuery).matches ?? true, () => true);
   const iconButton = "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
   const barSelect = "h-8 rounded-control border border-white/20 bg-white/10 px-2 text-caption-md text-white hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
 
@@ -300,7 +499,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
     <div
       ref={wrapRef}
       role="region"
-      aria-label={`Video player: ${title}. Press K to play or pause, J or L to skip 10 seconds, F for full screen, C for captions.`}
+      aria-label={`Video player: ${title}. Press K to play or pause, J or L to skip 10 seconds, F for full screen, C for captions, question mark for all shortcuts.`}
       tabIndex={0}
       onKeyDown={onKeyDown}
       onMouseMove={poke}
@@ -308,7 +507,9 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       onMouseLeave={() => playing && setActive(false)}
       className={cn(
         "group/player relative overflow-hidden bg-black text-white select-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none",
-        fullscreen ? "flex h-screen w-screen items-center" : "rounded-card",
+        fullscreen ? "flex w-full items-center" : "rounded-card",
+        nativeFull && "h-viewport",
+        fakeFull && "fixed inset-0 z-[100] h-[calc(100dvh/var(--app-zoom))]",
         !showControls && "cursor-none",
       )}
     >
@@ -323,6 +524,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
           src={src}
           poster={poster || undefined}
           playsInline
+          loop={prefs.loop}
           preload="metadata"
           aria-label={title}
           className={cn("aspect-video w-full bg-black", fullscreen && "h-full")}
@@ -342,7 +544,18 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       )}
 
       {/* Click the picture to play or pause; double-click for full screen. Keyboard users have the buttons below. */}
-      <div aria-hidden="true" className="absolute inset-0" onClick={toggle} onDoubleClick={toggleFullscreen} />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 touch-manipulation"
+        onPointerUp={onSurfacePointerUp}
+        onClick={onSurfaceClick}
+        onDoubleClick={() => !touch.current.fromTouch && toggleFullscreen()}
+      />
+      {skipHint !== null && (
+        <span aria-hidden="true" className={cn("pointer-events-none absolute top-1/2 flex -translate-y-1/2 items-center rounded-full bg-black/55 px-4 py-2 text-body-md font-semibold", skipHint < 0 ? "left-[12%]" : "right-[12%]")}>
+          {skipHint < 0 ? "« 10 seconds" : "10 seconds »"}
+        </span>
+      )}
 
       {!playing && !ended && !failed && (
         <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 flex size-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 backdrop-blur-sm">
@@ -350,11 +563,35 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
         </span>
       )}
       {video.waiting && playing && <LoaderCircle aria-label="Loading" className="pointer-events-none absolute top-1/2 left-1/2 size-12 -translate-x-1/2 -translate-y-1/2 animate-spin text-white/90" />}
-      {ended && !failed && (
-        <button type="button" onClick={play} className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-black/65 px-5 py-3 text-body-md font-semibold hover:bg-black/80">
-          <RotateCcw className="size-5" aria-hidden="true" /> Watch again
-        </button>
+      {ended && !failed && !autoNext && (
+        <div className="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-wrap items-center justify-center gap-2">
+          <button type="button" onClick={play} className="flex items-center gap-2 rounded-full bg-black/65 px-5 py-3 text-body-md font-semibold hover:bg-black/80">
+            <RotateCcw className="size-5" aria-hidden="true" /> Watch again
+          </button>
+          {upNext && (
+            <button type="button" onClick={playNext} className="flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-body-md font-semibold hover:bg-primary-hover">
+              <SkipForward className="size-5" aria-hidden="true" /> Next lesson
+            </button>
+          )}
+        </div>
       )}
+      {autoNext && (
+        <div role="status" className="absolute inset-0 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm text-center">
+            <p className="text-caption-md text-white/75">Up next in {autoLeft ?? AUTOPLAY_SEC}</p>
+            <p className="mt-1 line-clamp-2 text-headline-sm">{upNext.title}</p>
+            <div className="mt-4 flex justify-center gap-2">
+              <button type="button" onClick={() => setAutoCancelled(true)} className="rounded-full bg-white/15 px-4 py-2 text-body-md font-semibold hover:bg-white/25">
+                Cancel
+              </button>
+              <button type="button" onClick={playNext} className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-body-md font-semibold text-ink hover:bg-white/90">
+                <SkipForward className="size-4" aria-hidden="true" /> Play now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {helpOpen && <ShortcutsPanel onClose={() => setHelpOpen(false)} hide={{ sound: demoMode, captions: !languages.length, theater: !onTheater, next: !upNext }} />}
       {failed && (
         <p role="alert" className="absolute inset-x-4 top-1/2 mx-auto max-w-md -translate-y-1/2 rounded-control bg-danger-bg px-4 py-3 text-center text-body-md text-danger-fg">
           {typeof failed === "string" ? failed : FAILURE_MESSAGES.default}
@@ -372,6 +609,28 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             className="font-semibold text-sky-300 hover:underline"
           >
             Start over
+          </button>
+        </div>
+      )}
+
+      {/* Top of the player, like YouTube: the autoplay switch (when there is a next lesson). */}
+      {upNext && !ended && (
+        <div className={cn("absolute top-2 right-2 z-10 transition-opacity duration-200", showControls ? "opacity-100" : "pointer-events-none opacity-0")}>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={prefs.autoplay}
+            aria-label={`Autoplay next lesson is ${prefs.autoplay ? "on" : "off"}`}
+            title={`Autoplay is ${prefs.autoplay ? "on" : "off"}`}
+            onClick={() => setPrefs({ autoplay: !prefs.autoplay })}
+            className="flex items-center gap-2 rounded-full bg-black/55 py-1 ps-3 pe-1 text-caption-md font-semibold backdrop-blur-sm hover:bg-black/70 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+          >
+            <span className="max-sm:sr-only">Autoplay</span>
+            <span aria-hidden="true" className={cn("relative h-5 w-9 rounded-full transition-colors", prefs.autoplay ? "bg-white" : "bg-white/30")}>
+              <span className={cn("absolute top-0.5 flex size-4 items-center justify-center rounded-full transition-all", prefs.autoplay ? "left-[1.1rem] bg-ink text-white" : "left-0.5 bg-white text-ink")}>
+                {prefs.autoplay ? <Play className="size-2.5 translate-x-px" /> : <Pause className="size-2.5" />}
+              </span>
+            </span>
           </button>
         </div>
       )}
@@ -430,10 +689,16 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
       >
         <div className="relative">
           {hover && (
-            <span className="pointer-events-none absolute -top-8 -translate-x-1/2 rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: hover.x }}>
+            <span className="pointer-events-none absolute -top-8 max-w-56 -translate-x-1/2 truncate rounded-sm bg-black/85 px-1.5 py-0.5 text-caption-md tabular-nums" style={{ left: `${clamp(hover.pct, 8, 92)}%` }}>
+              {chapters.length > 0 && chapterAt(chapters, hover.time) ? `${chapterAt(chapters, hover.time).title} · ` : ""}
               {formatDuration(hover.time)}
             </span>
           )}
+          {/* Chapter marks (M3-FE-12): a gap in the bar where each chapter starts. */}
+          {duration > 0 &&
+            chapters
+              .filter((c) => c.at > 0 && c.at < duration)
+              .map((c) => <span key={c.at} aria-hidden="true" data-testid="chapter-mark" className="pointer-events-none absolute top-1/2 h-2 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-black/80" style={{ left: `${(c.at / duration) * 100}%` }} />)}
           <input
             type="range"
             min={0}
@@ -444,7 +709,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             onMouseMove={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
               const x = clamp(e.clientX - box.left, 0, box.width);
-              setHover({ x, time: (x / box.width) * duration });
+              setHover({ pct: box.width ? (x / box.width) * 100 : 0, time: (x / box.width) * duration });
             }}
             onMouseLeave={() => setHover(null)}
             aria-label="Seek"
@@ -454,14 +719,16 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
           />
         </div>
 
-        <div className="mt-1.5 flex items-center gap-1 sm:gap-1.5">
+        {/* One row that always fits: on phones the speed moves into the settings menu and the subtitle menu narrows, so the
+            full screen button is never pushed off the edge. */}
+        <div className="mt-1.5 flex min-w-0 items-center gap-0.5 sm:gap-1.5">
           <button type="button" onClick={ended ? play : toggle} className={iconButton} aria-label={ended ? "Replay" : playing ? "Pause" : "Play"}>
             {ended ? <RotateCcw className="size-5" aria-hidden="true" /> : playing ? <Pause className="size-5" aria-hidden="true" /> : <Play className="size-5" aria-hidden="true" />}
           </button>
-          <button type="button" onClick={() => seek(time - 10)} className={cn(iconButton, "hidden sm:inline-flex")} aria-label="Back 10 seconds" title="Back 10 seconds (J)">
+          <button type="button" onClick={() => seek(time - 10)} className={cn(iconButton, "max-sm:hidden")} aria-label="Back 10 seconds" title="Back 10 seconds (J)">
             <RotateCcw className="size-4" aria-hidden="true" />
           </button>
-          <button type="button" onClick={() => seek(time + 10)} className={cn(iconButton, "hidden sm:inline-flex")} aria-label="Forward 10 seconds" title="Forward 10 seconds (L)">
+          <button type="button" onClick={() => seek(time + 10)} className={cn(iconButton, "max-sm:hidden")} aria-label="Forward 10 seconds" title="Forward 10 seconds (L)">
             <RotateCw className="size-4" aria-hidden="true" />
           </button>
           {!demoMode && (
@@ -482,17 +749,23 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
               />
             </div>
           )}
-          <span className="ms-1 text-caption-md whitespace-nowrap tabular-nums">
+          <span className="ms-1 min-w-0 truncate text-caption-md whitespace-nowrap tabular-nums">
             {formatDuration(time)} / {formatDuration(duration)}
+            {chapter && <span className="max-sm:hidden"> · {chapter.title}</span>}
           </span>
 
-          <span className="flex-1" />
+          <span className="min-w-0 flex-1" />
 
           {languages.length > 0 && (
-            <label className="flex items-center gap-1" title="Subtitles (C)">
+            <button type="button" onClick={toggleCaptions} className={cn(iconButton, "sm:hidden")} aria-label="Captions" aria-pressed={language !== "off"}>
+              <Captions className={cn("size-5", language !== "off" && "border-b-2 border-primary")} aria-hidden="true" />
+            </button>
+          )}
+          {languages.length > 0 && (
+            <label className="hidden shrink-0 items-center gap-1 sm:flex" title="Subtitles (C)">
               <Captions className="size-4 shrink-0" aria-hidden="true" />
               <span className="sr-only">Subtitles</span>
-              <select value={language} onChange={(e) => onLanguage(e.target.value)} className={cn(barSelect, "max-w-28 sm:max-w-44")}>
+              <select value={language} onChange={(e) => onLanguage(e.target.value)} className={cn(barSelect, "max-w-44")}>
                 <option value="off" className="text-ink">
                   Off
                 </option>
@@ -504,16 +777,6 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
               </select>
             </label>
           )}
-          <label className="flex items-center">
-            <span className="sr-only">Speed</span>
-            <select value={rate} onChange={(e) => setRate(Number(e.target.value))} className={barSelect}>
-              {SPEEDS.map((s) => (
-                <option key={s} value={s} className="text-ink">
-                  {s === 1 ? "1x" : `${s}x`}
-                </option>
-              ))}
-            </select>
-          </label>
 
           <div className="relative">
             <button type="button" onClick={() => setMenuOpen((o) => !o)} className={iconButton} aria-label="Player settings" aria-expanded={menuOpen} aria-haspopup="true">
@@ -521,21 +784,39 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
             </button>
             {menuOpen && (
               <PlayerSettings
+                onShortcuts={
+                  finePointer
+                    ? () => {
+                        setMenuOpen(false);
+                        setHelpOpen(true);
+                      }
+                    : null
+                }
+                rate={rate}
+                onRate={setRate}
                 prefs={prefs}
                 setPrefs={setPrefs}
-                languages={languages.filter((l) => l.code !== language)}
-                subtitlesOn={language !== "off"}
+                languages={languages}
+                language={language}
+                onLanguage={onLanguage}
+                quality={demoMode ? undefined : quality}
+                canLoop={!demoMode}
                 onClose={() => setMenuOpen(false)}
               />
             )}
           </div>
+          {!fullscreen && (
+            <button type="button" onClick={openMini} className={cn(iconButton, "max-sm:hidden")} aria-label="Mini player" title="Mini player (I)">
+              <Minimize2 className="size-5" aria-hidden="true" />
+            </button>
+          )}
           {pipSupported && (
-            <button type="button" onClick={togglePip} className={cn(iconButton, "hidden sm:inline-flex")} aria-label="Picture in picture">
+            <button type="button" onClick={togglePip} className={cn(iconButton, "max-sm:hidden")} aria-label="Picture in picture">
               <PictureInPicture2 className="size-5" aria-hidden="true" />
             </button>
           )}
           {onTheater && !fullscreen && (
-            <button type="button" onClick={() => onTheater(!theater)} className={cn(iconButton, "hidden xl:inline-flex")} aria-label={theater ? "Default view" : "Theatre mode"} aria-pressed={theater} title="Theatre mode (T)">
+            <button type="button" onClick={() => onTheater(!theater)} className={cn(iconButton, "max-xl:hidden")} aria-label={theater ? "Default view" : "Theatre mode"} aria-pressed={theater} title="Theatre mode (T)">
               <RectangleHorizontal className="size-5" aria-hidden="true" />
             </button>
           )}
@@ -548,72 +829,141 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   );
 }
 
-function PlayerSettings({ prefs, setPrefs, languages, subtitlesOn, onClose }) {
+/** The keyboard shortcuts (M4-FE-9), opened with "?" or from the settings menu. Drawn inside the player so it works in full screen. */
+function ShortcutsPanel({ onClose, hide }) {
   const ref = useRef(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/70 p-3" onClick={onClose}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Keyboard shortcuts"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || e.key === "?") {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+        className="max-h-full w-full max-w-md overflow-y-auto rounded-card bg-ink/95 p-4 text-body-md shadow-overlay focus:outline-none"
+      >
+        <div className="flex items-center justify-between">
+          <p className="flex items-center gap-2 font-semibold">
+            <Keyboard className="size-4" aria-hidden="true" /> Keyboard shortcuts
+          </p>
+          <button type="button" onClick={onClose} className="rounded-full p-1 hover:bg-white/15" aria-label="Close keyboard shortcuts">
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-caption-md">
+          {SHORTCUTS.filter(([, , when]) => !when || !hide[when]).map(([keys, what]) => (
+            <div key={keys} className="contents">
+              <dt>
+                <kbd className="rounded-sm border border-white/25 bg-white/10 px-1.5 py-0.5 font-mono text-[0.75rem]">{keys}</kbd>
+              </dt>
+              <dd className="text-white/85">{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The settings menu, laid out like YouTube's: one row per setting showing its current value; a row opens its own page of
+ * choices, with a back arrow. Keyboard shortcuts are offered only where there is a keyboard and mouse.
+ */
+function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, language, onLanguage, quality, canLoop, onClose, onShortcuts }) {
+  const ref = useRef(null);
+  const [page, setPage] = useState("main");
   useEffect(() => {
     const onDown = (e) => ref.current && !ref.current.parentElement.contains(e.target) && onClose();
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [onClose]);
-  const sizes = [
-    ["s", "Small"],
-    ["m", "Medium"],
-    ["l", "Large"],
-  ];
+  const labelOf = (code) => (code === "off" ? "Off" : (languages.find((l) => l.code === code)?.label ?? code));
+  const subtitlesOn = language !== "off";
+  const sizes = { s: "Small", m: "Medium", l: "Large" };
+  const qualityLabel = quality ? `Auto (${quality}p)` : "Auto";
+  const pages = {
+    subtitles: { title: "Subtitles/CC", options: [["off", "Off"], ...languages.map((l) => [l.code, l.label])], value: language, pick: onLanguage },
+    second: { title: "Second subtitles", options: [["off", "None"], ...languages.filter((l) => l.code !== language).map((l) => [l.code, l.label])], value: prefs.secondLanguage, pick: (v) => setPrefs({ secondLanguage: v }) },
+    size: { title: "Subtitle size", options: Object.entries(sizes), value: prefs.captionSize, pick: (v) => setPrefs({ captionSize: v }) },
+    speed: { title: "Playback speed", options: SPEEDS.map((sp) => [sp, speedLabel(sp)]), value: rate, pick: onRate },
+    quality: { title: "Quality", options: [["auto", qualityLabel]], value: "auto", pick: () => {}, note: "The video plays at the quality it was uploaded in, adjusted to your connection by your browser." },
+  };
+  const current = pages[page];
+  const row = "flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-left hover:bg-white/15 focus-visible:bg-white/15 focus-visible:outline-none";
+
   return (
-    <div ref={ref} role="dialog" aria-label="Player settings" className="absolute right-0 bottom-11 z-10 w-72 rounded-card bg-ink/95 p-3 text-body-md shadow-overlay backdrop-blur">
-      <div className="flex items-center justify-between">
-        <p className="font-semibold">Player settings</p>
-        <button type="button" onClick={onClose} className="rounded-full p-1 hover:bg-white/15" aria-label="Close settings">
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
-      <p className="mt-3 text-caption-md text-white/70">Subtitle size</p>
-      <div className="mt-1 grid grid-cols-3 gap-1" role="group" aria-label="Subtitle size">
-        {sizes.map(([code, label]) => (
-          <button
-            key={code}
-            type="button"
-            aria-pressed={prefs.captionSize === code}
-            onClick={() => setPrefs({ captionSize: code })}
-            className={cn("rounded-control px-2 py-1.5 text-caption-md font-medium", prefs.captionSize === code ? "bg-white text-ink" : "bg-white/10 hover:bg-white/20")}
-          >
-            {label}
+    <div ref={ref} role="dialog" aria-label="Player settings" className="absolute right-0 bottom-11 z-10 w-[min(19rem,calc(100vw-2rem))] max-h-[min(70dvh,26rem)] overflow-y-auto rounded-card bg-ink/95 py-2 text-body-md shadow-overlay backdrop-blur">
+      {current ? (
+        <>
+          <button type="button" onClick={() => setPage("main")} className={cn(row, "border-b border-white/15 font-semibold")} aria-label={`Back to settings from ${current.title}`}>
+            <ChevronLeft className="size-4" aria-hidden="true" /> {current.title}
           </button>
-        ))}
-      </div>
-      <label className="mt-3 block">
-        <span className="text-caption-md text-white/70">Second subtitle language</span>
-        <select
-          value={prefs.secondLanguage}
-          onChange={(e) => setPrefs({ secondLanguage: e.target.value })}
-          disabled={!subtitlesOn || languages.length === 0}
-          className="mt-1 h-9 w-full rounded-control border border-white/20 bg-white/10 px-2 text-body-md text-white disabled:opacity-50"
-        >
-          <option value="off" className="text-ink">
-            None
-          </option>
-          {languages.map((l) => (
-            <option key={l.code} value={l.code} className="text-ink">
-              {l.label}
-            </option>
-          ))}
-        </select>
-        <span className="mt-1 block text-caption-sm text-white/60">{subtitlesOn ? "Shown under the main subtitles, to compare two languages." : "Turn subtitles on to add a second language."}</span>
-      </label>
-      <p className="mt-3 text-caption-md text-white/70">Keyboard shortcuts</p>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption-md text-white/85">
-        <dt className="font-semibold">K / Space</dt>
-        <dd>Play or pause</dd>
-        <dt className="font-semibold">J / L</dt>
-        <dd>Back or forward 10 s</dd>
-        <dt className="font-semibold">← / →</dt>
-        <dd>Back or forward 5 s</dd>
-        <dt className="font-semibold">M · C</dt>
-        <dd>Mute · subtitles on or off</dd>
-        <dt className="font-semibold">F · T</dt>
-        <dd>Full screen · theatre mode</dd>
-      </dl>
+          <div role="group" aria-label={current.title} className="mt-1">
+            {current.options.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={current.value === value}
+                onClick={() => {
+                  current.pick(value);
+                  setPage("main");
+                }}
+                className={row}
+              >
+                <Check className={cn("size-4 shrink-0", current.value === value ? "opacity-100" : "opacity-0")} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
+          {current.note && <p className="px-3 pt-2 text-caption-sm text-white/60">{current.note}</p>}
+        </>
+      ) : (
+        <>
+          {languages.length > 0 && <SettingRow icon={Captions} label="Subtitles/CC" value={labelOf(language)} onClick={() => setPage("subtitles")} className={row} />}
+          {languages.length > 1 && subtitlesOn && <SettingRow icon={Languages} label="Second subtitles" value={labelOf(prefs.secondLanguage === language ? "off" : prefs.secondLanguage).replace(/^Off$/, "None")} onClick={() => setPage("second")} className={row} />}
+          {languages.length > 0 && <SettingRow icon={Type} label="Subtitle size" value={sizes[prefs.captionSize]} onClick={() => setPage("size")} className={row} />}
+          <SettingRow icon={Gauge} label="Playback speed" value={speedLabel(rate)} onClick={() => setPage("speed")} className={row} />
+          {quality !== undefined && <SettingRow icon={SlidersHorizontal} label="Quality" value={qualityLabel} onClick={() => setPage("quality")} className={row} />}
+          {canLoop && (
+            <button type="button" role="switch" aria-checked={Boolean(prefs.loop)} onClick={() => setPrefs({ loop: !prefs.loop })} className={row}>
+              <Repeat className="size-5 shrink-0" aria-hidden="true" />
+              <span className="flex-1">Loop video</span>
+              <span aria-hidden="true" className={cn("relative h-4 w-8 rounded-full", prefs.loop ? "bg-primary" : "bg-white/30")}>
+                <span className={cn("absolute top-0.5 size-3 rounded-full bg-white transition-all", prefs.loop ? "left-[1.1rem]" : "left-0.5")} />
+              </span>
+            </button>
+          )}
+          {onShortcuts && (
+            <button type="button" onClick={onShortcuts} className={row}>
+              <Keyboard className="size-5 shrink-0" aria-hidden="true" />
+              <span className="flex-1">Keyboard shortcuts</span>
+              <kbd className="rounded-sm border border-white/25 px-1.5 text-caption-sm text-white/70">?</kbd>
+            </button>
+          )}
+        </>
+      )}
     </div>
+  );
+}
+
+function SettingRow({ icon: Icon, label, value, onClick, className }) {
+  return (
+    <button type="button" onClick={onClick} className={className}>
+      <Icon className="size-5 shrink-0" aria-hidden="true" />
+      <span className="flex-1">{label}</span>
+      <span className="max-w-[45%] truncate text-caption-md text-white/70">{value}</span>
+      <ChevronRight className="size-4 shrink-0 text-white/70" aria-hidden="true" />
+    </button>
   );
 }

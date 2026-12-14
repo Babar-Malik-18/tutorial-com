@@ -4,12 +4,27 @@ import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { api } from "@/lib/api";
 import { useMemo } from "react";
-import { useCatalog, useSubmissions } from "@/lib/hooks";
+import { useCatalog, useEnrolledCourses, useStoredValue, useSubmissions } from "@/lib/hooks";
+import { useSession } from "@/lib/session/SessionProvider";
+import { recommendCourses } from "@/lib/recommend";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "./CourseCard";
 import { VideoCard } from "./VideoCard";
 import { ContinueLearning } from "./ContinueLearning";
+import { ContinueWatching } from "./ContinueWatching";
+
+const NONE = [];
+
+/** "Recommended for you" from what this learner watched, enrolled in and follows (M8-FE-2, M4-FE-10). */
+function useRecommended(limit, videos) {
+  const { user } = useSession();
+  const history = useStoredValue(user ? api.engage.history.key(user.id) : null, NONE) ?? NONE;
+  const followed = useStoredValue(user ? api.engage.follows.key(user.id) : null, NONE) ?? NONE;
+  const rows = useEnrolledCourses(user?.id);
+  const courses = api.catalog.listRecommended(500);
+  return recommendCourses({ courses, videos, history, enrolledIds: rows.map((r) => r.course.id), followed, limit });
+}
 
 function Section({ title, action, children }) {
   return (
@@ -52,8 +67,10 @@ function LatestVideos({ videos }) {
 export function HomeCatalog() {
   const { ready, error } = useCatalog();
   const trending = api.catalog.listTrending(4);
-  const recommended = api.catalog.listRecommended(4);
   const videos = useLatestVideos(8);
+  const allVideos = useLatestVideos(500);
+  const recommended = useRecommended(4, allVideos);
+  const because = recommended.because ? api.catalog.listCategories?.().find((c) => c.id === recommended.because)?.name : null;
 
   if (!ready) {
     if (error) return <Alert tone="danger" className="mt-10" title="The course catalog could not be loaded">{error} It will retry automatically.</Alert>;
@@ -69,6 +86,7 @@ export function HomeCatalog() {
   if (trending.length === 0) {
     return (
       <>
+        <ContinueWatching />
         <ContinueLearning />
         <LatestVideos videos={videos} />
         <div className="mt-10">
@@ -80,6 +98,7 @@ export function HomeCatalog() {
 
   return (
     <>
+      <ContinueWatching />
       <ContinueLearning />
       <Section title="Trending now" action={<Link href="/explore?sort=relevance" className="text-body-md font-semibold text-primary hover:underline">View all</Link>}>
         <CourseGrid>
@@ -89,8 +108,9 @@ export function HomeCatalog() {
         </CourseGrid>
       </Section>
       <Section title="Recommended for you" action={<Link href="/explore?sort=newest" className="text-body-md font-semibold text-primary hover:underline">View all</Link>}>
+        {recommended.personal && <p className="-mt-2 mb-4 text-body-md text-muted">{because ? `Because you watched ${because} lessons` : "Based on what you watch and the Tutors you follow"}</p>}
         <CourseGrid>
-          {recommended.map((course) => (
+          {recommended.items.map((course) => (
             <CourseCard key={course.id} course={course} />
           ))}
         </CourseGrid>

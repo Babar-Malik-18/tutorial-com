@@ -49,12 +49,24 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     expect(review.getSubmission("sub-103")).toMatchObject({ status: "AwaitingAdmin", recommendation: "Approve", checkerComments: "Looks accurate overall." });
   });
 
-  it("blocks publishing after a Reject recommendation but allows returning to the tutor", async () => {
-    await expect(review.decide("sub-106", { decision: "Publish" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  it("declines content after a Reject recommendation, with a note", async () => {
     expect(status("sub-106")).toBe("AwaitingAdmin");
-    await expect(review.decide("sub-106", { decision: "Return", note: "" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(review.decide("sub-106", { decision: "Return", note: "short" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.decide("sub-106", { decision: "Return", note: "Please update the session fixation section." });
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "Rejected", adminNote: "Please update the session fixation section." });
+  });
+
+  it("declines with the Checker's remarks when the Admin writes no message (2026-12-13)", async () => {
+    await review.decide("sub-106", { decision: "Return", note: "" });
+    expect(review.getSubmission("sub-106")).toMatchObject({ status: "Rejected", adminNote: "Session fixation advice is outdated; audio is unclear between 04:10 and 06:30." });
+  });
+
+  it("lets the admin decide directly, without a checker or against a Reject (D3 as revised 2026-12-12)", async () => {
+    await review.decide("sub-106", { decision: "Publish" });
+    expect(review.getSubmission("sub-106")).toMatchObject({ status: "Published", directDecision: true });
+    const fresh = review.listSubmissions().find((s) => s.status === "Submitted");
+    await review.decide(fresh.id, { decision: "Return", note: "Please add a short introduction first." });
+    expect(review.getSubmission(fresh.id)).toMatchObject({ status: "Rejected", directDecision: true });
   });
 
   it("publishes after an Approve recommendation", async () => {
@@ -63,8 +75,8 @@ describe("mock content review workflow (M3-FE-2 to M3-FE-5, D3)", () => {
     await expect(review.decide("sub-105", { decision: "Publish" })).rejects.toMatchObject({ code: "INVALID_STATE" });
   });
 
-  it("reassigns to a different checker and clears the previous recommendation", async () => {
-    await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "u-checker" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  it("reassigns to a checker, the same one included, and clears the previous recommendation", async () => {
+    await expect(review.decide("sub-106", { decision: "Reassign", checkerId: "nobody" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.decide("sub-106", { decision: "Reassign", checkerId: "c-farah" });
     expect(review.getSubmission("sub-106")).toMatchObject({ status: "WithChecker", checkerId: "c-farah", recommendation: null });
   });

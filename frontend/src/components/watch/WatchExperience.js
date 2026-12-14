@@ -1,5 +1,6 @@
 "use client";
 
+import { chapterAt, formatStamp } from "@/lib/chapters";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/lib/api";
@@ -21,7 +22,8 @@ const ASK_LIMIT = 500;
  * player is used instead.
  *
  * Props: `info` renders under the player (title, actions); `children` renders below that (engagement, navigation);
- * `sideTabs` are extra study-panel tabs [{ id, label, content }], shown first; `endTabs` are shown after AskTutor.
+ * `sideTabs` are extra study-panel tabs [{ id, label, content }], shown first; `endTabs` are shown after AskTutor;
+ * `below` renders under the study panel (more videos to watch).
  */
 export function WatchExperience(props) {
   return api.uploads.mock ? <DemoWatch {...props} /> : <LiveWatch {...props} />;
@@ -94,7 +96,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [] }) {
+function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
@@ -112,8 +114,12 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
   };
   const setLanguage = (code) => api.preferences.setLanguage(userId, code);
 
+  const chapters = lesson.chapters ?? [];
   const tabs = [
     ...sideTabs,
+    ...(chapters.length
+      ? [{ id: "chapters", label: "Chapters", content: <ChapterList chapters={chapters} time={time} onSeek={(t) => controller.current?.seek(t)} /> }]
+      : []),
     {
       id: "transcript",
       label: "Transcript",
@@ -152,21 +158,47 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
           controllerRef={controller}
           theater={theater}
           onTheater={setTheater}
+          chapters={chapters}
+          upNext={upNext}
         />
         <p className="mt-2 text-caption-md text-muted">{note}</p>
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-2">{info}</div>
       <div className={cn("min-w-0", theater ? "xl:col-start-2 xl:row-span-2 xl:row-start-2" : "xl:col-start-2 xl:row-span-3 xl:row-start-1")}>
-        <StudyPanel tabs={tabs} tab={tab} onTab={setTab} />
+        <StudyPanel tabs={tabs} tab={tab} onTab={setTab} fixed={Boolean(below)} />
+        {below}
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-3">{children}</div>
     </section>
   );
 }
 
-function StudyPanel({ tabs, tab, onTab }) {
+/** The lesson's chapters (M3-FE-12): the one playing is marked; a click jumps to it. */
+function ChapterList({ chapters, time, onSeek }) {
+  const current = chapterAt(chapters, time);
   return (
-    <Card className="flex h-[min(36rem,80vh)] flex-col overflow-hidden xl:sticky xl:top-[calc(var(--spacing-header)+1.5rem)] xl:h-[calc(100vh-var(--spacing-header)-3rem)]">
+    <ol className="min-h-0 flex-1 overflow-y-auto p-2">
+      {chapters.map((c) => (
+        <li key={c.at}>
+          <button
+            type="button"
+            onClick={() => onSeek(c.at)}
+            aria-current={current?.at === c.at ? "true" : undefined}
+            className={cn("flex w-full items-center gap-3 rounded-control px-3 py-2 text-left text-body-md hover:bg-neutral-bg", current?.at === c.at && "bg-primary/10 font-semibold text-primary")}
+          >
+            <span className="w-14 shrink-0 text-caption-md text-muted tabular-nums">{formatStamp(c.at)}</span>
+            <span className="min-w-0 flex-1">{c.title}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** With content below it the panel has a fixed height and scrolls with the page; alone it stays in view (sticky). */
+function StudyPanel({ tabs, tab, onTab, fixed = false }) {
+  return (
+    <Card className={cn("flex h-[min(36rem,calc(80vh/var(--app-zoom)))] flex-col overflow-hidden", fixed ? "xl:h-[min(40rem,calc(100vh/var(--app-zoom)-var(--spacing-header)-3rem))]" : "xl:sticky xl:top-[calc(var(--spacing-header)+1.5rem)] xl:h-[calc(100vh/var(--app-zoom)-var(--spacing-header)-3rem)]")}>
       <Tabs tabs={tabs} value={tab} onChange={onTab} label="Study panel" className="shrink-0 px-2" />
       {tabs.map((t) => (
         <div key={t.id} role="tabpanel" id={`panel-${t.id}`} aria-labelledby={`tab-${t.id}`} hidden={t.id !== tab} className="relative min-h-0 flex-1 flex-col data-[shown]:flex" data-shown={t.id === tab ? "" : undefined}>
@@ -235,7 +267,7 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
                 </span>
                 {cue.text}
               </button>
-              <Button size="sm" variant="ghost" className="shrink-0 opacity-70 group-hover:opacity-100" onClick={() => onAsk(cue.text)} aria-label={`Ask AskTutor about: ${cue.text}`}>
+              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => onAsk(cue.text)} aria-label={`Ask AskTutor about: ${cue.text}`}>
                 Ask
               </Button>
             </li>

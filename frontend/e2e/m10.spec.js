@@ -76,7 +76,7 @@ test.describe("Admin finance", () => {
     await page.goto("/admin/users");
     const users = page.getByRole("table", { name: "Users" });
     await expect(users.getByText("Demo Student")).toBeVisible();
-    await expect(users.getByText("Administrator", { exact: true })).toBeVisible();
+    await expect(users.getByText("Administrator", { exact: true }).first()).toBeVisible();
     await expect(page.getByRole("button", { name: /suspend|remove/i })).toHaveCount(0);
     expect(errors).toEqual([]);
   });

@@ -10,47 +10,13 @@ import { REVIEW_COMMENT_MAX, validateReview } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, RadioCards, SelectField, TextAreaField } from "@/components/ui/Field";
 import { REVIEW_CRITERIA, REVIEW_CRITERIA_IDS } from "@/lib/reviewCriteria";
-import { SmartPlayer } from "@/components/watch/SmartPlayer";
+import { ContentPreview } from "@/components/watch/ContentPreview";
 import { Alert, Badge, Card, EmptyState, PageHeader, StatusPill } from "@/components/ui/display";
 
 const RECOMMENDATIONS = [
   { value: "Approve", label: "Recommend approval", description: "The content is accurate and suitable to publish.", icon: CheckCircle2 },
   { value: "Reject", label: "Recommend rejection", description: "The tutor must correct the content before it can be published.", icon: XCircle },
 ];
-
-const NO_LANGUAGES = [];
-
-/** Everything the Checker can play: the video itself, or each course lesson that has a file. */
-function playableItems(submission) {
-  if (submission.type !== "Course") return submission.file?.uploadId ? [{ id: submission.file.uploadId, label: submission.title }] : [];
-  return (submission.sections ?? []).flatMap((section, s) =>
-    (section.lessons ?? []).filter((l) => l.file?.uploadId).map((l, i) => ({ id: l.file.uploadId, label: `${s + 1}.${i + 1} ${l.title || "Untitled lesson"}` })),
-  );
-}
-
-/** The submitted video, played from storage so the Checker reviews exactly what students would see (M3-FE-4). */
-function ReviewPreview({ submission }) {
-  const items = playableItems(submission);
-  const [picked, setPicked] = useState(items[0]?.id ?? "");
-  const current = items.find((i) => i.id === picked) ?? items[0];
-  const src = current && api.uploads.mediaUrl ? api.uploads.mediaUrl(current.id) : null;
-  return (
-    <div className="flex flex-col gap-3">
-      {items.length > 1 && <SelectField label="Lesson to preview" value={current.id} onChange={(e) => setPicked(e.target.value)} options={items.map((i) => ({ value: i.id, label: i.label }))} />}
-      <SmartPlayer
-        key={current?.id ?? "none"}
-        title={current?.label ?? submission.title}
-        src={src}
-        languages={NO_LANGUAGES}
-        language="off"
-        onLanguage={() => {}}
-        cuesFor={() => NO_LANGUAGES}
-        poster={api.uploads.thumbnailSrc?.(submission) ?? undefined}
-        emptyMessage={items.length ? "The preview is available in the full platform. The demo does not store video files." : "No video file is attached to this submission."}
-      />
-    </div>
-  );
-}
 
 export function ContentReview({ submissionId }) {
   const { user } = useSession();
@@ -110,7 +76,7 @@ export function ContentReview({ submissionId }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card className="p-5">
-          <ReviewPreview submission={submission} />
+          <ContentPreview submission={submission} />
           <h2 className="mt-5 text-headline-sm">Description</h2>
           <p className="mt-1 text-body-md text-body">{submission.description}</p>
           <dl className="mt-4 grid grid-cols-2 gap-3 text-body-md sm:grid-cols-4">

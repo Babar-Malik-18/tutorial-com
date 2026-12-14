@@ -174,6 +174,74 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     await request(app).get(`/api/v1/engage/lessons/${l1}`).expect(401);
   });
 
+  it("the Tutor replies to and pins comments; learners like them; replies go with their comment (owner's request, 2026-12-14)", async () => {
+    const w = await world();
+    const id = await publish(w, course());
+    const [l1] = await lessonIdsOf(w, id);
+    const first = (await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "First question" }).expect(201)).body.data;
+    const second = (await w.bob.post(`/engage/lessons/${l1}/comments`, { text: "Second question" }).expect(201)).body.data;
+    expect(first).toMatchObject({ parentId: null, byTutor: false, pinned: false, likeCount: 0, liked: false });
+    // only the content's Tutor replies, and only to a top-level comment
+    await w.bob.post(`/engage/lessons/${l1}/comments`, { text: "Me too", parentId: first.id }).expect(403);
+    const reply = (await w.tutor.post(`/engage/lessons/${l1}/comments`, { text: "Good question!", parentId: first.id }).expect(201)).body.data;
+    expect(reply).toMatchObject({ parentId: first.id, byTutor: true });
+    await w.tutor.post(`/engage/lessons/${l1}/comments`, { text: "Nested", parentId: reply.id }).expect(404);
+    expect((await w.ann.get("/notifications")).body.data.items.some((n) => /replied to your comment/.test(n.title))).toBe(true);
+    // pinning: Tutor only, one per lesson, not replies; pinned comes first
+    await w.ann.put(`/engage/comments/${first.id}/pin`, { pinned: true }).expect(403);
+    await w.tutor.put(`/engage/comments/${reply.id}/pin`, { pinned: true }).expect(400);
+    await w.tutor.put(`/engage/comments/${first.id}/pin`, { pinned: true }).expect(200);
+    await w.tutor.put(`/engage/comments/${second.id}/pin`, { pinned: true }).expect(200);
+    let list = (await w.ann.get(`/engage/lessons/${l1}`)).body.data;
+    expect(list.canModerate).toBe(false);
+    expect(list.comments.map((c) => [c.text, c.pinned])).toEqual([["Second question", true], ["First question", false], ["Good question!", false]]);
+    expect((await w.tutor.get(`/engage/lessons/${l1}`)).body.data.canModerate).toBe(true);
+    // likes on comments are per user
+    expect((await w.ann.put(`/engage/comments/${second.id}/like`, { liked: true }).expect(200)).body.data).toEqual({ liked: true, likeCount: 1 });
+    await w.ann.put(`/engage/comments/${second.id}/like`, { liked: true }).expect(200);
+    expect((await w.bob.put(`/engage/comments/${second.id}/like`, { liked: true }).expect(200)).body.data.likeCount).toBe(2);
+    list = (await w.ann.get(`/engage/lessons/${l1}`)).body.data;
+    expect(list.comments[0]).toMatchObject({ likeCount: 2, liked: true });
+    // the Tutor may delete a learner's comment; its replies go with it
+    await w.tutor.del(`/engage/comments/${first.id}`, {}).expect(200);
+    expect((await w.ann.get(`/engage/lessons/${l1}`)).body.data.comments.map((c) => c.text)).toEqual(["Second question"]);
+  });
+
+  it("chapters are cleaned, kept with each lesson and video, and shown in the catalog", async () => {
+    const w = await world();
+    const id = await publish(w, course({ sections: [{ title: "Start", lessons: [{ title: "Hello", chapters: [{ at: 30, title: " Setup " }, { at: 0, title: "Intro" }, { at: 30, title: "Dup" }, { at: 500, title: "Past the end" }, { at: 10, title: "" }] }] }] }));
+    const lesson = (await w.ann.get(`/catalog/courses/${id}`)).body.data.sections[0].lessons[0];
+    expect(lesson.chapters).toEqual([{ at: 0, title: "Intro" }, { at: 30, title: "Setup" }]);
+    const vid = await publish(w, { type: "Video", title: "Closures", description: "Closures explained step by step.", categoryId: "javascript", chapters: [{ at: 5.7, title: "Why" }] });
+    expect((await w.ann.get(`/catalog/videos/${vid}`)).body.data.chapters).toEqual([{ at: 5, title: "Why" }]);
+  });
+
+  it("follows a Tutor, counts followers, and tells followers about new content", async () => {
+    const w = await world();
+    await w.ann.put("/engage/follows/t-nobody", { following: true }).expect(404);
+    await w.tutor.put("/engage/follows/t-alan", { following: true }).expect(400);
+    expect((await w.ann.put("/engage/follows/t-alan", { following: true }).expect(200)).body.data).toEqual({ following: true, followers: 1 });
+    await w.ann.put("/engage/follows/t-alan", { following: true }).expect(200);
+    expect((await w.bob.put("/engage/follows/t-alan", { following: true }).expect(200)).body.data.followers).toBe(2);
+    expect((await w.ann.get("/engage/follows")).body.data.items).toMatchObject([{ tutorId: "t-alan", name: "Alan Smith" }]);
+    const id = await publish(w, course());
+    expect((await w.ann.get("/notifications")).body.data.items.some((n) => n.title.includes("Alan Smith published") && n.href === `/courses/${id}`)).toBe(true);
+    expect((await w.ann.get("/catalog/tutors/t-alan")).body.data.followers).toBe(2);
+    const users = (await w.admin.get("/admin/users")).body.data.users;
+    expect(users.find((u) => u.name === "Alan Smith").followers).toBe(2);
+    expect((await w.bob.put("/engage/follows/t-alan", { following: false }).expect(200)).body.data).toEqual({ following: false, followers: 1 });
+    // the Tutor sees who follows them; a private profile is listed without a name; learners can't read this list
+    await User.updateOne({ email: "bob@example.com" }, { "privacy.profileVisible": false });
+    await w.bob.put("/engage/follows/t-alan", { following: true }).expect(200);
+    const mine = (await w.tutor.get("/engage/followers").expect(200)).body.data;
+    expect(mine).toMatchObject({ total: 2, last28Days: 2 });
+    expect(mine.items.map((f) => f.name)).toEqual(["Private learner", "Ann"]);
+    expect(mine.byDay).toHaveLength(28);
+    expect(mine.byDay.at(-1).followers).toBe(2);
+    await w.ann.get("/engage/followers").expect(403);
+    await request(app).get("/api/v1/engage/follows").expect(401);
+  });
+
   it("playlists: Watch later exists, names are unique, items are added once, ownership is enforced", async () => {
     const w = await world();
     const id = await publish(w, course());
@@ -190,6 +258,18 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     await w.bob.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(404);
     expect((await w.ann.del(`/engage/playlists/${mine.id}/items/${l1}`, {}).expect(200)).body.data.items).toEqual([]);
     expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).toEqual(["Watch later", "Python basics"]);
+    // rename and delete own lists; Watch later stays; nobody touches another user's list
+    const extra = (await w.ann.post("/engage/playlists", { name: "Revision" }).expect(201)).body.data;
+    await w.ann.post("/engage/playlists", { name: "Exam prep" }).expect(201);
+    await w.ann.put(`/engage/playlists/${extra.id}`, { name: "exam PREP" }).expect(400);
+    expect((await w.ann.put(`/engage/playlists/${extra.id}`, { name: "Weekend" }).expect(200)).body.data.name).toBe("Weekend");
+    await w.bob.put(`/engage/playlists/${extra.id}`, { name: "Mine now" }).expect(404);
+    await w.bob.del(`/engage/playlists/${extra.id}`, {}).expect(404);
+    const later = (await w.ann.get("/engage/state")).body.data.playlists.find((p) => p.name === "Watch later");
+    await w.ann.put(`/engage/playlists/${later.id}`, { name: "Later" }).expect(400);
+    await w.ann.del(`/engage/playlists/${later.id}`, {}).expect(400);
+    await w.ann.del(`/engage/playlists/${extra.id}`, {}).expect(200);
+    expect((await w.ann.get("/engage/state")).body.data.playlists.map((p) => p.name)).not.toContain("Weekend");
   });
 });
 

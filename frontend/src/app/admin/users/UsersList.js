@@ -6,7 +6,7 @@ import { UserCheck, UserX } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useAllUsers } from "@/lib/hooks";
-import { formatDate } from "@/lib/format";
+import { formatCount, formatDate } from "@/lib/format";
 import { Alert, Badge, PageHeader } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +22,25 @@ const STATUS_FILTER = [
   { value: "suspended", label: "Suspended" },
   { value: "unverified", label: "Email not verified" },
 ];
+
+/** Sort options. "Most followers" counts learners who follow the Tutor (owner's request, 2026-12-14); "Most learners" counts enrollments. */
+const SORTS = [
+  { value: "", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+  { value: "followers", label: "Most followers" },
+  { value: "learners", label: "Most learners" },
+  { value: "courses", label: "Most courses" },
+  { value: "name", label: "Name A–Z" },
+];
+const byTime = (u) => (u.createdAt ? Date.parse(u.createdAt) : 0);
+const COMPARE = {
+  "": (a, b) => byTime(b) - byTime(a),
+  oldest: (a, b) => byTime(a) - byTime(b),
+  followers: (a, b) => (b.followers ?? -1) - (a.followers ?? -1) || a.name.localeCompare(b.name),
+  learners: (a, b) => (b.learners ?? -1) - (a.learners ?? -1) || a.name.localeCompare(b.name),
+  courses: (a, b) => (b.courses ?? -1) - (a.courses ?? -1) || a.name.localeCompare(b.name),
+  name: (a, b) => a.name.localeCompare(b.name),
+};
 
 const statusOf = (u) => (u.suspendedAt ? "suspended" : u.emailVerified === false ? "unverified" : "active");
 const StatusBadge = ({ user }) => {
@@ -41,13 +60,14 @@ export function UsersList() {
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
+  const [sort, setSort] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
   const selected = users.find((u) => u.id === selectedId) ?? null;
-  const shown = users.filter((u) => matchesText(query, u.name, u.email) && (!role || u.roles.includes(role)) && (!status || statusOf(u) === status));
+  const shown = users.filter((u) => matchesText(query, u.name, u.email) && (!role || u.roles.includes(role)) && (!status || statusOf(u) === status)).toSorted(COMPARE[sort] ?? COMPARE[""]);
 
   const open = (u) => {
     setSelectedId(u.id);
@@ -91,6 +111,7 @@ export function UsersList() {
         filters={[
           { id: "role", label: "Role", value: role, onChange: setRole, options: ROLE_FILTER },
           { id: "status", label: "Status", value: status, onChange: setStatus, options: STATUS_FILTER },
+          { id: "sort", label: "Sort by", value: sort, onChange: setSort, options: SORTS },
         ]}
         shown={shown.length}
         total={users.length}
@@ -103,6 +124,8 @@ export function UsersList() {
           { key: "name", header: "Name", render: (u) => <span className="font-medium text-ink">{u.name}</span> },
           { key: "email", header: "Email", render: (u) => u.email },
           { key: "roles", header: "Roles", render: (u) => <span className="flex flex-wrap gap-1">{u.roles.map((r) => <Badge key={r} tone={r === "admin" ? "brand" : "neutral"}>{ROLE_LABELS[r] ?? r}</Badge>)}</span> },
+          { key: "followers", header: "Followers", render: (u) => (u.roles.includes("tutor") ? formatCount(u.followers ?? 0) : <span className="text-subtle">—</span>) },
+          { key: "learners", header: "Learners", render: (u) => (u.roles.includes("tutor") ? <span title={`${u.courses ?? 0} published courses`}>{formatCount(u.learners ?? 0)}</span> : <span className="text-subtle">—</span>) },
           { key: "status", header: "Status", render: (u) => <StatusBadge user={u} /> },
           { key: "joined", header: "Joined", render: (u) => (u.createdAt ? formatDate(u.createdAt) : "—") },
           {

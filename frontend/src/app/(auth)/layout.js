@@ -6,7 +6,7 @@ const points = ["Verified programming courses", "AskTutor AI explanations while 
 /** Auth shell (A01–A08): gradient panel plus a form card. */
 export default function AuthLayout({ children }) {
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-viewport flex-col">
       <div className="grid flex-1 lg:grid-cols-[45fr_55fr]">
         <aside className="hidden flex-col justify-between bg-hero-gradient p-12 text-white lg:flex">
           <div className="w-fit rounded-control bg-white px-4 py-2">

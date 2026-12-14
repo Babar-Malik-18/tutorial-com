@@ -132,13 +132,16 @@ export function validateReview({ recommendation, comments } = {}) {
 export function validateDecision({ decision, note, checkerId } = {}, submission, checkers = []) {
   const errors = {};
   const text = typeof note === "string" ? note.trim() : "";
+  // The Admin may publish at any review stage, also without or against a Checker's Approve (D3 as revised 2026-12-12).
   if (decision === "Publish") {
-    if (submission?.recommendation !== "Approve") errors.decision = "Content can only be published after the Content Checker recommends approval.";
+    if (!submission) errors.decision = "Choose a decision.";
   } else if (decision === "Return") {
-    if (text.length < REVIEW_COMMENT_MIN) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
+    // Declined: an empty message sends the Checker's remarks to the Tutor (owner's decision, 2026-12-13).
+    const checkerSays = submission?.status === "AwaitingAdmin" && submission?.checkerComments;
+    if (!text && !checkerSays) errors.note = `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`;
+    else if (text && text.length < REVIEW_COMMENT_MIN) errors.note = `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`;
   } else if (decision === "Reassign") {
     if (!checkers.some((c) => c.id === checkerId)) errors.checkerId = "Choose a Content Checker.";
-    else if (checkerId === submission?.checkerId) errors.checkerId = "Choose a different Content Checker.";
   } else {
     errors.decision = "Choose a decision.";
   }

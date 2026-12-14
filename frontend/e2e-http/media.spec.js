@@ -26,7 +26,7 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await page.getByRole("button", { name: "Use frame 2 as the thumbnail" }).click();
   await expect(page.getByRole("button", { name: "Use frame 2 as the thumbnail" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("img", { name: "Chosen thumbnail" })).toBeVisible();
-  await expect(page.getByText(/Automatic subtitles from the audio are not available/)).toBeVisible();
+  await expect(page.getByText(/Automatic subtitles from the audio are not switched on/)).toBeVisible();
   await page.getByLabel("Subtitle file for English").setInputFiles({ name: "en.vtt", mimeType: "text/vtt", buffer: Buffer.from(VTT_EN) });
   await expect(page.getByText("en.vtt")).toBeVisible();
   // With no AI key on this server, translation says so and adds nothing (M7-FE-3).

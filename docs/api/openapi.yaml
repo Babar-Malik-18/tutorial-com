@@ -97,8 +97,10 @@ paths:
     post: { tags: [Auth], summary: Rotate the refresh token; reuse of an old one revokes every session, security: [], responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /auth/logout:
     post: { tags: [Auth], summary: End the session (M1-FE-5), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /auth/change-password/code:
+    post: { tags: [Auth], summary: "Step 1 of a password change: the current password sends a 6-digit code to the account's email. CSRF.", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "429": { description: Too many failed attempts or codes }, "502": { description: The email could not be sent } } }
   /auth/change-password:
-    post: { tags: [Auth], summary: "Change the password while signed in (M2-FE-4); other sessions are signed out", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "429": { description: Too many failed attempts } } }
+    post: { tags: [Auth], summary: "Step 2: change the password with { currentPassword, newPassword, code } (M2-FE-4); other sessions are signed out", responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "401": { $ref: "#/components/responses/Unauthenticated" }, "429": { description: Too many failed attempts } } }
   /auth/me:
     get: { tags: [Auth], summary: The signed-in user and roles, responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /auth/forgot-password:
@@ -159,11 +161,24 @@ paths:
   /engage/likes/{lessonId}:
     put: { tags: [Engagement], summary: "Like or unlike a lesson (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /engage/lessons/{lessonId}/comments:
-    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    post: { tags: [Engagement], summary: "Add a comment, 1 to 500 characters (M4-FE-2). With parentId, the content's Tutor replies to a top-level comment (M4-FE-8)", parameters: [{ name: lessonId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/comments/{commentId}/pin:
+    put: { tags: [Engagement], summary: "Pin or unpin a top-level comment; one per lesson (the content's Tutor, M4-FE-8)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/comments/{commentId}/like:
+    put: { tags: [Engagement], summary: "Like or unlike a comment (M4-FE-8)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /engage/follows:
+    get: { tags: [Engagement], summary: "The Tutors the user follows (M2-FE-8)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
+  /engage/followers:
+    get: { tags: [Engagement], summary: "The Tutor's own followers: total, last 28 days by day, newest 500 (private profiles unnamed)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /engage/follows/{tutorId}:
+    put: { tags: [Engagement], summary: "Follow or unfollow a Tutor; followers hear about the Tutor's new content (M2-FE-8)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: No such Tutor } } }
   /engage/comments/{commentId}:
-    delete: { tags: [Engagement], summary: "Delete a comment (its author or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    delete: { tags: [Engagement], summary: "Delete a comment and its replies (its author, the content's Tutor or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/playlists:
     post: { tags: [Engagement], summary: "Create a playlist (M4-FE-3)", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /engage/playlists/{playlistId}:
+    put: { tags: [Engagement], summary: "Rename one of the user's own playlists (not Watch later)", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+    delete: { tags: [Engagement], summary: "Delete one of the user's own playlists (not Watch later)", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /engage/playlists/{playlistId}/items:
     post: { tags: [Engagement], summary: "Save a lesson to the user's own playlist", parameters: [{ name: playlistId, in: path, required: true, schema: { type: string } }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already saved } } }
   /engage/playlists/{playlistId}/items/{lessonId}:
@@ -179,6 +194,8 @@ paths:
       description: "Send the file bytes as the body with Content-Type video/mp4 or video/webm, a Content-Length, the CSRF header, x-file-name (URL-encoded) and x-duration-sec (the length measured in the browser, at most 3600). The format is checked from the file's own bytes, not only its declared type; the size limit is UPLOAD_MAX_BYTES (500 MB by default). Nothing rejected is kept."
       requestBody: { required: true, content: { "video/mp4": { schema: { type: string, format: binary } }, "video/webm": { schema: { type: string, format: binary } } } }
       responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { description: "Not a real MP4 or WebM, or longer than allowed" }, "403": { $ref: "#/components/responses/Forbidden" }, "411": { description: Content-Length missing }, "413": { description: Larger than the limit }, "415": { description: Unsupported type } }
+  /uploads/notes:
+    put: { tags: [Media], summary: "Upload study notes for a video: PDF, TXT or Markdown up to 5 MB, raw body with x-file-name (Tutor; M4-FE-5). Served by /media/{uploadId} as a download.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" }, "413": { description: Larger than 5 MB }, "415": { description: Not a PDF, TXT or Markdown file } } }
   /uploads/subtitle:
     put:
       tags: [Media]
@@ -285,15 +302,83 @@ paths:
   /reviews/{id}/recommendation:
     post: { tags: [Review], summary: "Record Approve or Reject with comments (assigned Checker; M3-FE-3/4, decision D3)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /reviews/{id}/decision:
-    post: { tags: [Review], summary: "Publish, Return or Reassign (Admin). Publish only after a Checker Approve (M3-FE-5).", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Publish refused without a Checker Approve, or already decided } } }
+    post: { tags: [Review], summary: "Publish, Return or Reassign (Admin; M3-FE-5). Allowed while Submitted, WithChecker or AwaitingAdmin: a decision without or against a Checker Approve is a direct decision (D3 as revised 2026-12-12) and is marked directDecision.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not waiting for a decision } } }
   /tutor-applications:
     get: { tags: [Admin], summary: "Own applications, or all for an Admin", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post: { tags: [Admin], summary: Apply to become a Tutor (D4), responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
   /tutor-applications/{id}/decision:
     post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /admin/users:
-    get: { tags: [Admin], summary: "All users with createdAt, suspendedAt and suspendReason (Admin; M1-FE-4)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    get: { tags: [Admin], summary: "All users with createdAt, suspendedAt, suspendReason and, for Tutors, learners (distinct enrolled learners) and published courses (Admin; M1-FE-4)", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /admin/users/{id}/suspend:
     post: { tags: [Admin], summary: "Suspend an account with a reason (K07): ends its sessions, blocks sign-in, emails the user. Not for Administrator accounts. CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 5, maxLength: 300 } } } } } }, responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Already suspended } } }
+  /admin/staff:
+    get: { tags: [Admin], summary: "Content Checkers (current and removed) with status, salary (US cents), warnings and work stats (Admin; no super admin since 2026-12-13)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    post: { tags: [Admin], summary: "Add a Content Checker { name, email, password, salaryMinor? } (Admin). CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /admin/staff/requests:
+    get: { tags: [Admin], summary: "Content Checkers' requests for a new password or sign-in email (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/requests/{id}/decide:
+    post: { tags: [Admin], summary: "Answer a request { status: Done|Declined, response (at least 10 characters to decline) }; the Checker is notified. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already answered } } }
+  /admin/staff/{id}:
+    patch: { tags: [Admin], summary: "Change a Content Checker's name, sign-in email (signs them out) or salary (Admin; never an Admin account). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "404": { description: Not a Content Checker } } }
+  /admin/staff/{id}/activity:
+    get: { tags: [Admin], summary: "The staff member's last 50 activity records (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/{id}/warnings:
+    get: { tags: [Admin], summary: "A Content Checker's warnings, with level and reason (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/{id}/warnings/clear:
+    post: { tags: [Admin], summary: "Clear every active warning { reason }; a suspension caused by warnings is lifted (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: No active warnings } } }
+  /admin/staff/{id}/warnings/{warningId}/remove:
+    post: { tags: [Admin], summary: "Remove one warning { reason }: the stage goes down one step; below 4 a warning suspension is lifted (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }, { name: warningId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already removed } } }
+  /admin/rankings:
+    get: { tags: [Admin], summary: "Courses and Tutors ranked by weighted rating (IMDb formula, m = 5), with ratings, learners and views (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /admin/staff/{id}/remove:
+    post: { tags: [Admin], summary: "Remove a Content Checker { reason }: suspended, signed out, told the reason; reviews in progress go back to Submitted (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already removed } } }
+  /admin/staff/{id}/restore:
+    post: { tags: [Admin], summary: "Restore a removed or suspended Content Checker; refused while 4 warnings are active (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already active } } }
+  /admin/staff/{id}/password:
+    post: { tags: [Admin], summary: "Set a Content Checker's password { password }; every session of theirs ends (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /team/checkers:
+    get: { tags: [Admin], summary: "Content Checkers' workload (at most 5 items each), reviews, active warnings and warning stage (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/checkers/{id}/warnings:
+    get: { tags: [Admin], summary: "A Checker's warnings (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post: { tags: [Admin], summary: "Warn a Checker { reason }, one point each: 1 Warning, 2 Critical, 3 Serious; the 4th suspends them and returns their reviews to Submitted (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /team/warnings/mine:
+    get: { tags: [Review], summary: "The signed-in Content Checker's own warnings", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/requests/mine:
+    get: { tags: [Review], summary: "The signed-in Content Checker's requests to the Admin", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /team/requests:
+    post: { tags: [Review], summary: "A Content Checker asks the Admin for a new password or sign-in email { kind: password|email, newEmail?, message }. CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: A request of this kind is already waiting } } }
+  /reports:
+    post: { tags: [Engagement], summary: "Report a published video, course or lesson { contentId, lessonId?, reason, details? }, once each. CSRF.", responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Already reported } } }
+  /moderation/cases:
+    get: { tags: [Admin], summary: "Content with 5 or more unreviewed reports, in lists: warning (5+), critical (50+), serious (100+), with any Checker opinion (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}:
+    get: { tags: [Admin], summary: "One reported item with its anonymous reports (Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found } } }
+  /moderation/cases/{id}/forward:
+    post: { tags: [Admin], summary: "Ask a Content Checker for an opinion { checkerId, note? }; the Admin still decides (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /reports/assigned:
+    get: { tags: [Review], summary: "Reported items the Admin forwarded to the signed-in Content Checker, with anonymous reports", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /reports/assigned/{id}/opinion:
+    post: { tags: [Review], summary: "Give an opinion on a forwarded report { recommendation: allow|warn|remove, note } (Content Checker). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not assigned } } }
+  /moderation/cases/{id}/allow:
+    post: { tags: [Admin], summary: "Keep the content and close the reports { reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}/warn:
+    post: { tags: [Admin], summary: "Keep the content, warn the Tutor with the reason and close the reports { reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/cases/{id}/remove:
+    post: { tags: [Admin], summary: "Remove the content { reason }; the Tutor can appeal (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not published } } }
+  /content/{id}/appeals:
+    get: { tags: [Content], summary: "Appeals for removed content and whether the owner may appeal now (owner or Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post: { tags: [Content], summary: "Appeal a removal { message }: within 30 days, then once more 30 days after a rejection; at most two (owner). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Cannot appeal now } } }
+  /moderation/appeals:
+    get: { tags: [Admin], summary: "Appeals waiting for a decision (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /moderation/appeals/{id}/decide:
+    post: { tags: [Admin], summary: "Restore the content or keep it removed { decision: Restore|Reject, reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already decided } } }
+  /course-reviews/{id}:
+    get: { tags: [Learning], summary: "A course's ratings with comments and the 1–5 distribution (the course's Tutor or an Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /course-reviews/{id}/comments/{reviewId}:
+    delete: { tags: [Admin], summary: "Delete a review's comment { reason }; the rating stays and the learner is told (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }, { name: reviewId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Already deleted } } }
+  /course-reviews/{id}/mine:
+    get: { tags: [Learning], summary: "The signed-in learner's rating and whether they may rate (every lesson completed)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    put: { tags: [Learning], summary: "Rate a finished course { rating 1–5, comment? }; the public average updates. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "201": { $ref: "#/components/responses/Ok" }, "403": { description: Not finished or own course } } }
   /admin/users/{id}/reactivate:
     post: { tags: [Admin], summary: "Reactivate a suspended account (K07). CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not suspended } } }

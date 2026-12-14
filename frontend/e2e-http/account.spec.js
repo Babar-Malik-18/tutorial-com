@@ -23,7 +23,7 @@ async function login(page, email, password) {
   await page.getByRole("button", { name: /^sign in$/i }).click();
 }
 
-test("a signed-in user changes their password; the old one stops working", async ({ page }) => {
+test("a signed-in user changes their password with a code from their email; the old one stops working", async ({ page }) => {
   const errors = watchErrors(page);
   const email = await registeredUser();
   await login(page, email, OLD);
@@ -32,12 +32,20 @@ test("a signed-in user changes their password; the old one stops working", async
   await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
 
   await page.getByLabel(/^Current password/).fill("Wrong#Pass999");
-  await page.getByLabel(/^New password/).fill(NEW);
-  await page.getByLabel(/^Confirm new password/).fill(NEW);
-  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByText("That is not your current password.")).toBeVisible();
 
   await page.getByLabel(/^Current password/).fill(OLD);
+  await page.getByRole("button", { name: "Email me a code" }).click();
+  await expect(page.getByText(/We sent a 6-digit code/)).toBeVisible();
+  // No email service in tests: the server's development mailbox shows the code on the page.
+  const code = (await page.getByText(/Your password change code:/).locator("strong").textContent()).trim();
+  await page.getByLabel(/^Code from your email/).fill(code === "000000" ? "000001" : "000000");
+  await page.getByLabel(/^New password/).fill(NEW);
+  await page.getByLabel(/^Confirm new password/).fill(NEW);
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByText("That code is incorrect.")).toBeVisible();
+  await page.getByLabel(/^Code from your email/).fill(code);
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByText("Password changed.")).toBeVisible();
 

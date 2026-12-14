@@ -144,7 +144,7 @@ export function AskTutorHub() {
   );
 
   return (
-    <div className="mx-auto grid max-w-[1600px] gap-6 lg:h-[calc(100dvh-8.5rem)] lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div className="mx-auto grid max-w-[1600px] gap-6 lg:h-[calc(100dvh/var(--app-zoom)-8.5rem)] lg:grid-cols-[300px_minmax(0,1fr)]">
       <aside className="min-h-0 overflow-y-auto rounded-card border border-line bg-surface p-3 max-lg:max-h-80">{sidebar}</aside>
       <section aria-label="Conversation" className="flex min-h-[32rem] flex-col overflow-hidden rounded-card border border-line bg-surface">
         {api.askTutor.mock && <Alert tone="warning" className="m-3 mb-0">Mock assistant: replies are samples. No AI service is connected in this demo.</Alert>}

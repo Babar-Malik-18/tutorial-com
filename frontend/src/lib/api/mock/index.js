@@ -6,6 +6,9 @@ import { resetPolicy, savePolicy } from "@/lib/monetization";
 import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
+import { createStaffApi } from "./staff";
+import { createGovernanceApi } from "./governance";
+import { isManagedStaff } from "@/lib/governance";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
@@ -29,7 +32,11 @@ const SORTS = {
   relevance: (a, b) => b.trendingScore - a.trendingScore,
   "most-viewed": (a, b) => b.views - a.views,
   newest: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  rating: (a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0) || b.views - a.views,
 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+const UPLOADED = { hour: DAY_MS / 24, today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS, year: 365 * DAY_MS };
+const DURATIONS = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] };
 
 function matchesQuery(course, q) {
   if (!q) return true;
@@ -61,9 +68,13 @@ export const catalog = {
   getCourse: (id) => courses.find((c) => c.id === id) ?? null,
   listCourseIds: () => courses.map((c) => c.id),
   /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
-  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance" } = {}) {
+  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance", uploaded = "", duration = "" } = {}) {
+    const [minSec, maxSec] = DURATIONS[duration] ?? [0, Infinity];
+    const since = UPLOADED[uploaded] ? Date.now() - UPLOADED[uploaded] : 0;
     return courses
       .filter((c) => matchesQuery(c, q))
+      .filter((c) => !since || Date.parse(c.publishedAt ?? c.updatedAt) >= since)
+      .filter((c) => (c.durationSec ?? 0) >= minSec && (c.durationSec ?? 0) < maxSec)
       .filter((c) => !category || c.categoryId === category)
       .filter((c) => !level || c.level === level)
       .filter((c) => (price === "free" ? c.priceMinor === 0 : price === "paid" ? c.priceMinor > 0 : true))
@@ -107,13 +118,15 @@ export const catalog = {
     const terms = termsOf(q);
     if (!terms.length) return EMPTY_LIST;
     const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
-    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0 }))]
-      .filter((c) => matches(c.title))
-      .toSorted((a, b) => b.views - a.views)
-      .slice(0, 6)
+    const nameOf = (tutorId) => catalog.getTutor(tutorId)?.name ?? "";
+    // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
+    const people = tutors.filter((t) => matches(t.name)).slice(0, 3).map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" }));
+    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views, subtitle: nameOf(c.tutorId) })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0, subtitle: nameOf(v.tutorId) }))]
+      .filter((c) => matches(c.title) || matches(c.subtitle))
+      .toSorted((a, b) => Number(matches(b.title)) - Number(matches(a.title)) || b.views - a.views)
+      .slice(0, 8 - people.length)
       .map(({ views: _views, ...item }) => item);
-    const people = tutors.filter((t) => matches(t.name)).slice(0, 2).map((t) => ({ kind: "tutor", id: t.id, title: t.name }));
-    return [...content, ...people];
+    return [...people, ...content];
   },
 };
 
@@ -202,10 +215,17 @@ async function issueVerificationCode(user) {
 }
 
 export const auth = {
-  /** The demo has no server, so Google sign-in is not offered. */
-  googleConfig: async () => ({ enabled: false }),
+  /** The demo has no server and no Google connection: "Continue with Google" signs in as the demo Student instead. */
+  googleConfig: async () => ({ enabled: true, demo: true }),
   signInWithGoogle: async () => {
     throw new ApiError("GOOGLE_UNAVAILABLE", "Sign-in with Google needs the real server.");
+  },
+  async googleDemoSignIn() {
+    await wait();
+    const user = demoUsers.find((u) => u.roles.every((role) => role === "student"));
+    if (!user) throw new ApiError("GOOGLE_UNAVAILABLE", "The demo Student account is not available.");
+    account.activity.record(user.id, "Signed in with Google (demo)");
+    return user;
   },
   signsInOnVerify: true, // the mock verifies and signs in at once; the real API asks for the password once
   listDemoUsers: () => demoUsers,
@@ -264,7 +284,7 @@ export const auth = {
   async requestPasswordReset(email) {
     await wait();
     const user = findByEmail(email);
-    if (!user) return;
+    if (!user || isManagedStaff(user)) return; // Checker passwords are reset by the administrator
     const secret = randomHex(32);
     await issueToken("reset", user.id, secret, RESET_TTL_MS);
     deliverDev(user.email, "reset", { token: secret });
@@ -274,6 +294,38 @@ export const auth = {
     await wait(100);
     const hash = await sha256(`reset:${token}`);
     return !tokenError(readKey(TOKENS_KEY, EMPTY_LIST).find((t) => t.type === "reset" && t.hash === hash), Date.now());
+  },
+  /**
+   * Change the password while signed in, confirmed by a 6-digit code "emailed" to the account (shown on screen in the demo).
+   * The demo checks no passwords, so the code and the new password's rules are what is checked.
+   */
+  async requestPasswordCode({ userId, currentPassword }) {
+    await wait();
+    const user = auth.findUser(userId);
+    if (!user) throw new ApiError("UNAUTHENTICATED", "Sign in again to change your password.");
+    if (isManagedStaff(user)) throw new ApiError("FORBIDDEN", "Content Checkers can't change their own password. Send a request to the administrator from Account settings.");
+    if (!currentPassword) throw new ApiError("VALIDATION_ERROR", "Enter your current password.", { currentPassword: "Enter your current password." });
+    const code = randomCode();
+    await issueToken("password", user.id, code, CODE_TTL_MS);
+    deliverDev(user.email, "password-change", { code });
+    return { sentTo: user.email };
+  },
+  async changePassword({ userId, newPassword, code }) {
+    await wait();
+    const issues = passwordIssues(newPassword ?? "");
+    if (issues.length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: `Password needs ${issues.join(", ")}.` });
+    const now = Date.now();
+    const tokens = readKey(TOKENS_KEY, EMPTY_LIST);
+    const token = tokens.findLast((t) => t.type === "password" && t.userId === userId && !t.usedAt);
+    const problem = tokenError(token, now);
+    if (problem) throw problem;
+    if ((await sha256(`password:${String(code).trim()}`)) !== token.hash) {
+      const attempts = token.attempts + 1;
+      writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, attempts, usedAt: attempts >= MAX_CODE_ATTEMPTS ? now : null } : t)));
+      throw new ApiError("TOKEN_INVALID", attempts >= MAX_CODE_ATTEMPTS ? "Too many incorrect attempts. Request a new code." : "That code is incorrect.");
+    }
+    writeKey(TOKENS_KEY, tokens.map((t) => (t.id === token.id ? { ...t, usedAt: now } : t)));
+    account.activity.record(userId, "Changed password");
   },
   /** The demo sign-in checks no passwords, so only the token is consumed (no password is stored). */
   async resetPassword(token, password) {
@@ -556,6 +608,7 @@ export const review = {
     const current = requireSubmission(submissionId);
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
+    governance.team.ensureRoom(checkerId, current);
     patchSubmission(submissionId, { status: "WithChecker", checkerId });
     notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
@@ -591,31 +644,39 @@ export const review = {
   /**
    * Admin decision after the checker's recommendation (M3-FE-5, working assumption D3):
    * "Publish" only after an Approve recommendation; "Return" sends it back to the tutor
-   * with a note; "Reassign" sends it to another checker for a fresh review.
+   * with a note; "Reassign" sends it to a checker (another, or the same one again) for a fresh review.
    */
   async decide(submissionId, input) {
     await wait();
     const current = requireSubmission(submissionId);
-    if (current.status !== "AwaitingAdmin") throw new ApiError("INVALID_STATE", "This submission has no review recommendation to act on.");
+    // The Admin decides at any review stage (D3 as revised 2026-12-12); a decision without a Checker's Approve is "direct".
+    if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
+    if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId, current);
     const decidedAt = new Date().toISOString();
+    const directDecision = current.status !== "AwaitingAdmin" || (input.decision === "Publish" && current.recommendation !== "Approve");
+    if (input.decision !== "Reassign" && current.status === "WithChecker" && current.checkerId) {
+      notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
+    }
     const tutorUser = tutorUserId(current.tutorId);
     const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
     if (original?.status === "Published") {
       // An approved edit is applied to the live original, and the copy is dropped.
-      patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt });
+      patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt, directDecision });
       writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
       notify(tutorUser, { category: "content", title: `Your changes to “${current.title}” were published`, href: "/studio/content" });
       return;
     }
     if (input.decision === "Publish") {
-      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt });
+      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
     }
     if (input.decision === "Return") {
-      patchSubmission(submissionId, { status: "Rejected", adminNote: input.note.trim(), decidedAt });
-      notify(tutorUser, { category: "content", title: `“${current.title}” was returned with feedback`, body: input.note.trim(), href: "/studio" });
+      // Declined: the Admin's message, or else the Checker's remarks, is sent to the Tutor.
+      const message = input.note?.trim() || (current.status === "AwaitingAdmin" ? current.checkerComments : "") || "";
+      patchSubmission(submissionId, { status: "Rejected", adminNote: message, decidedAt, directDecision });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio" });
     }
     if (input.decision === "Reassign") {
       patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
@@ -625,7 +686,7 @@ export const review = {
 };
 
 /** What an edit of published content may change; the id and counters stay with the original. */
-const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec"];
+const REVISED_FIELDS = ["title", "description", "categoryId", "level", "priceMinor", "sections", "file", "thumbnail", "subtitles", "notes", "durationSec", "chapters"];
 
 function requireSubmission(submissionId) {
   const found = review.getSubmission(submissionId);
@@ -747,8 +808,27 @@ const finance = createFinanceApi({
   notify,
   activity: account.activity,
 });
-export const { withdrawals, users } = finance;
-export const engage = createEngageApi({ allUsers });
+export const { withdrawals } = finance;
+/** Tutors' reach for the Admin's list: followers (owner's request, 2026-12-14), and learners across their courses. */
+const reachCache = new WeakMap();
+export const users = {
+  ...finance.users,
+  list(actor) {
+    const base = finance.users.list(actor);
+    if (!reachCache.has(base)) {
+      reachCache.set(
+        base,
+        base.map((u) => {
+          if (!u.tutorId) return u;
+          const mine = catalog.listByTutor(u.tutorId);
+          return { ...u, followers: engage.follows.count(u.tutorId), learners: mine.reduce((n, c) => n + (c.enrolledCount ?? 0), 0), courses: mine.length };
+        }),
+      );
+    }
+    return reachCache.get(base);
+  },
+};
+export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { available: true, ...checkoutApi, ...finance.payments };
 
@@ -775,4 +855,36 @@ export const analytics = {
   },
 };
 
-export const mockApi = { analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+/** Staff management for the Admin (Content Checker accounts). */
+const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
+export const { team, moderation, courseReviews } = governance;
+/** Rankings by weighted rating (IMDb formula, m = 5): the demo uses this browser's ratings. Mirrors GET /admin/rankings. */
+const RANK_MIN_VOTES = 5;
+export const rankings = {
+  async list() {
+    const all = catalog.listCourses({});
+    const rows = all.map((c) => ({ c, r: courseReviews.summary(c.id) }));
+    const votes = rows.reduce((n, x) => n + x.r.count, 0);
+    const mean = votes ? rows.reduce((n, x) => n + x.r.average * x.r.count, 0) / votes : 0;
+    const weighted = (avg, v) => (v ? (v / (v + RANK_MIN_VOTES)) * avg + (RANK_MIN_VOTES / (v + RANK_MIN_VOTES)) * mean : 0);
+    const round = (n) => Math.round(n * 100) / 100;
+    const courses = rows
+      .map(({ c, r }) => ({ id: c.id, title: c.title, tutorName: c.tutor?.name ?? "", tutorId: c.tutorId, average: r.average, ratings: r.count, score: round(weighted(r.average, r.count)), learners: c.enrolledCount ?? 0, views: c.views ?? 0, categoryId: c.categoryId ?? null, level: c.level ?? null, priceMinor: c.priceMinor ?? 0, publishedAt: c.publishedAt ?? null }))
+      .toSorted((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+    const byTutor = new Map();
+    for (const c of courses) {
+      const t = byTutor.get(c.tutorId) ?? { id: c.tutorId, name: c.tutorName, courses: 0, ratings: 0, sum: 0, learners: 0, views: 0, best: null };
+      byTutor.set(c.tutorId, { ...t, courses: t.courses + 1, ratings: t.ratings + c.ratings, sum: t.sum + c.average * c.ratings, learners: t.learners + c.learners, views: t.views + c.views, best: t.best ?? c.title });
+    }
+    const tutors = [...byTutor.values()]
+      .map(({ sum, ...t }) => ({ ...t, average: t.ratings ? round(sum / t.ratings) : 0, score: round(weighted(t.ratings ? sum / t.ratings : 0, t.ratings)) }))
+      .toSorted((a, b) => b.score - a.score || b.ratings - a.ratings || b.learners - a.learners);
+    return { minVotes: RANK_MIN_VOTES, mean: round(mean), courses: courses.map((c, i) => ({ rank: i + 1, ...c })), tutors: tutors.map((t, i) => ({ rank: i + 1, ...t })) };
+  },
+};
+export const staff = {
+  ...createStaffApi({ allUsers, usersKey: USERS_KEY, grantsKey: GRANTS_KEY, activity: account.activity, listSubmissions: () => review.listSubmissions(), notify, warningCount: (id) => governance.staffExtras.warningCount(id) }),
+  ...governance.staffExtras,
+};
+
+export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

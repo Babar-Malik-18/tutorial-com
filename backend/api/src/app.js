@@ -11,11 +11,15 @@ import { createSubtitleWorker } from "./lib/subtitleJobs.js";
 import { createStorage } from "./lib/storage.js";
 import { createAiTutor } from "./lib/ai.js";
 import { adminRouter } from "./routes/admin.js";
+import { staffRouter } from "./routes/staff.js";
 import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
 import { createGoogleAuth } from "./lib/google.js";
 import { catalogRouter } from "./routes/catalog.js";
 import { contentRouter } from "./routes/content.js";
+import { moderationRouter } from "./routes/moderation.js";
+import { reviewsRouter } from "./routes/reviews.js";
+import { teamRouter } from "./routes/team.js";
 import { learningRouter } from "./routes/learning.js";
 import { mediaRouter } from "./routes/media.js";
 import { asktutorRouter } from "./routes/asktutor.js";
@@ -69,8 +73,9 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1/catalog", publicLimiter);
   app.use("/api/v1", catalogRouter());
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer, google }));
+  app.use("/api/v1/admin/staff", staffRouter({ config }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));

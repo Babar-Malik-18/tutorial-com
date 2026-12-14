@@ -51,7 +51,7 @@ export function accountRouter({ config, storage }) {
       const user = req.user;
       await confirmPassword(user, password, "password");
       if (user.roles.includes("admin") || user.roles.includes("checker")) {
-        throw new ApiError(403, "FORBIDDEN", "Staff accounts can't be deleted here. Ask another administrator to remove the account.");
+        throw new ApiError(403, "FORBIDDEN", "Staff accounts can't be deleted here. An administrator removes Content Checker accounts from the Staff page.");
       }
       const kept = await Content.countDocuments({ ownerId: user._id, status: { $nin: DISPOSABLE } });
       if (kept > 0) {

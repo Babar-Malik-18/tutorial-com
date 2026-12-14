@@ -80,11 +80,19 @@ export const httpUploads = {
     return item.thumbnailId || item.status === "Published" ? `${BASE_URL}/thumbnails/${id}` : `${BASE_URL}/media/${id}`;
   },
   uploadSubtitle: (file, language, { onProgress } = {}) => putFile(`/uploads/subtitle?language=${encodeURIComponent(language)}`, file, { "x-file-name": encodeURIComponent(file.name) }, onProgress, { contentType: "text/vtt" }), // some systems report no type for .vtt files
+  /** The Tutor's study notes for a video (M4-FE-5): PDF, TXT or Markdown. */
+  uploadNotes: (file, { onProgress } = {}) => {
+    const name = file.name.toLowerCase();
+    const contentType = name.endsWith(".pdf") ? "application/pdf" : name.endsWith(".md") ? "text/markdown" : "text/plain";
+    return putFile("/uploads/notes", file, { "x-file-name": encodeURIComponent(file.name) }, onProgress, { contentType });
+  },
   /** Machine-translates one of the Tutor's own subtitle tracks into another language; the result is a new track (M7-FE-3). */
   translateSubtitle: (uploadId, language) => request(`/uploads/subtitle/${encodeURIComponent(uploadId)}/translate`, { method: "POST", body: { language } }),
   /** Subtitles made from the video's speech by the language service (M7-FE-4). Runs in the background: start, then poll the job. */
   autoSubtitles: {
     available: async () => (await request("/uploads/subtitle/generate/status")).available,
+    /** { available, configured }: configured but not available means the service is still starting (it sleeps when idle). */
+    status: () => request("/uploads/subtitle/generate/status"),
     start: (videoUploadId, language = "auto") => request(`/uploads/video/${encodeURIComponent(videoUploadId)}/subtitles`, { method: "POST", body: { language } }),
     job: (jobId) => request(`/uploads/subtitle/jobs/${encodeURIComponent(jobId)}`),
   },
@@ -101,5 +109,16 @@ export const httpUploads = {
     if (!res.ok) throw new ApiError(`HTTP_${res.status}`, "The subtitles could not be loaded.");
     const text = await res.text();
     return { text, cues: parseVtt(text) };
+  },
+  /** The Tutor's study notes as a file (M4-FE-5). Fetched, not linked, so the sign-in cookie is sent the same way as for videos. */
+  async readNotes(uploadId) {
+    let res;
+    try {
+      res = await fetch(`${BASE_URL}/media/${encodeURIComponent(uploadId)}`, { credentials: "include" });
+    } catch {
+      throw new ApiError("NETWORK", "Could not reach the server.");
+    }
+    if (!res.ok) throw new ApiError(`HTTP_${res.status}`, res.status === 403 ? "Enroll to download these notes." : "The notes could not be downloaded.");
+    return res.blob();
   },
 };

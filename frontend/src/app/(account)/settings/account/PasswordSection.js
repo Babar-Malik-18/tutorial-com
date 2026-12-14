@@ -1,8 +1,16 @@
 "use client";
 
 import { api } from "@/lib/api";
+import { useSession } from "@/lib/session/SessionProvider";
+import { isManagedStaff } from "@/lib/governance";
+import { StaffRequestsSection } from "./StaffRequestsSection";
 
-/** Shows the change-password form only when the active adapter supports it (the real API); the demo mode checks no passwords. */
+/**
+ * The change-password form, when the adapter supports it. Content Checkers can't change their own password or email
+ * (owner's decision, 2026-12-13): they send requests to the administrator instead.
+ */
 export function PasswordSection({ form }) {
+  const { user } = useSession();
+  if (isManagedStaff(user)) return <StaffRequestsSection />;
   return api.auth.changePassword ? form : null;
 }

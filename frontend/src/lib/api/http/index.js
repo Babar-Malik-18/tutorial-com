@@ -83,6 +83,84 @@ const wired = {
       await refresh.adminUsers();
     },
   },
+  /** Content Checker accounts, managed by the Admin. The API refuses everyone else. */
+  staff: {
+    list: async () => (await request("/admin/staff")).staff,
+    activity: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/activity`)).items,
+    create: async (_actor, body) => (await request("/admin/staff", { method: "POST", body })).member,
+    update: async (_actor, id, body) => (await request(`/admin/staff/${encodeURIComponent(id)}`, { method: "PATCH", body })).member,
+    remove: async (_actor, id, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/remove`, { method: "POST", body: { reason } })).member,
+    restore: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/restore`, { method: "POST", body: {} })).member,
+    setPassword: async (_actor, id, password) => (await request(`/admin/staff/${encodeURIComponent(id)}/password`, { method: "POST", body: { password } })).member,
+    requests: async () => (await request("/admin/staff/requests")).items,
+    decideRequest: async (_actor, id, body) => (await request(`/admin/staff/requests/${encodeURIComponent(id)}/decide`, { method: "POST", body })).request,
+    warnings: async (_actor, id) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings`)).items,
+    clearWarnings: async (_actor, id, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings/clear`, { method: "POST", body: { reason } })).member,
+    removeWarning: async (_actor, id, warningId, reason) => (await request(`/admin/staff/${encodeURIComponent(id)}/warnings/${encodeURIComponent(warningId)}/remove`, { method: "POST", body: { reason } })).member,
+  },
+  /** Courses and Tutors ranked by weighted rating (Admin). */
+  rankings: {
+    list: async () => request("/admin/rankings"),
+  },
+  /** Checkers' workload and warnings (Admins), a Checker's own warnings, and Checkers' requests to the Admin. */
+  team: {
+    listCheckers: async () => request("/team/checkers"),
+    checkerWarnings: async (_actor, id) => (await request(`/team/checkers/${encodeURIComponent(id)}/warnings`)).items,
+    warnChecker: async (_actor, id, reason) => {
+      const result = await request(`/team/checkers/${encodeURIComponent(id)}/warnings`, { method: "POST", body: { reason } });
+      await refresh.checkers();
+      return result;
+    },
+    myWarnings: async () => request("/team/warnings/mine"),
+    myRequests: async () => (await request("/team/requests/mine")).items,
+    sendRequest: async (_actor, body) => (await request("/team/requests", { method: "POST", body })).request,
+  },
+  /** Reports and appeals (YouTube-like moderation). */
+  moderation: {
+    report: async (_actor, body) => {
+      await request("/reports", { method: "POST", body });
+    },
+    cases: async () => request("/moderation/cases"),
+    caseDetail: async (_actor, id) => request(`/moderation/cases/${encodeURIComponent(id)}`),
+    forward: async (_actor, id, body) => request(`/moderation/cases/${encodeURIComponent(id)}/forward`, { method: "POST", body }),
+    assigned: async () => (await request("/reports/assigned")).items,
+    giveOpinion: async (_actor, id, body) => {
+      await request(`/reports/assigned/${encodeURIComponent(id)}/opinion`, { method: "POST", body });
+    },
+    allow: async (_actor, id, reason) => {
+      await request(`/moderation/cases/${encodeURIComponent(id)}/allow`, { method: "POST", body: { reason } });
+    },
+    warnTutor: async (_actor, id, reason) => {
+      await request(`/moderation/cases/${encodeURIComponent(id)}/warn`, { method: "POST", body: { reason } });
+    },
+    remove: async (_actor, id, reason) => {
+      await request(`/moderation/cases/${encodeURIComponent(id)}/remove`, { method: "POST", body: { reason } });
+      await refresh.content();
+      await httpCatalog.load();
+    },
+    contentAppeals: async (_actor, contentId) => request(`/content/${encodeURIComponent(contentId)}/appeals`),
+    appeal: async (_actor, contentId, message) => (await request(`/content/${encodeURIComponent(contentId)}/appeals`, { method: "POST", body: { message } })).appeal,
+    appeals: async () => (await request("/moderation/appeals")).items,
+    decideAppeal: async (_actor, id, body) => {
+      await request(`/moderation/appeals/${encodeURIComponent(id)}/decide`, { method: "POST", body });
+      await refresh.content();
+      await httpCatalog.load();
+    },
+  },
+  /** Course ratings: the public average comes with each course (course.rating); comments are for the Tutor and Admins. */
+  courseReviews: {
+    summary: () => null,
+    mine: async (_actor, courseId) => request(`/course-reviews/${encodeURIComponent(courseId)}/mine`),
+    save: async (_actor, courseId, body) => {
+      const result = await request(`/course-reviews/${encodeURIComponent(courseId)}/mine`, { method: "PUT", body });
+      await httpCatalog.load();
+      return result;
+    },
+    list: async (_actor, courseId) => request(`/course-reviews/${encodeURIComponent(courseId)}`),
+    deleteComment: async (_actor, courseId, reviewId, reason) => {
+      await request(`/course-reviews/${encodeURIComponent(courseId)}/comments/${encodeURIComponent(reviewId)}`, { method: "DELETE", body: { reason } });
+    },
+  },
   hydrate,
   auth: {
     signsInOnVerify: false,
@@ -133,7 +211,10 @@ const wired = {
     verifyEmail: async (email, code) => (await request("/auth/verify-email", { method: "POST", body: { email, code } })).user,
     resendVerification: (email) => request("/auth/verify-email/resend", { method: "POST", body: { email } }),
     /** Needs the current password (M2-FE-4). The server signs out other devices and keeps this session. */
-    changePassword: (currentPassword, newPassword) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
+    /** Step 1 of a password change: the current password asks for a 6-digit code sent to the account's email. */
+    requestPasswordCode: ({ currentPassword }) => request("/auth/change-password/code", { method: "POST", body: { currentPassword } }),
+    /** Step 2: the code and the new password change it; other devices are signed out. */
+    changePassword: ({ currentPassword, newPassword, code }) => request("/auth/change-password", { method: "POST", body: { currentPassword, newPassword, code } }).then(() => refresh.activity(readKey(SESSION_KEY, null)?.user.id)),
     /** Changing the account email (M2-FE-4): password, then a code sent to the new address. Other devices are signed out. */
     emailChange: {
       pending: async () => (await request("/auth/change-email")).pendingEmail,
@@ -174,6 +255,7 @@ const wired = {
     forwardToChecker: async (submissionId, checkerId) => {
       await request(`/reviews/${submissionId}/assign`, { method: "POST", body: { checkerId } });
       await refresh.content();
+      await refresh.checkers();
     },
     saveSubmission: async (_tutorId, input, { submit = false } = {}) => {
       const { id, ...fields } = input;
@@ -203,6 +285,7 @@ const wired = {
     decide: async (submissionId, { decision, note, checkerId }) => {
       await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } });
       await refresh.content();
+      await refresh.checkers();
       await httpCatalog.load();
     },
   },

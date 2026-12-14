@@ -5,6 +5,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { Badge, Card } from "@/components/ui/display";
 import { ChangeEmail } from "./ChangeEmail";
+import { isManagedStaff } from "@/lib/governance";
 
 const ROLE_LABEL = { student: "Student", tutor: "Tutor", checker: "Content Checker", admin: "Administrator" };
 
@@ -21,7 +22,7 @@ export function AccountInfo() {
             <Badge tone={user.emailVerified === false ? "warning" : "success"}>{user.emailVerified === false ? "Not verified" : "Verified"}</Badge>
           </dd>
           <dd>
-            <ChangeEmail currentEmail={user.email} />
+            {isManagedStaff(user) ? <p className="mt-1 text-caption-md text-muted">Content Checker emails are changed by the administrator. Use Requests to the administrator below.</p> : <ChangeEmail currentEmail={user.email} />}
           </dd>
         </div>
         <div>

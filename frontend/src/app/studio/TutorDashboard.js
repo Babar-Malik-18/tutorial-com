@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BookOpen, CheckCircle2, Eye, Upload, Users } from "lucide-react";
+import { BookOpen, CheckCircle2, Eye, Upload, UserCheck, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { usePolicy, useSubmissions, useCatalog } from "@/lib/hooks";
@@ -38,6 +38,18 @@ export function TutorDashboard() {
       live = false;
     };
   }, [user.tutorId, catalogVersion, reload, range]);
+  // Followers (owner's request, 2026-12-15): the full list is on /studio/followers.
+  const [followers, setFollowers] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api.engage.follows
+      .mine(user)
+      .then((data) => live && setFollowers(data))
+      .catch(() => live && setFollowers(null));
+    return () => {
+      live = false;
+    };
+  }, [user.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [notice, setNotice] = useState(null);
   const removeDraft = async (draft) => {
     if (!window.confirm(`Delete the draft “${draft.title}”? This cannot be undone.`)) return;
@@ -79,11 +91,12 @@ export function TutorDashboard() {
           </button>
         </Alert>
       )}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <KpiCard icon={BookOpen} label="Published content" value={figure(totals?.published)} />
         <KpiCard icon={Users} label="Enrolled students" value={figure(totals?.enrollments)} />
         <KpiCard icon={Eye} label="Total views" value={figure(totals?.views)} hint="Counted once per student and lesson per day" />
         <KpiCard icon={CheckCircle2} label="Course completions" value={figure(totals?.completions)} />
+        <KpiCard icon={UserCheck} label="Followers" value={followers ? formatCount(followers.total) : "—"} hint={followers ? <Link href="/studio/followers" className="text-primary hover:underline">+{formatCount(followers.last28Days)} in 28 days · See all</Link> : undefined} />
       </div>
 
       {ready && (

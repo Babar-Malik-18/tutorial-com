@@ -138,7 +138,13 @@ describe("public catalog (M8-FE-1/3/4/6, M5-FE-1)", () => {
     expect(await titles("price=paid")).toEqual(["Paid JS"]);
     expect(await titles("category=javascript&price=free")).toEqual([]);
     expect(await titles("category=&level=&price=&sort=")).toHaveLength(2); // empty filters mean "any"
-    for (const bad of ["category=cooking", "level=Expert", "price=cheap", "sort=rating"]) await anon.get(`/catalog/courses?${bad}`).expect(400);
+    // YouTube-like filters (2026-12-13): upload date, length and sort by rating.
+    expect(await titles("uploaded=today")).toHaveLength(2);
+    expect(await titles("uploaded=hour&sort=rating")).toHaveLength(2);
+    const lengths = (await anon.get("/catalog/courses").expect(200)).body.data.items.map((c) => c.durationSec);
+    const bucket = (sec) => (sec < 240 ? "short" : sec < 1200 ? "medium" : "long");
+    for (const d of ["short", "medium", "long"]) expect(await titles(`duration=${d}`)).toHaveLength(lengths.filter((sec) => bucket(sec) === d).length);
+    for (const bad of ["category=cooking", "level=Expert", "price=cheap", "sort=cheapest", "uploaded=decade", "duration=huge"]) await anon.get(`/catalog/courses?${bad}`).expect(400);
     await anon.get(`/catalog/courses?q=${"x".repeat(101)}`).expect(400);
   });
 
@@ -216,13 +222,16 @@ describe("tutor profiles, tutor search and suggestions (G11, M8-FE-1)", () => {
     expect((await anon.get("/catalog/tutors").expect(200)).body.data.items).toHaveLength(2);
   });
 
-  it("suggests matching titles and tutor names as the visitor types, published content only", async () => {
+  it("suggests matching Tutors and titles as the visitor types, published content only", async () => {
     const w = await world();
     await publish(w, video({ title: "Python decorators" }));
     await w.tutor.post("/content", video({ title: "Python secret draft" })).expect(201);
     const items = (await anon.get("/catalog/suggest?q=pyth").expect(200)).body.data.items;
-    expect(items).toEqual([{ kind: "video", id: expect.any(String), title: "Python decorators" }]);
-    expect((await anon.get("/catalog/suggest?q=alan").expect(200)).body.data.items).toEqual([{ kind: "tutor", id: "t-alan", title: "Alan Smith" }]);
+    expect(items).toEqual([{ kind: "video", id: expect.any(String), title: "Python decorators", subtitle: "Alan Smith" }]);
+    // a Tutor's name brings up the Tutor first, then their published content
+    const alan = (await anon.get("/catalog/suggest?q=alan").expect(200)).body.data.items;
+    expect(alan.map((i) => [i.kind, i.title])).toEqual([["tutor", "Alan Smith"], ["video", "Python decorators"]]);
+    expect(alan[0]).toMatchObject({ id: "t-alan", subtitle: expect.any(String) });
     await anon.get("/catalog/suggest?q=").expect(400);
   });
 });

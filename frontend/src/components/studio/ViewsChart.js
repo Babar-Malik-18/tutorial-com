@@ -20,7 +20,7 @@ function niceMax(max) {
  * Views per day for the last 30 days (M9-FE-2): one series, so one color and no legend. Each day is a bar anchored to the
  * baseline; hovering or focusing a day shows its date and count, and the same figures are available as a table.
  */
-export function ViewsChart({ days }) {
+export function ViewsChart({ days, title = "Views per day", one = "view", many = "views" }) {
   const [active, setActive] = useState(null);
   const total = days.reduce((n, d) => n + d.views, 0);
   const top = niceMax(Math.max(...days.map((d) => d.views)));
@@ -32,7 +32,7 @@ export function ViewsChart({ days }) {
   return (
     <figure className="m-0">
       <figcaption className="flex items-baseline justify-between gap-3">
-        <span className="text-body-md font-semibold text-ink">Views per day</span>
+        <span className="text-body-md font-semibold text-ink">{title}</span>
         <span className="text-caption-md text-muted">
           <span className="font-semibold text-ink">{formatCount(total)}</span> in the last {days.length} days
         </span>
@@ -51,12 +51,12 @@ export function ViewsChart({ days }) {
           {ticks.map((t) => (
             <div key={t} className={t === 0 ? "absolute inset-x-0 bottom-0 border-t border-line" : "absolute inset-x-0 border-t border-dashed border-line/70"} style={t === 0 ? undefined : { top: `${(1 - t / top) * 100}%` }} aria-hidden="true" />
           ))}
-          <ol className="absolute inset-0 flex items-end gap-0.5" aria-label="Views per day">
+          <ol className="absolute inset-0 flex items-end gap-0.5" aria-label={title}>
             {days.map((d, i) => (
               <li
                 key={d.day}
                 tabIndex={0}
-                aria-label={`${dayLabel(d.day)}: ${d.views} ${d.views === 1 ? "view" : "views"}`}
+                aria-label={`${dayLabel(d.day)}: ${d.views} ${d.views === 1 ? one : many}`}
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
@@ -77,7 +77,7 @@ export function ViewsChart({ days }) {
             >
               <span className="text-muted">{dayLabel(shown.day, { weekday: "short", month: "short", day: "numeric" })}</span>{" "}
               <span className="font-semibold text-ink">
-                {formatCount(shown.views)} {shown.views === 1 ? "view" : "views"}
+                {formatCount(shown.views)} {shown.views === 1 ? one : many}
               </span>
             </div>
           )}
@@ -95,7 +95,7 @@ export function ViewsChart({ days }) {
           <thead>
             <tr className="border-b border-line text-muted">
               <th className="py-1 font-medium">Day</th>
-              <th className="py-1 text-right font-medium">Views</th>
+              <th className="py-1 text-right font-medium capitalize">{many}</th>
             </tr>
           </thead>
           <tbody>
@@ -107,7 +107,7 @@ export function ViewsChart({ days }) {
             ))}
           </tbody>
         </table>
-        <Pagination page={page} pageSize={TABLE_PAGE} total={newestFirst.length} onPage={setPage} label="Views per day pages" className="mt-2 max-w-sm" />
+        <Pagination page={page} pageSize={TABLE_PAGE} total={newestFirst.length} onPage={setPage} label={`${title} pages`} className="mt-2 max-w-sm" />
       </details>
     </figure>
   );

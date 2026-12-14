@@ -15,6 +15,7 @@ import { writeKey } from "@/lib/storage/localStore";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { SiteFooter } from "./SiteFooter";
 import { HeaderSearch } from "./HeaderSearch";
+import { MiniPlayer } from "@/components/watch/MiniPlayer";
 import { cn } from "@/lib/cn";
 
 function matches(pathname, path) {
@@ -39,7 +40,9 @@ function SidebarNav({ area, pathname, onNavigate, mini = false }) {
   const { ready, user } = useSession();
   const guest = ready && !user;
   // Visitors see only public pages; personal ones would only send them to the sign-in page.
-  const sections = navigation[area].filter((s) => !(guest && s.private)).map((s) => (guest ? { ...s, items: s.items.filter((i) => !i.private) } : s));
+  const sections = navigation[area]
+    .filter((s) => !(guest && s.private))
+    .map((s) => ({ ...s, items: s.items.filter((i) => !(guest && i.private)) }));
   const current = currentHref(sections.flatMap((s) => s.items), pathname);
   return (
     <nav aria-label={`${areaLabels[area] ?? "Main"} navigation`} className={cn("flex flex-col", mini ? "gap-2 p-1.5" : "gap-4 p-3")}>
@@ -270,7 +273,7 @@ export function AppShell({ area, children }) {
   const homeHref = area === "student" ? "/" : homePathFor(user);
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-viewport">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-control focus:bg-primary focus:px-4 focus:py-2 focus:text-white">
         Skip to content
       </a>
@@ -318,7 +321,7 @@ export function AppShell({ area, children }) {
               <Button href="/login" variant="ghost" size="sm">
                 Sign in
               </Button>
-              <Button href="/signup" size="sm" className="hidden sm:inline-flex">
+              <Button href="/signup" size="sm" className="max-sm:hidden">
                 Sign up
               </Button>
             </>
@@ -329,7 +332,7 @@ export function AppShell({ area, children }) {
       <div className="flex">
         <aside
           id="desktop-sidebar"
-          className={cn("sticky top-header hidden h-[calc(100vh-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
+          className={cn("sticky top-header hidden h-[calc(100vh/var(--app-zoom)-var(--spacing-header))] shrink-0 overflow-y-auto border-r border-line bg-surface transition-[width] duration-200 lg:block", collapsed ? "w-[84px]" : "w-sidebar")}
         >
           <SidebarNav area={area} pathname={pathname} mini={collapsed} />
         </aside>
@@ -358,11 +361,12 @@ export function AppShell({ area, children }) {
           </div>
         )}
 
-        <main id="main" className="flex min-h-[calc(100vh-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
+        <main id="main" className="flex min-h-[calc(100vh/var(--app-zoom)-var(--spacing-header))] min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 lg:px-8">
           <div className="w-full flex-1">{children}</div>
           <SiteFooter />
         </main>
       </div>
+      {area === "student" && user && <MiniPlayer />}
     </div>
   );
 }

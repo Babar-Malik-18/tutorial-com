@@ -22,6 +22,12 @@ import {
   Clapperboard,
   GraduationCap,
   CircleDollarSign,
+  UserCog,
+  Flag,
+  Scale,
+  Trophy,
+  UserCheck,
+  Rss,
 } from "lucide-react";
 
 /**
@@ -46,6 +52,7 @@ export const navigation = {
         { label: "Your Courses", href: "/my-courses", icon: BookOpen },
         { label: "Your Profile", href: "/profile", icon: User },
         { label: "Watch History", href: "/history", icon: History },
+        { label: "Following", href: "/following", icon: Rss },
         { label: "Playlists", href: "/playlists", icon: ListVideo },
         { label: "Liked Videos", href: "/liked", icon: ThumbsUp },
       ],
@@ -67,6 +74,7 @@ export const navigation = {
       items: [
         { label: "Tutor Dashboard", href: "/studio", icon: LayoutDashboard },
         { label: "Content", href: "/studio/content", icon: Library },
+        { label: "Followers", href: "/studio/followers", icon: UserCheck },
         { label: "Create content", href: "/studio/new", icon: Upload },
       ],
     },
@@ -78,6 +86,11 @@ export const navigation = {
         { label: "Withdrawals", href: "/studio/withdrawals", icon: Banknote },
       ],
     },
+    {
+      title: "Learning",
+      // Back to the student side of the platform: a Tutor is also a Student (D4).
+      items: [{ label: "Learning mode", href: "/", icon: GraduationCap }],
+    },
   ],
   checker: [
     {
@@ -86,6 +99,7 @@ export const navigation = {
         { label: "Review Queue", href: "/checker/queue", icon: ClipboardList },
         { label: "Review Criteria", href: "/checker/criteria", icon: ListChecks },
         { label: "Reviewed History", href: "/checker/history", icon: ClipboardCheck },
+        { label: "Reports to review", href: "/checker/reports", icon: Flag },
       ],
     },
   ],
@@ -97,6 +111,17 @@ export const navigation = {
         { label: "All Content", href: "/admin/content", icon: FileText },
         { label: "Tutor Applications", href: "/admin/applications", icon: GraduationCap },
         { label: "Users", href: "/admin/users", icon: Users },
+        { label: "Content Checkers", href: "/admin/checkers", icon: UserCheck },
+        // The Admin manages the Content Checker accounts: add, password, email, remove (owner's decision, 2026-12-13).
+        { label: "Staff", href: "/admin/staff", icon: UserCog },
+      ],
+    },
+    {
+      title: "Moderation",
+      items: [
+        { label: "Reports", href: "/admin/reports", icon: Flag },
+        { label: "Appeals", href: "/admin/appeals", icon: Scale },
+        { label: "Rankings", href: "/admin/rankings", icon: Trophy },
       ],
     },
     {

@@ -9,7 +9,18 @@ import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyP
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
+import { isManagedStaff, refuseManagedStaff } from "../lib/staff.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf, suspendedError } from "../lib/auth.js";
+
+/** Content Checkers ask the Admin to change their password or email (owner's decision, 2026-12-13). */
+const ownCredentials = (what) => (req, _res, next) => {
+  try {
+    refuseManagedStaff(req.user, what);
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
 
 const MINUTE = 60_000;
 const CODE_TTL = 15 * MINUTE; // verification code
@@ -33,7 +44,8 @@ const verifyBody = z.object({ email, code: z.string().regex(/^\d{6}$/, "Enter th
 const emailBody = z.object({ email });
 const tokenBody = z.object({ token: z.string().min(10) });
 const resetBody = z.object({ token: z.string().min(10), password });
-const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password });
+const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password, code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email.") });
+const passwordCodeBody = z.object({ currentPassword: z.string().min(1, "Enter your current password.") });
 const changeEmailBody = z.object({ newEmail: email, password: z.string().min(1, "Enter your password.").max(200) });
 const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code.") });
 
@@ -281,7 +293,10 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     handler(async (req, res) => {
       const { email: address } = parse(emailBody, req.body);
       const user = await User.findOne({ email: address });
-      if (user) {
+      if (user && isManagedStaff(user)) {
+        // Checker passwords are set by the Admin; the email says so instead of sending a reset link.
+        await mailer.send({ to: user.email, kind: "notification", title: "Content Checker passwords are reset by the administrator", body: "Forgot your password? Ask the administrator, who will set a new one for you.", href: null }).catch(() => console.error("Email delivery failed (staff reset)."));
+      } else if (user) {
         const token = randomToken();
         await issueToken("reset", user, token, RESET_TTL);
         await deliver({ to: user.email, kind: "reset", token });
@@ -321,16 +336,49 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     }),
   );
 
-  /** Change the password while signed in (M2-FE-4). Needs the current password; every other session is signed out and this one gets fresh tokens. */
+  // Code guesses are also limited per user across codes, not only per code.
+  const confirmLimit = rateLimit({ windowMs: 15 * MINUTE, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in 15 minutes." } }) });
+
+  /*
+   * Change the password while signed in (M2-FE-4), in two steps: the current password asks for a 6-digit code sent to the
+   * account's email (owner's request, 2026-12-12), then the code and the new password change it. Every other session is
+   * signed out and this one gets fresh tokens.
+   */
+  router.post(
+    "/change-password/code",
+    authenticate(config),
+    ownCredentials("password"),
+    requireCsrf,
+    handler(async (req, res) => {
+      const { currentPassword } = parse(passwordCodeBody, req.body);
+      const user = req.user;
+      await confirmPassword(user, currentPassword, "currentPassword");
+      if (!(await takeQuota(user._id, "codeQuota", MAX_CODES_PER_HOUR, 60 * MINUTE))) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many codes requested. Try again in an hour.");
+      const code = randomCode();
+      await issueToken("password", user, `${user._id}:${code}`, CODE_TTL);
+      try {
+        await mailer.send({ to: user.email, kind: "password-change", code });
+      } catch {
+        console.error("Email delivery failed (password-change).");
+        throw new ApiError(502, "EMAIL_FAILED", "We couldn't send the code to your email. Try again in a moment.");
+      }
+      ok(res, { sentTo: user.email });
+    }),
+  );
+
   router.post(
     "/change-password",
     authenticate(config),
+    ownCredentials("password"),
     requireCsrf,
+    confirmLimit,
     handler(async (req, res) => {
       const body = parse(changePasswordBody, req.body);
       const user = req.user;
       // Counted like a failed sign-in: a stolen session must not be able to guess the current password.
       await confirmPassword(user, body.currentPassword, "currentPassword");
+      const latest = await AuthToken.findOne({ type: "password", userId: user._id, usedAt: null }).sort({ createdAt: -1 });
+      await consumeCode(latest, sha256(`password:${user._id}:${body.code}`));
       if (await verifyPassword(body.newPassword, user.passwordHash)) throw badRequest("VALIDATION_ERROR", "Fix the highlighted fields.", { newPassword: "Choose a password you have not used before here." });
       user.passwordHash = await hashPassword(body.newPassword);
       user.failedLogins = 0;
@@ -367,6 +415,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-email",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     handler(async (req, res) => {
       const body = parse(changeEmailBody, req.body);
@@ -388,6 +437,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   router.post(
     "/change-email/resend",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     handler(async (req, res) => {
       const pending = await latestEmailToken(req.user._id);
@@ -413,12 +463,11 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     }),
   );
 
-  // Code guesses are also limited per user across codes, not only per code.
-  const confirmLimit = rateLimit({ windowMs: 15 * MINUTE, limit: 10, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "TOO_MANY_ATTEMPTS", message: "Too many attempts. Try again in 15 minutes." } }) });
 
   router.post(
     "/change-email/confirm",
     authenticate(config),
+    ownCredentials("email"),
     requireCsrf,
     confirmLimit,
     handler(async (req, res) => {

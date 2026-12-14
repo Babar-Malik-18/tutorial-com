@@ -38,8 +38,9 @@ test.describe("learning and engagement use the real API", () => {
     await expect(page.getByRole("paragraph").filter({ hasText: "Great first lesson" })).toBeVisible();
     await expect(page.getByLabel("Add a comment")).toHaveValue("");
     await page.getByRole("button", { name: "Save", exact: true }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved to your playlist.")).toBeVisible();
+    await page.getByRole("dialog", { name: "Save to…" }).getByLabel("Watch later").check();
+    await expect(page.getByRole("dialog", { name: "Save to…" }).getByLabel("Watch later")).toBeChecked();
+    await page.getByRole("dialog", { name: "Save to…" }).getByRole("button", { name: "Done" }).click();
 
     // The server holds it: a brand-new browser (no localStorage, no cookies) signs in and sees everything.
     const fresh = await browser.newContext();
@@ -80,5 +81,42 @@ test.describe("learning and engagement use the real API", () => {
     await expect(page.getByLabel(/card number/i)).toHaveCount(0);
     const mine = await (await apiAs("student")).get("/learning");
     expect(Object.keys(mine.data.enrollments)).not.toContain(paidId);
+  });
+
+  test("a student follows the Tutor and likes a comment; the Tutor replies and pins it; all of it is on the server", async ({ page }) => {
+    const errors = watchErrors(page);
+    const lessonId = (await (await apiAs("student")).get(`/catalog/courses/${courseId}`)).data.sections[0].lessons[0].id;
+    const lesson = `/courses/${courseId}/learn/${lessonId}`;
+    await signIn(page, "student");
+    await page.goto(`/courses/${courseId}`);
+    await page.getByRole("button", { name: /^Follow / }).click();
+    await expect(page.getByRole("button", { name: /^Following / })).toHaveAttribute("aria-pressed", "true");
+    await page.goto(lesson);
+    await page.getByLabel("Add a comment").fill("Is there a cheat sheet?");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expect(page.getByRole("paragraph").filter({ hasText: "Is there a cheat sheet?" })).toBeVisible();
+    await page.getByRole("button", { name: /^Like comment by/ }).first().click();
+    await expect(page.getByRole("button", { name: /^Unlike comment by/ }).first()).toHaveAttribute("aria-pressed", "true");
+    await signOut(page);
+
+    await signIn(page, "tutor");
+    await page.goto(lesson);
+    await expect(page.getByRole("paragraph").filter({ hasText: "Is there a cheat sheet?" })).toBeVisible();
+    await page.getByRole("button", { name: "Reply" }).first().click();
+    await page.getByLabel(/^Reply to /).fill("Yes, it is in the study notes.");
+    await page.locator("form").filter({ has: page.getByLabel(/^Reply to /) }).getByRole("button", { name: "Reply", exact: true }).click();
+    await expect(page.getByRole("list", { name: /^Replies to / }).first()).toContainText("Yes, it is in the study notes.");
+    await page.getByRole("button", { name: "Pin" }).first().click();
+    await expect(page.getByText("Pinned by the Tutor")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Pinned by the Tutor")).toBeVisible();
+    await expect(page.getByRole("list", { name: /^Replies to / }).first()).toContainText("Yes, it is in the study notes.");
+    expect(errors).toEqual([]);
+
+    // The follower count is real, and the learner was told about the reply.
+    const tutorId = (await (await apiAs("tutor")).get("/auth/me")).data.user.tutorId;
+    expect((await (await apiAs("student")).get(`/catalog/tutors/${tutorId}`)).data.followers).toBeGreaterThanOrEqual(1);
+    const notes = (await (await apiAs("student")).get("/notifications")).data.items;
+    expect(notes.some((n) => /replied to your comment/.test(n.title))).toBe(true);
   });
 });

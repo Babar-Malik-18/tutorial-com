@@ -12,6 +12,8 @@ import { Modal, Tabs } from "@/components/ui/interactive";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { FilterBar, matchesText } from "@/components/ui/FilterBar";
+import { PreviewModal } from "@/components/watch/ContentPreview";
+import { CourseReviewsModal } from "@/components/course/Rating";
 
 const FILTERS = [
   { id: "all", label: "All" },
@@ -28,6 +30,8 @@ const FILTERS = [
 export function AllContent() {
   const { user } = useSession();
   const all = useSubmissions();
+  const [previewing, setPreviewing] = useState(null);
+  const [ratingsFor, setRatingsFor] = useState(null);
   const [tab, setTab] = useState("all");
   const [target, setTarget] = useState(null);
   const [reason, setReason] = useState("");
@@ -78,24 +82,37 @@ export function AllContent() {
           {
             key: "action",
             header: <span className="sr-only">Action</span>,
-            render: (s) =>
-              s.status !== "Removed" && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${s.title}`}
-                  onClick={() => {
-                    setTarget(s);
-                    setReason("");
-                    setError(null);
-                  }}
-                >
-                  Remove
+            render: (s) => (
+              <div className="flex justify-end gap-1">
+                <Button size="sm" variant="ghost" aria-label={`Play ${s.title}`} onClick={() => setPreviewing(s)}>
+                  Play
                 </Button>
-              ),
+                {s.type === "Course" && s.status === "Published" && (
+                  <Button size="sm" variant="ghost" aria-label={`Ratings and comments for ${s.title}`} onClick={() => setRatingsFor(s.id)}>
+                    Ratings
+                  </Button>
+                )}
+                {s.status !== "Removed" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove ${s.title}`}
+                    onClick={() => {
+                      setTarget(s);
+                      setReason("");
+                      setError(null);
+                    }}
+                  >
+                    Remove
+                  </Button>
+                )}
+              </div>
+            ),
           },
         ]}
       />
+      <PreviewModal submission={previewing} onClose={() => setPreviewing(null)} />
+      <CourseReviewsModal key={ratingsFor ?? "none"} courseId={ratingsFor} actor={user} onClose={() => setRatingsFor(null)} />
       <Modal
         open={Boolean(target)}
         onClose={() => setTarget(null)}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, Eye, PlayCircle, UserX, Users } from "lucide-react";
+import { BookOpen, Eye, PlayCircle, UserCheck, UserX, Users } from "lucide-react";
 import { useTutorProfile } from "@/lib/hooks";
 import { formatCount } from "@/lib/format";
 import { Alert, Avatar, EmptyState, Skeleton } from "@/components/ui/display";
@@ -9,6 +9,7 @@ import { Tabs } from "@/components/ui/interactive";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
 import { VideoCard } from "@/components/course/VideoCard";
+import { FollowButton } from "@/components/tutor/FollowButton";
 
 function Stat({ icon: Icon, value, label }) {
   return (
@@ -56,7 +57,11 @@ export function TutorProfile({ tutorId }) {
             <Stat icon={BookOpen} value={profile.courseCount} label={profile.courseCount === 1 ? "course" : "courses"} />
             <Stat icon={Eye} value={profile.views} label="views" />
             <Stat icon={Users} value={profile.students} label={profile.students === 1 ? "student" : "students"} />
+            {typeof profile.followers === "number" && <Stat icon={UserCheck} value={profile.followers} label={profile.followers === 1 ? "follower" : "followers"} />}
           </ul>
+          <div className="mt-3">
+            <FollowButton tutorId={profile.id} tutorName={profile.name} initialCount={profile.followers ?? null} showCount size="md" />
+          </div>
           {profile.bio && <p className="mt-3 max-w-3xl text-body-md text-ink">{profile.bio}</p>}
         </div>
       </header>

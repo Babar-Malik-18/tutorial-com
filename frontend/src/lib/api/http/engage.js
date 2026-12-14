@@ -18,7 +18,10 @@ const keys = {
   playlists: (userId) => cacheKey("playlists", userId),
   comments: (lessonId) => cacheKey("comments", lessonId),
   likeCount: (lessonId) => cacheKey("likecount", lessonId),
+  follows: (userId) => cacheKey("follows", userId),
+  followers: (tutorId) => cacheKey("followers", tutorId),
 };
+const putComments = (lessonId, fn) => putCache(keys.comments(lessonId), fn(readKey(keys.comments(lessonId), EMPTY)));
 const requireUser = (user) => {
   if (!user?.id) throw new ApiError("UNAUTHENTICATED", "Sign in first.");
 };
@@ -59,6 +62,9 @@ export const httpEngage = {
       if (!userId) return;
       try {
         await request("/engage/watch-progress", { method: "POST", body: { courseId, lessonId, fraction } });
+        // "Continue watching" reads the fraction from the history list, so keep the cached entry in step.
+        const list = readKey(keys.history(userId), EMPTY);
+        if (list.some((h) => h.lessonId === lessonId && (h.fraction ?? 0) < fraction)) putCache(keys.history(userId), list.map((h) => (h.lessonId === lessonId ? { ...h, fraction } : h)));
       } catch {
         /* never interrupts playback */
       }
@@ -80,15 +86,26 @@ export const httpEngage = {
   comments: {
     key: keys.comments,
     list: (lessonId) => readKey(keys.comments(lessonId), EMPTY),
-    async add(user, lessonId, text) {
+    /** With `parentId`, the content's Tutor replies (the API checks ownership). */
+    async add(user, lessonId, text, { parentId = null } = {}) {
       requireUser(user);
-      const created = await request(`/engage/lessons/${enc(lessonId)}/comments`, { method: "POST", body: { text } });
-      putCache(keys.comments(lessonId), [created, ...readKey(keys.comments(lessonId), EMPTY)]);
+      const created = await request(`/engage/lessons/${enc(lessonId)}/comments`, { method: "POST", body: parentId ? { text, parentId } : { text } });
+      putComments(lessonId, (list) => [created, ...list]);
     },
     async remove(user, lessonId, commentId) {
       requireUser(user);
       await request(`/engage/comments/${enc(commentId)}`, { method: "DELETE", body: {} });
-      putCache(keys.comments(lessonId), readKey(keys.comments(lessonId), EMPTY).filter((c) => c.id !== commentId));
+      putComments(lessonId, (list) => list.filter((c) => c.id !== commentId && c.parentId !== commentId));
+    },
+    async pin(user, lessonId, commentId, pinned) {
+      requireUser(user);
+      await request(`/engage/comments/${enc(commentId)}/pin`, { method: "PUT", body: { pinned } });
+      putComments(lessonId, (list) => list.map((c) => ({ ...c, pinned: c.id === commentId ? pinned : pinned ? false : c.pinned })));
+    },
+    async like(user, lessonId, commentId, liked) {
+      requireUser(user);
+      const result = await request(`/engage/comments/${enc(commentId)}/like`, { method: "PUT", body: { liked } });
+      putComments(lessonId, (list) => list.map((c) => (c.id === commentId ? { ...c, liked: result.liked, likeCount: result.likeCount } : c)));
     },
   },
   playlists: {
@@ -108,6 +125,44 @@ export const httpEngage = {
       requireUser(user);
       const updated = await request(`/engage/playlists/${enc(playlistId)}/items/${enc(lessonId)}`, { method: "DELETE", body: {} });
       putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).map((p) => (p.id === updated.id ? updated : p)));
+    },
+    async rename(user, playlistId, name) {
+      requireUser(user);
+      const updated = await request(`/engage/playlists/${enc(playlistId)}`, { method: "PUT", body: { name } });
+      putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).map((p) => (p.id === updated.id ? updated : p)));
+    },
+    async remove(user, playlistId) {
+      requireUser(user);
+      await request(`/engage/playlists/${enc(playlistId)}`, { method: "DELETE", body: {} });
+      putCache(keys.playlists(user.id), httpEngage.playlists.list(user.id).filter((p) => p.id !== playlistId));
+    },
+  },
+  /** Following Tutors (owner's request, 2026-12-14). The user's list is filled at sign-in; a Tutor's count when their profile opens. */
+  follows: {
+    key: keys.follows,
+    countKey: keys.followers,
+    list: (userId) => (userId ? readKey(keys.follows(userId), EMPTY) : EMPTY),
+    count: (tutorId) => readKey(keys.followers(tutorId), null),
+    async load(userId) {
+      if (!userId) return;
+      try {
+        putCache(keys.follows(userId), (await request("/engage/follows")).items.map((f) => f.tutorId));
+      } catch {
+        /* offline: the button shows the last known state */
+      }
+    },
+    async toggle(user, tutorId) {
+      requireUser(user);
+      const mine = readKey(keys.follows(user.id), EMPTY);
+      const following = !mine.includes(tutorId);
+      const result = await request(`/engage/follows/${enc(tutorId)}`, { method: "PUT", body: { following } });
+      putCache(keys.followers(tutorId), result.followers);
+      putCache(keys.follows(user.id), result.following ? [tutorId, ...mine.filter((id) => id !== tutorId)] : mine.filter((id) => id !== tutorId));
+    },
+    /** The signed-in Tutor's followers: total, the last 28 days and the list (private learners stay anonymous). */
+    async mine(user) {
+      if (!user?.tutorId) return null;
+      return request("/engage/followers");
     },
   },
   /** Opens a lesson's social data (comments, like count). The mock adapter has everything locally, so it needs no loader. */

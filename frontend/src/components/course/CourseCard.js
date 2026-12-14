@@ -5,6 +5,7 @@ import { formatCount, formatDurationLong, formatPrice, pluralize } from "@/lib/f
 import { Avatar, ProgressBar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 import { TutorLink } from "@/components/tutor/TutorLink";
+import { CardRating } from "@/components/course/Rating";
 
 /** The Tutor's thumbnail, or a 16:9 pastel placeholder in the category's color (the mockup style). */
 export function CourseThumb({ course, className, children }) {
@@ -63,6 +64,7 @@ export function CourseCard({ course, progress, href }) {
               <span className={cn("font-semibold", course.priceMinor ? "text-ink" : "text-success-fg")}>{formatPrice(course.priceMinor)}</span>
             </p>
           )}
+          {!progress && <CardRating course={course} />}
         </div>
       </div>
     </article>

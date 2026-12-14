@@ -62,7 +62,9 @@ describe("sessions (M1-FE-5)", () => {
     await makeUser("ann@example.com", ["student"]);
     const laptop = await signIn("ann@example.com");
     const phone = await signIn("ann@example.com");
-    expect((await laptop.post("/auth/change-password", { currentPassword: PASSWORD, newPassword: "Another#Pass456", confirmPassword: "Another#Pass456" })).status).toBe(200);
+    expect((await laptop.post("/auth/change-password/code", { currentPassword: PASSWORD })).status).toBe(200);
+    const code = mailer.outbox.find((m) => m.kind === "password-change").code;
+    expect((await laptop.post("/auth/change-password", { currentPassword: PASSWORD, newPassword: "Another#Pass456", code })).status).toBe(200);
     await phone.get("/auth/me").expect(401);
     await laptop.get("/auth/me").expect(200);
   });

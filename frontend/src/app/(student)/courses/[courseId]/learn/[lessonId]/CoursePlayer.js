@@ -1,8 +1,9 @@
 "use client";
 
+import { FollowButton } from "@/components/tutor/FollowButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Circle, Lock, PartyPopper, PlayCircle } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -12,7 +13,10 @@ import { formatDuration, pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { WatchExperience } from "@/components/watch/WatchExperience";
 import { Engagement } from "@/components/watch/Engagement";
-import { Alert, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
+import { MoreVideos } from "@/components/watch/UpNext";
+import { PlaylistQueue } from "@/components/watch/PlaylistQueue";
+import { RateCourse } from "@/components/course/Rating";
+import { Alert, Card, EmptyState, ProgressBar, Skeleton } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 
 export function CoursePlayer({ course, lessonId, tutorName }) {
@@ -65,10 +69,12 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
     }
   };
 
+  // The course's lessons, under the like and share buttons and above the comments (like a playlist on a video site).
   const syllabus = (
-    <div className="min-h-0 flex-1 overflow-y-auto" aria-label="Course syllabus" role="region">
+    <Card as="section" className="mt-4 overflow-hidden" aria-label="Course content">
       <div className="border-b border-line p-4">
-        <p className="font-semibold text-ink">Course progress</p>
+        <h2 className="text-headline-sm">Course content</h2>
+        <p className="mt-1 font-semibold text-ink">Course progress</p>
         {enrollment ? (
           <>
             <ProgressBar value={progress.percent} className="mt-2" label="Course progress" />
@@ -80,7 +86,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           <p className="mt-1 text-caption-md text-muted">Enroll to track your progress.</p>
         )}
       </div>
-      <ol>
+      <ol className="max-h-[28rem] overflow-y-auto">
         {course.sections.map((section, si) => (
           <li key={section.id}>
             <p className="bg-page px-4 py-2 text-caption-md font-semibold text-muted">
@@ -116,7 +122,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
           </li>
         ))}
       </ol>
-    </div>
+    </Card>
   );
 
   return (
@@ -130,7 +136,8 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
         userId={user.id}
         lesson={{ ...lesson, poster: api.uploads.thumbnailSrc(course) }}
         courseId={course.id}
-        sideTabs={[{ id: "lessons", label: "Lessons", content: syllabus }]}
+        upNext={next ? { title: next.title, href: `/courses/${course.id}/learn/${next.id}` } : null}
+        below={<MoreVideos current={course} />}
         info={
           <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -139,7 +146,10 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
                   Lesson {index + 1} of {lessons.length}
                 </p>
                 <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
-                <p className="text-body-md text-muted">{tutorName}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <p className="text-body-md text-muted">{tutorName}</p>
+                  <FollowButton tutorId={course.tutorId} tutorName={tutorName} />
+                </div>
               </div>
               {enrollment && (
                 <Button variant={isDone ? "secondary" : "primary"} loading={saving} onClick={toggleComplete}>
@@ -161,7 +171,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             {enrollment && progress.isComplete && (
               <Alert tone="success" className="mt-4" title="Course completed">
                 <span className="inline-flex items-center gap-1.5">
-                  <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course.
+                  <PartyPopper className="size-4" aria-hidden="true" /> You have completed every lesson in this course. Rate it below the video.
                 </span>
               </Alert>
             )}
@@ -184,7 +194,22 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
             <span />
           )}
         </div>
-        {canWatch && <Engagement user={user} course={course} lesson={lesson} />}
+        {canWatch && (
+          <Engagement
+            user={user}
+            course={course}
+            lesson={lesson}
+            between={
+              <>
+                <Suspense fallback={null}>
+                  <PlaylistQueue userId={user.id} lessonId={lesson.id} />
+                </Suspense>
+                {enrollment && progress.isComplete && <RateCourse course={course} user={user} />}
+                {syllabus}
+              </>
+            }
+          />
+        )}
       </WatchExperience>
     </div>
   );
