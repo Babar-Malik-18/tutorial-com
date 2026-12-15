@@ -1,0 +1,46 @@
+# 4. Open questions and pending decisions
+
+## 4.1 Decisions needed from the supervisor
+
+| # | Topic | Current behaviour (provisional) | Decision needed |
+|---|---|---|---|
+| 1 | Amendment v1.1 | Written 14 Dec 2026 and implemented in full | Sign-off of the amendment as a whole |
+| 2 | Final approval authority (D3) | The Content Checker recommends; the Administrator decides, and may also publish or return content directly | Confirm D3 |
+| 3 | Review criteria (J04, BR-04) | The Checker's checklist uses seven criteria based on the SRS's *proposed* list (p. 69): relevance, technical accuracy, clarity, audio and video quality, originality and rights, privacy and safety, accurate details. Approval needs every item ticked. | Approve or change the criteria |
+| 4 | Unverified accounts | A new account cannot sign in until its email is verified | Confirm. This is a security choice, not an SRS requirement. |
+| 5 | Account deletion (G12) | Not offered | Should users be able to delete or deactivate their accounts? |
+| 6 | Account details | Profile picture limit, notification categories and events, activity events; no mandatory notices | Confirm the provisional choices |
+| 7 | Tutor application criteria | Set by the project owner on 12 Dec 2026 | Approve, then record them in the SRS |
+| 8 | Monetization (M10), six items | Card payment is a sandbox only (D13). The demo build shows labelled demo earnings and withdrawals; the real API refuses paid enrolment. | Revenue formula; view threshold and which views count; withdrawal policy; payment provider and refunds; the Administrator's user actions; the settings screen (K12) |
+| 9 | Backups (NFR-03, NFR-27) | None: the free database tier has no automated backups | Accept as a free-plan limit, or require scheduled exports |
+| 10 | Load and response-time targets (NFR-07, 09, 10, 24) and usability study (NFR-04) | Not measured | Required for the final evaluation? |
+
+## 4.2 Actions for the project owner
+
+- Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Render so that Google sign-in works on the live site.
+- For Safari users on the live site, put the web app and the API under one domain (see deployment.md, 3.4).
+
+## 4.3 Changes after Amendment v1.1, to record in the next amendment
+
+These were built on 15–16 December at the project owner's request, after v1.1 was written. All are implemented and tested.
+
+| Area | Change |
+|---|---|
+| **M3-FE-8 Edit uploaded content (changed)** | Editing published content creates a revision while the published version stays live. The published video, and the video of each existing lesson, cannot be replaced; new lessons bring their own video. |
+| | Each edit records what changed (field, before, after). The Tutor, the Checker and the Administrator see the same list. An edit with no changes cannot be submitted. |
+| | An edit that changes only the title, description or thumbnail is a *minor edit*: it goes straight to the Administrator without a Checker. |
+| | A Tutor can withdraw an edit that is still under review, until a Checker has made a recommendation. |
+| | An edit whose published original was removed can no longer be submitted or published. |
+| | The Administrator's decision applies only to the version they opened. |
+| **Review queues** | The Administrator's approvals page and the Checker's queue list edit reviews apart from new content. |
+| | The Administrator can mark work as urgent, and urgent work is listed first. |
+| | For courses, the Checker ticks each lesson as reviewed; both roles see the progress. |
+| **Checker workload (BR-21, refined)** | A video takes one of the Checker's five places; a course takes one place per lesson, up to five. |
+| **Followers (M2-FE-8, extended)** | The Tutor sees followers over time and which course brought each follower; learners have a Following feed. |
+| **Playlists (M4-FE-3, extended)** | Rename and delete playlists, plus a fixed "Watch later" list and a "Save to…" dialog. |
+| **Long lists** | Notifications, courses, comments, playlists, reports and appeals are shown in pages. |
+
+## 4.4 Planned for later (not in the current release)
+
+- Payments in Stripe test mode, with Tutor payouts. This needs the decisions in row 8.
+- A Checker's part in categorizing content, video transcripts, and AI-generated notes. Their scope has not been defined yet.
