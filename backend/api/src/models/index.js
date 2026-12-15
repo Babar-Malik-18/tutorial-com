@@ -86,6 +86,10 @@ const contentSchema = new Schema(
     // An edit of published content (M3-FE-8): a copy that goes through review while the original stays live.
     // Publishing it applies its changes to the original (same id, views, likes, comments and enrollments) and deletes the copy.
     revisionOf: { type: Schema.Types.ObjectId, ref: "Content", default: null, index: true },
+    // What the edit changes compared with the live version, and whether it is minor (title, description or thumbnail only),
+    // which goes straight to the Admin (owner's request, 2026-12-15). Recomputed on every save of the edit.
+    changes: { type: [Schema.Types.Mixed], default: [] },
+    minorEdit: { type: Boolean, default: false },
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },

@@ -15,6 +15,8 @@ import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
 import { Stepper } from "@/components/ui/Stepper";
 import { cn } from "@/lib/cn";
+import { changesBetween, isMinorEdit } from "@/lib/changes";
+import { ChangeSummary } from "@/components/review/ChangeSummary";
 
 const STEPS = {
   Video: ["Video file", "Details", "Review and submit"],
@@ -54,7 +56,11 @@ export function SubmissionWizard() {
   if (found && seed.id !== draftId) setSeed({ id: draftId, value: fromDraft(found) });
   // A finished wizard ("Submitted for review") starts fresh the next time the page is opened.
   const [round, setRound] = useState(0);
-  const restart = () => setRound((r) => r + 1);
+  // The draft is read again too: a withdrawn edit comes back with the changes saved on the server.
+  const restart = () => {
+    setRound((r) => r + 1);
+    setSeed({ id: null, value: null });
+  };
 
   if (!ready) return null;
   if (draftId) {
@@ -121,6 +127,10 @@ function Wizard({ initial, onFinished }) {
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const payload = () => ({ ...withoutUiState(form), priceMinor: parsePriceToMinor(form.priceText) ?? form.priceText, sections: form.type === "Course" ? form.sections : undefined });
   const needVideos = !api.uploads.mock; // with real storage every video and lesson must have its file
+  // Editing published content: its video and the videos of its existing lessons stay (owner's decision, 2026-12-15).
+  const submissions = useSubmissions();
+  const original = form.revisionOf ? (submissions.find((s) => s.id === form.revisionOf) ?? null) : null;
+  const lockedLessons = new Set((original?.sections ?? []).flatMap((s) => (s.lessons ?? []).map((l) => l.id)).filter(Boolean));
 
   const chooseFile = async (file) => {
     if (!file) return;
@@ -196,7 +206,7 @@ function Wizard({ initial, onFinished }) {
         <EmptyState
           icon={CheckCircle2}
           title="Submitted for review"
-          description={done.revisionOf ? `Your changes to “${done.title}” are waiting for review. The published version stays live until an administrator publishes them.` : `“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
+          description={done.minorEdit ? `Your changes to “${done.title}” are a minor edit, so they go straight to an administrator. The published version stays live until they publish them.` : done.revisionOf ? `Your changes to “${done.title}” are waiting for review. The published version stays live until an administrator publishes them.` : `“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
           action={<Button href="/studio">Back to dashboard</Button>}
         />
       </div>
@@ -220,10 +230,10 @@ function Wizard({ initial, onFinished }) {
         </Alert>
       )}
       <Card className="p-5">
-        {form.type === "Video" && step === 0 && <FileStep form={form} errors={errors} uploading={uploading === "video"} progress={progress} onFile={chooseFile} onRemove={() => { set({ file: null }); setVideoFile(null); }} />}
+        {form.type === "Video" && step === 0 && <FileStep form={form} locked={Boolean(form.revisionOf)} errors={errors} uploading={uploading === "video"} progress={progress} onFile={chooseFile} onRemove={() => { set({ file: null }); setVideoFile(null); }} />}
         {((form.type === "Video" && step === 1) || (form.type === "Course" && step === 0)) && <DetailsStep form={form} errors={errors} set={set} categories={categories} videoFile={videoFile} />}
-        {form.type === "Course" && step === 1 && <CurriculumStep sections={form.sections} error={errors.sections} onChange={(sections) => set({ sections })} withFiles={needVideos} uploading={uploading} progress={progress} onUpload={chooseLessonFile} />}
-        {step === 2 && <ReviewStep form={form} categories={categories} errors={errors} />}
+        {form.type === "Course" && step === 1 && <CurriculumStep sections={form.sections} error={errors.sections} onChange={(sections) => set({ sections })} withFiles={needVideos} locked={lockedLessons} uploading={uploading} progress={progress} onUpload={chooseLessonFile} />}
+        {step === 2 && <ReviewStep form={form} original={original} categories={categories} errors={errors} />}
       </Card>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" disabled={step === 0 || busy} onClick={() => setStep((s) => s - 1)}>
@@ -248,7 +258,7 @@ function Wizard({ initial, onFinished }) {
   );
 }
 
-function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
+function FileStep({ form, locked, errors, uploading, progress, onFile, onRemove }) {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-headline-sm">Video file</h2>
@@ -259,6 +269,7 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
       ) : (
         <p className="text-body-md text-muted">Your video is uploaded to this platform&apos;s own storage. Only you, the assigned Content Checker and administrators can watch it until it is published.</p>
       )}
+      {locked && <Alert tone="info">This video is published, so the video itself can&apos;t be replaced. You can change its title, description, thumbnail, chapters, subtitles and notes. To use a different video, upload it as new content.</Alert>}
       {form.file ? (
         <div className="flex items-center justify-between gap-3 rounded-control border border-line p-3">
           <span className="flex items-center gap-2 text-body-md">
@@ -266,6 +277,9 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
             <span className="font-medium text-ink">{form.file.name}</span>
             <span className="text-muted">({(form.file.sizeBytes / 1048576).toFixed(1)} MB)</span>
           </span>
+          {locked ? (
+            <Badge tone="neutral">Published video</Badge>
+          ) : (
           <span className="flex items-center gap-1">
             <label className={cn("inline-flex cursor-pointer items-center gap-1 rounded-control px-3 py-1.5 text-caption-md font-medium text-primary hover:bg-primary-soft", uploading && "pointer-events-none opacity-50")}>
               Replace video
@@ -275,6 +289,7 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
               Remove
             </Button>
           </span>
+          )}
         </div>
       ) : (
         <div>
@@ -368,7 +383,7 @@ const moveItem = (list, from, to) => {
  * screen reader friendly). With real storage each lesson gets its video and, optionally, subtitles: generated from the audio,
  * uploaded, or translated by AI, exactly as for a single video (M7-FE-4).
  */
-function CurriculumStep({ sections, error, onChange, withFiles, uploading, progress, onUpload }) {
+function CurriculumStep({ sections, error, onChange, withFiles, locked = new Set(), uploading, progress, onUpload }) {
   const [drag, setDrag] = useState(null); // { kind: "section", i } or { kind: "lesson", i, k }
   const [over, setOver] = useState(null);
   const [announce, setAnnounce] = useState("");
@@ -509,7 +524,9 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                     {lesson.file ? (
                       <span className="flex items-center gap-2 text-muted">
                         <FileVideo className="size-4 text-primary" aria-hidden="true" /> {lesson.file.name} ({(lesson.file.sizeBytes / 1048576).toFixed(1)} MB)
-                        {uploading === `lesson-${i}-${k}` ? (
+                        {lesson.id && locked.has(lesson.id) ? (
+                          <Badge tone="neutral">Published video, can&apos;t be replaced</Badge>
+                        ) : uploading === `lesson-${i}-${k}` ? (
                           <span className="text-caption-md">Uploading {progress}%…</span>
                         ) : (
                           <label className={cn("inline-flex cursor-pointer items-center rounded-control px-3 py-1.5 text-caption-md font-medium text-primary hover:bg-primary-soft", uploading && "pointer-events-none opacity-50")}>
@@ -517,9 +534,11 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                             <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={Boolean(uploading)} aria-label={`Replace the video for lesson ${k + 1} of section ${i + 1}`} onChange={(e) => { onUpload(i, k, e.target.files?.[0]); e.target.value = ""; }} />
                           </label>
                         )}
-                        <Button variant="ghost" size="sm" disabled={Boolean(uploading)} onClick={() => updateLesson(i, k, { file: null, durationSec: 0, subtitles: null })}>
-                          Remove video
-                        </Button>
+                        {!(lesson.id && locked.has(lesson.id)) && (
+                          <Button variant="ghost" size="sm" disabled={Boolean(uploading)} onClick={() => updateLesson(i, k, { file: null, durationSec: 0, subtitles: null })}>
+                            Remove video
+                          </Button>
+                        )}
                       </span>
                     ) : uploading === `lesson-${i}-${k}` ? (
                       <ProgressBar value={progress} label={`Uploading lesson ${k + 1}… ${progress}%`} />
@@ -929,8 +948,9 @@ function AutoSubtitles({ videoUploadId, onDone }) {
   );
 }
 
-function ReviewStep({ form, categories, errors }) {
+function ReviewStep({ form, original, categories, errors }) {
   const price = parsePriceToMinor(form.priceText);
+  const changes = original ? changesBetween(original, { ...form, priceMinor: price ?? 0 }) : null;
   const rows = [
     ["Title", form.title],
     ["Description", form.description],
@@ -959,7 +979,14 @@ function ReviewStep({ form, categories, errors }) {
           </div>
         ))}
       </dl>
-      <p className="text-caption-md text-muted">After you submit, an administrator forwards the content to a Content Checker. You can&apos;t edit it while it&apos;s under review.</p>
+      {changes && (
+        <section aria-label="Your changes" className="flex flex-col gap-2">
+          <h3 className="text-body-lg font-semibold text-ink">What you changed</h3>
+          <ChangeSummary changes={changes} />
+          {isMinorEdit(changes) && <Alert tone="info">Minor edit: only the title, description or thumbnail changed, so it goes straight to an administrator without a Content Checker.</Alert>}
+        </section>
+      )}
+      <p className="text-caption-md text-muted">{changes ? "Reviewers see exactly what you changed. You can withdraw the changes from Content while they are in review." : "After you submit, an administrator forwards the content to a Content Checker. You can't edit it while it's under review."}</p>
     </div>
   );
 }

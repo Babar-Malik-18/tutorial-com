@@ -12,6 +12,7 @@ import { Checkbox, RadioCards, SelectField, TextAreaField } from "@/components/u
 import { REVIEW_CRITERIA, REVIEW_CRITERIA_IDS } from "@/lib/reviewCriteria";
 import { ContentPreview } from "@/components/watch/ContentPreview";
 import { LessonChecklist } from "@/components/review/LessonChecklist";
+import { ChangeSummary } from "@/components/review/ChangeSummary";
 import { reviewProgressOf } from "@/lib/governance";
 import { Alert, Badge, Card, EmptyState, PageHeader, StatusPill } from "@/components/ui/display";
 
@@ -78,15 +79,23 @@ export function ContentReview({ submissionId }) {
       {back}
       <PageHeader
         title={submission.title}
-        description={`${submission.type} submitted by ${tutor?.name ?? "Unknown tutor"} on ${formatDate(submission.submittedAt)}`}
+        description={`${submission.revisionOf ? `Edit of a published ${submission.type.toLowerCase()}` : submission.type} submitted by ${tutor?.name ?? "Unknown tutor"} on ${formatDate(submission.submittedAt)}`}
         actions={
           <span className="flex items-center gap-2">
+            {submission.revisionOf && <Badge tone="info">Edit review</Badge>}
             {submission.urgent && <Badge tone="danger">Urgent</Badge>}
             <StatusPill status={submission.status} />
           </span>
         }
       />
 
+      {submission.revisionOf && (
+        <Card className="mb-6 p-5">
+          <h2 className="text-headline-sm">What changed</h2>
+          <p className="mt-1 mb-3 text-body-md text-muted">This content is already published. Review these changes; the video itself cannot change in an edit.</p>
+          <ChangeSummary changes={submission.changes} />
+        </Card>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card className="p-5">
           <ContentPreview submission={submission} />

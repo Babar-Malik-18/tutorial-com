@@ -1,3 +1,4 @@
+import { changesBetween, isMinorEdit, lockedVideoError } from "@/lib/changes";
 import { categories, courses, tutors } from "@/mocks/data/catalog";
 import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
@@ -549,14 +550,23 @@ export const review = {
       const errors = validateSubmission(input);
       if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
     }
+    // An edit of published content (M3-FE-8): the video stays, and the list of changes goes to the reviewers (owner's decisions, 2026-12-15).
+    const original = existing?.revisionOf ? review.getSubmission(existing.revisionOf) : null;
+    const locked = lockedVideoError(original, input);
+    if (locked) throw new ApiError("VALIDATION_ERROR", locked, { [input.type === "Video" ? "file" : "sections"]: locked });
+    const changes = original ? changesBetween(original, input) : [];
+    if (original && submit && !changes.length) throw new ApiError("VALIDATION_ERROR", "Nothing has changed yet. Make a change before submitting.");
+    const minorEdit = Boolean(original && isMinorEdit(changes));
     const record = {
       ...existing,
       ...input,
       ...EMPTY_SUBMISSION, // a revised item starts a fresh review: earlier recommendation and feedback are cleared
+      changes,
+      minorEdit,
       id: existing?.id ?? `sub-${Date.now().toString(36)}`,
       tutorId,
       title: input.title.trim(),
-      status: submit ? "Submitted" : "Draft",
+      status: submit ? (minorEdit ? "AwaitingAdmin" : "Submitted") : "Draft", // a minor edit needs no Checker
       submittedAt: submit ? new Date().toISOString() : null,
       durationSec: input.type === "Course" ? 0 : (input.file ? 600 : 0),
     };
@@ -567,9 +577,19 @@ export const review = {
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
       notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
-      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
+      notify(adminIds(), { category: "content", title: minorEdit ? `Minor edit waiting for your decision: ${record.title}` : original ? `Edit awaiting forwarding: ${record.title}` : `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
     }
     return record;
+  },
+  /** The Tutor withdraws an edit still under review back to a Draft (owner's request, 2026-12-15); the live version is untouched. */
+  async withdraw(tutorId, submissionId) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.tutorId !== tutorId) throw new ApiError("FORBIDDEN", "You can only withdraw your own changes.");
+    if (!current.revisionOf || !["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "Only changes to published content that are still under review can be withdrawn.");
+    patchSubmission(submissionId, { ...EMPTY_SUBMISSION, status: "Draft", submittedAt: null, directDecision: false });
+    if (current.status === "WithChecker" && current.checkerId) notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The Tutor withdrew these changes.", href: "/checker/queue" });
+    return review.getSubmission(submissionId);
   },
   /**
    * Remove content (M3-FE-6). A Tutor removes their own content that is a draft, returned or published; content

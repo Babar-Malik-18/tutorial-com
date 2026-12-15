@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
+import { changesBetween, isMinorEdit, lockedVideoError } from "../lib/changes.js";
 import { CHECKER_LIMIT, checkerWork, lessonCount, noWork, reviewWeight, workView } from "../lib/staff.js";
 
 const REVIEW_COMMENT_MIN = 10;
@@ -28,6 +29,8 @@ export const submissionOf = (c) => ({
   file: c.file ?? null,
   thumbnail: c.thumbnail ?? null,
   revisionOf: c.revisionOf ? String(c.revisionOf) : null,
+  changes: c.revisionOf ? (c.changes ?? []) : [],
+  minorEdit: Boolean(c.revisionOf && c.minorEdit),
   subtitles: c.subtitles ?? { mode: "none", fileName: null },
   notes: c.notes ?? null,
   durationSec: c.durationSec,
@@ -271,6 +274,13 @@ export function contentRouter({ config }) {
       const errors = submissionErrors(input);
       if (Object.keys(errors).length) throw new ApiError(400, "VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
     }
+    // An edit of published content (M3-FE-8): the video stays, and the list of changes goes to the reviewers (owner's decisions, 2026-12-15).
+    const original = existing?.revisionOf ? await Content.findById(existing.revisionOf) : null;
+    const locked = lockedVideoError(original, input);
+    if (locked) throw new ApiError(400, "VALIDATION_ERROR", locked, { [input.type === "Video" ? "file" : "sections"]: locked });
+    const changes = original ? changesBetween(original.toObject(), input) : [];
+    if (original && input.submit && !changes.length) throw new ApiError(400, "VALIDATION_ERROR", "Nothing has changed yet. Make a change before submitting.");
+    const minor = Boolean(original && isMinorEdit(changes));
     const c = existing ?? new Content({ type: input.type, ownerId: req.user._id, tutorId: req.user.tutorId ?? `t-${req.user._id}` });
     c.tutorName = req.user.name;
     if (existing && existing.type !== input.type) throw new ApiError(400, "VALIDATION_ERROR", "The content type cannot change.");
@@ -288,15 +298,18 @@ export function contentRouter({ config }) {
       notes: isCourse ? null : (input.notes ?? null),
       chapters: isCourse ? [] : cleanChapters(input.chapters, input.file?.durationSec ?? 0),
       durationSec: isCourse ? 0 : (input.file?.durationSec ?? 0), // measured in the Tutor's browser when the file was chosen; no server-side video processing
-      status: input.submit ? "Submitted" : "Draft",
+      // A minor edit needs no Checker: it waits for the Admin's decision straight away.
+      status: input.submit ? (minor ? "AwaitingAdmin" : "Submitted") : "Draft",
       submittedAt: input.submit ? new Date() : null,
+      changes,
+      minorEdit: minor,
       // a revised item starts a fresh review: earlier recommendation and feedback are cleared
       checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [],
     });
     await c.save();
     if (input.submit) {
       await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
-      await notify(await adminIds(), { category: "content", title: `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
+      await notify(await adminIds(), { category: "content", title: minor ? `Minor edit waiting for your decision: ${c.title}` : original ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
       await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
     }
     ok(res, submissionOf(c), existing ? 200 : 201);
@@ -329,6 +342,31 @@ export function contentRouter({ config }) {
         revisionOf: original._id,
       });
       ok(res, submissionOf(copy), 201);
+    }),
+  );
+
+  /**
+   * The Tutor withdraws an edit that is still under review (owner's request, 2026-12-15): it goes back to a Draft they can keep
+   * editing or delete. The live version is untouched; a Checker who had it is told the review is no longer needed.
+   */
+  router.post(
+    "/content/:id/withdraw",
+    tutorOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const c = await load(req.params.id);
+      if (!isOwner(req.user, c)) throw forbidden("You can only withdraw your own changes.");
+      if (!c.revisionOf || !DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "Only changes to published content that are still under review can be withdrawn.");
+      const stage = c.status;
+      const updated = await Content.findOneAndUpdate(
+        { _id: c._id, status: stage },
+        { status: "Draft", submittedAt: null, checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, assignedAt: null, urgent: false, reviewedLessons: [], adminNote: null, decidedAt: null, directDecision: false },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "The review of these changes has just finished. Refresh to see the result.");
+      if (stage === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body: "The Tutor withdrew these changes.", href: "/checker/queue" });
+      await recordActivity(req.user._id, `Withdrew changes to “${c.title}” from review`);
+      ok(res, submissionOf(updated));
     }),
   );
 

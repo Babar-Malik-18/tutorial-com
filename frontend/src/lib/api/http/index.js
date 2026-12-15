@@ -269,6 +269,12 @@ const wired = {
       await refresh.content();
       return revision;
     },
+    /** Withdraw an edit that is still under review back to a Draft (owner's request, 2026-12-15). */
+    withdraw: async (_tutorId, id) => {
+      const draft = await request(`/content/${id}/withdraw`, { method: "POST", body: {} });
+      await refresh.content();
+      return draft;
+    },
     deleteDraft: async (_tutorId, id) => {
       await request(`/content/${id}`, { method: "DELETE", body: {} });
       await refresh.content();

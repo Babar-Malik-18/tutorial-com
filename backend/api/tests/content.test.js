@@ -299,8 +299,15 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     expect((await w.tutor.post(`/content/${original.id}/revise`).expect(200)).body.data.id).toBe(rev.id); // one open revision
     await w.tutor.post(`/content/${rev.id}/revise`).expect(409); // a revision is not itself revised
 
-    const edited = await fill(w.tutor, { ...video, title: "Closures, revised", description: "Updated examples and a new recording." });
-    await w.tutor.put(`/content/${rev.id}`, { ...edited, submit: true }).expect(200);
+    // The video itself cannot change in an edit (owner's decision, 2026-12-15); its details can.
+    const swapped = await fill(w.tutor, { ...video, title: "Closures, revised" });
+    expect((await w.tutor.put(`/content/${rev.id}`, { ...swapped, submit: true }).expect(400)).body.error.details.file).toMatch(/can't change/);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, submit: true }).expect(400); // nothing changed yet
+    const edited = { ...video, file: rev.file, title: "Closures, revised", description: "Updated examples and a new recording.", categoryId: "python" };
+    const saved = (await w.tutor.put(`/content/${rev.id}`, { ...edited, submit: true }).expect(200)).body.data;
+    expect(saved.minorEdit).toBe(false);
+    expect(saved.changes.map((c) => c.field)).toEqual(["title", "description", "categoryId"]);
+    expect(saved.changes[0]).toMatchObject({ label: "Title", before: video.title, after: "Closures, revised" });
     // Still the old version for learners while the edit is in review.
     expect((await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data.title).toBe(video.title);
     const [first] = (await w.admin.get("/content").expect(200)).body.data.items.filter((c) => c.revisionOf === original.id);
@@ -320,7 +327,7 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
     await review(w, original.id);
     const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
-    await w.tutor.put(`/content/${rev.id}`, { ...(await fill(w.tutor, { ...video, title: "A worse title" })), submit: true }).expect(200);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", title: "A worse title", submit: true }).expect(200);
     await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
     await w.checker.post(`/reviews/${rev.id}/recommendation`, { recommendation: "Reject", comments: "The new title is less clear than before." }).expect(200);
     await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "Keep the original title, it was clearer." }).expect(200);
@@ -329,5 +336,43 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
 
     const draft = (await w.tutor.post("/content", await fill(w.tutor, { ...video, title: "Just a draft" })).expect(201)).body.data;
     await w.tutor.post(`/content/${draft.id}/revise`).expect(409);
+  });
+
+  it("a minor edit goes straight to the Admin, and the Tutor can withdraw an edit under review (owner's requests, 2026-12-15)", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    const minor = (await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, explained", submit: true }).expect(200)).body.data;
+    expect(minor).toMatchObject({ status: "AwaitingAdmin", minorEdit: true, checkerId: null });
+    expect(await Notification.exists({ title: /Minor edit waiting for your decision/ })).not.toBeNull();
+    await w.tutor2.post(`/content/${rev.id}/withdraw`).expect(403);
+    await w.tutor.post(`/content/${original.id}/withdraw`).expect(409); // the live version is not an edit
+    expect((await w.tutor.post(`/content/${rev.id}/withdraw`).expect(200)).body.data).toMatchObject({ status: "Draft", submittedAt: null });
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(409); // already withdrawn
+
+    // A bigger edit goes to a Checker; withdrawing it tells the Checker.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", submit: true }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(200);
+    expect(await Notification.exists({ userId: w.checker.id, body: /withdrew these changes/ })).not.toBeNull();
+    // Admin publishing a minor edit is a direct decision and updates the live title.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, explained", submit: true }).expect(200);
+    const applied = (await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish" }).expect(200)).body.data;
+    expect(applied).toMatchObject({ id: original.id, title: "Closures, explained", directDecision: true });
+  });
+
+  it("existing lesson videos stay in a course edit; new lessons and renames are listed as changes", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, course)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    const [section] = rev.sections;
+    const swapped = await fill(w.tutor, { ...course, sections: [{ ...section, lessons: [{ ...section.lessons[0], file: undefined }] }] });
+    await w.tutor.put(`/content/${rev.id}`, { ...swapped, submit: true }).expect(400);
+    const grown = await fill(w.tutor, { ...course, sections: [{ ...section, lessons: [{ ...section.lessons[0], title: "Welcome aboard" }, { title: "Routing" }] }] });
+    const saved = (await w.tutor.put(`/content/${rev.id}`, { ...grown, submit: true }).expect(200)).body.data;
+    expect(saved).toMatchObject({ status: "Submitted", minorEdit: false });
+    expect(saved.changes.map((c) => c.label)).toEqual(["Lesson renamed", "New lesson"]);
   });
 });

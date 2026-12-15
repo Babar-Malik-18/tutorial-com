@@ -16,6 +16,7 @@ import { FilterBar, matchesText } from "@/components/ui/FilterBar";
 import { PreviewModal } from "@/components/watch/ContentPreview";
 import { CHECKER_LIMIT, lessonCountOf, queueOrder, reviewProgressOf, reviewWeight, workLabel } from "@/lib/governance";
 import { LessonChecklist } from "@/components/review/LessonChecklist";
+import { ChangeSummary, changeHeadline } from "@/components/review/ChangeSummary";
 
 const TABS = [
   { id: "Submitted", label: "Awaiting forwarding" },
@@ -24,6 +25,15 @@ const TABS = [
   { id: "Published", label: "Published" },
   { id: "Rejected", label: "Declined" },
 ];
+
+// New content and edits of published content are kept apart (owner's request, 2026-12-15). An approved edit replaces the live
+// version and disappears, so edits have no Published stage.
+const KINDS = [
+  { id: "new", label: "New content" },
+  { id: "edits", label: "Edit reviews" },
+];
+const ACTIVE = ["Submitted", "WithChecker", "AwaitingAdmin"];
+const isEdit = (s) => Boolean(s.revisionOf);
 
 const DECISIONS = {
   Publish: { label: "Approve and publish", description: "Make the content available to students.", icon: Rocket },
@@ -50,8 +60,12 @@ export function ContentApprovals() {
   const fits = (c, item) => !item || workOf(c).load - (item.status === "WithChecker" && item.checkerId === c.id ? reviewWeight(item) : 0) + reviewWeight(item) <= CHECKER_LIMIT;
   const checkerOption = (c, item) => ({ value: c.id, label: `${c.name} (${workLabel(workOf(c))}${fits(c, item) ? "" : ", no room"})${item?.checkerId === c.id ? " · same Checker" : ""}`, disabled: !fits(c, item) });
   const needs = (item) => (item?.type === "Course" ? `This course has ${lessonCountOf(item)} lessons, so it needs ${reviewWeight(item)} of a Checker's ${CHECKER_LIMIT} places.` : `A video needs 1 of a Checker's ${CHECKER_LIMIT} places.`);
+  const [kind, setKind] = useState("new");
+  const ofKind = submissions.filter((s) => isEdit(s) === (kind === "edits"));
+  const stages = kind === "edits" ? TABS.filter((t) => t.id !== "Published") : TABS;
   // Open on the stage that needs the Admin: a decision first, then forwarding.
-  const [tab, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin") ? "AwaitingAdmin" : "Submitted"));
+  const [picked, setTab] = useState(() => (submissions.some((s) => s.status === "AwaitingAdmin" && !isEdit(s)) ? "AwaitingAdmin" : "Submitted"));
+  const tab = stages.some((t) => t.id === picked) ? picked : "AwaitingAdmin";
   const [forwarding, setForwarding] = useState(null);
   const [pickedChecker, setCheckerId] = useState("");
   const checkerId = pickedChecker || checkers.find((c) => fits(c, forwarding))?.id || ""; // the list can still be loading when the API supplies it
@@ -62,12 +76,13 @@ export function ContentApprovals() {
   const [notice, setNotice] = useState(null);
   const [previewing, setPreviewing] = useState(null);
 
-  const count = (status) => submissions.filter((s) => s.status === status).length;
+  const count = (status) => ofKind.filter((s) => s.status === status).length;
+  const inReview = (edits) => submissions.filter((s) => isEdit(s) === edits && ACTIVE.includes(s.status)).length;
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   // Stages still waiting are ordered urgent first, then oldest; the first one is suggested next (owner's request, 2026-12-15).
-  const active = ["Submitted", "WithChecker", "AwaitingAdmin"].includes(tab);
-  const inTab = active ? submissions.filter((s) => s.status === tab).toSorted(queueOrder) : submissions.filter((s) => s.status === tab);
+  const active = ACTIVE.includes(tab);
+  const inTab = active ? ofKind.filter((s) => s.status === tab).toSorted(queueOrder) : ofKind.filter((s) => s.status === tab);
   const suggestedId = active ? inTab[0]?.id : null;
   const [flagging, setFlagging] = useState(null);
   const toggleUrgent = async (s) => {
@@ -127,6 +142,7 @@ export function ContentApprovals() {
       render: (s) => (
         <span className="flex flex-wrap items-center gap-2">
           <SubmissionTitle submission={s} />
+          {s.minorEdit && <Badge tone="info">Minor edit</Badge>}
           {s.urgent && active && <Badge tone="danger">Urgent</Badge>}
           {s.id === suggestedId && <Badge tone="info">Suggested next</Badge>}
         </span>
@@ -150,6 +166,7 @@ export function ContentApprovals() {
       },
     },
     { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
+    ...(kind === "edits" ? [{ key: "changes", header: "What changed", render: (s) => <span className="text-body">{changeHeadline(s.changes)}</span> }] : []),
     { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
     { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
   ];
@@ -199,10 +216,12 @@ export function ContentApprovals() {
           {notice.text}
         </Alert>
       )}
-      <Tabs label="Approval stage" value={tab} onChange={setTab} tabs={TABS.map((t) => ({ ...t, count: count(t.id) }))} className="mb-4" />
+      <Tabs label="Kind of submission" value={kind} onChange={setKind} tabs={KINDS.map((k) => ({ ...k, count: inReview(k.id === "edits") }))} className="mb-3" />
+      {kind === "edits" && <p className="mb-3 text-body-md text-muted">Changes to content that is already published. The live version stays until you publish the change. Minor edits (title, description or thumbnail only) come straight to Decision needed.</p>}
+      <Tabs label="Approval stage" value={tab} onChange={setTab} tabs={stages.map((t) => ({ ...t, count: count(t.id) }))} className="mb-4" />
       <FilterBar search={{ value: query, onChange: setQuery, label: "Search submissions", placeholder: "Title or tutor" }} filters={[{ id: "type", label: "Type", value: type, onChange: setType, options: [{ value: "", label: "All types" }, { value: "Course", label: "Courses" }, { value: "Video", label: "Videos" }] }]} shown={rows.length} total={inTab.length} />
       <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        <DataTable caption="Content approvals" rows={rows} columns={columns} empty="No submissions at this stage." />
+        <DataTable caption={kind === "edits" ? "Edit reviews" : "Content approvals"} rows={rows} columns={columns} empty="No submissions at this stage." />
       </div>
 
       <Modal
@@ -244,13 +263,20 @@ export function ContentApprovals() {
         {deciding && (
           <div className="flex flex-col gap-4">
             {errors.form && <Alert tone="danger">{errors.form}</Alert>}
+            {isEdit(deciding) && (
+              <section aria-label="Changes in this edit" className="flex flex-col gap-2">
+                <h3 className="text-body-lg font-semibold text-ink">What changed</h3>
+                {deciding.minorEdit && <Alert tone="info">Minor edit: only the title, description or thumbnail changed, so it came straight to you without a Content Checker.</Alert>}
+                <ChangeSummary changes={deciding.changes} />
+              </section>
+            )}
             {deciding.recommendation ? (
               <div className="rounded-control border border-line p-3">
                 <p className="text-body-md">Checker recommendation: {recommendationBadge(deciding)}</p>
                 <p className="mt-1 text-body-md text-body">{deciding.checkerComments}</p>
               </div>
             ) : (
-              <p className="rounded-control border border-line p-3 text-body-md text-muted">{deciding.status === "WithChecker" ? `${checkerName(deciding.checkerId)} is still reviewing this. Deciding now ends that review.` : "No Content Checker has reviewed this yet."}</p>
+              !deciding.minorEdit && <p className="rounded-control border border-line p-3 text-body-md text-muted">{deciding.status === "WithChecker" ? `${checkerName(deciding.checkerId)} is still reviewing this. Deciding now ends that review.` : "No Content Checker has reviewed this yet."}</p>
             )}
             {reviewProgressOf(deciding) && (
               <details className="rounded-control border border-line p-3">
