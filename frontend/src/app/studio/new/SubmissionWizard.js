@@ -14,6 +14,7 @@ import { ThumbnailPicker } from "@/components/studio/ThumbnailPicker";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
 import { Stepper } from "@/components/ui/Stepper";
+import { cn } from "@/lib/cn";
 
 const STEPS = {
   Video: ["Video file", "Details", "Review and submit"],
@@ -46,20 +47,33 @@ export function SubmissionWizard() {
   const submissions = useSubmissions();
   const { user } = useSession();
 
-  // Load the draft once. After submitting, its status changes, but the wizard must stay mounted to show the result.
-  const [seed, setSeed] = useState(null);
+  // Load each draft once, keyed by its id: Next keeps this page alive between visits (cacheComponents), so opening a second
+  // item must never show the first one's data. After submitting, its status changes, but the wizard stays to show the result.
+  const [seed, setSeed] = useState({ id: null, value: null });
   const found = draftId ? submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId && ["Draft", "Rejected"].includes(s.status)) : null;
-  if (found && !seed) setSeed(fromDraft(found));
+  if (found && seed.id !== draftId) setSeed({ id: draftId, value: fromDraft(found) });
+  // A finished wizard ("Submitted for review") starts fresh the next time the page is opened.
+  const [round, setRound] = useState(0);
+  const restart = () => setRound((r) => r + 1);
 
   if (!ready) return null;
   if (draftId) {
-    if (!seed) {
-      return <EmptyState icon={FileVideo} title="Draft not found" description="Only your own drafts and returned content can be edited." action={<Button href="/studio">Back to dashboard</Button>} />;
+    if (seed.id !== draftId) {
+      const other = submissions.find((s) => s.id === draftId && s.tutorId === user.tutorId);
+      const inReview = other && ["Submitted", "WithChecker", "AwaitingAdmin"].includes(other.status);
+      return (
+        <EmptyState
+          icon={FileVideo}
+          title={inReview ? "These changes are being reviewed" : "Draft not found"}
+          description={inReview ? "You can edit them again once the review is finished. The published version stays live meanwhile." : "Only your own drafts and returned content can be edited."}
+          action={<Button href="/studio/content">Back to content</Button>}
+        />
+      );
     }
-    return <Wizard key={draftId} initial={seed} />;
+    return <Wizard key={`${draftId}-${round}`} initial={seed.value} onFinished={restart} />;
   }
   if (!type) return <CreateMenu />;
-  return <Wizard key={type} initial={blank(type)} />;
+  return <Wizard key={`${type}-${round}`} initial={blank(type)} onFinished={restart} />;
 }
 
 /** H01: choose what to create. */
@@ -85,7 +99,7 @@ function CreateMenu() {
   );
 }
 
-function Wizard({ initial }) {
+function Wizard({ initial, onFinished }) {
   const { user } = useSession();
   const [form, setForm] = useState(initial);
   const [step, setStep] = useState(0);
@@ -96,6 +110,12 @@ function Wizard({ initial }) {
   const [progress, setProgress] = useState(0);
   const [done, setDone] = useState(null);
   const [videoFile, setVideoFile] = useState(null); // the file chosen in this session, for thumbnail frames
+  // Once submitted, leaving the page resets the wizard, so the next visit starts clean instead of on the old result.
+  const finished = useRef(false);
+  useEffect(() => {
+    finished.current = Boolean(done);
+  }, [done]);
+  useEffect(() => () => finished.current && onFinished?.(), []); // eslint-disable-line react-hooks/exhaustive-deps
   const steps = STEPS[form.type];
   const categories = api.catalog.listCategories();
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -185,7 +205,7 @@ function Wizard({ initial }) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title={form.type === "Video" ? "Upload a video" : "Create a course"} description={form.revisionOf ? "Editing published content. It stays live while your changes are reviewed, and is updated once an administrator publishes them." : form.id ? "Editing a saved draft." : undefined} />
+      <PageHeader title={form.revisionOf || form.id ? (form.type === "Video" ? "Edit video" : "Edit course") : form.type === "Video" ? "Upload a video" : "Create a course"} description={form.revisionOf ? "Editing published content. It stays live while your changes are reviewed, and is updated once an administrator publishes them." : form.id ? "Editing a saved draft." : undefined} />
       {form.status === "Rejected" && (
         <Alert tone="warning" title="Returned with feedback" className="mb-4">
           {form.adminNote}
@@ -246,9 +266,15 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
             <span className="font-medium text-ink">{form.file.name}</span>
             <span className="text-muted">({(form.file.sizeBytes / 1048576).toFixed(1)} MB)</span>
           </span>
-          <Button variant="ghost" size="sm" onClick={onRemove}>
-            Remove
-          </Button>
+          <span className="flex items-center gap-1">
+            <label className={cn("inline-flex cursor-pointer items-center gap-1 rounded-control px-3 py-1.5 text-caption-md font-medium text-primary hover:bg-primary-soft", uploading && "pointer-events-none opacity-50")}>
+              Replace video
+              <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={uploading} aria-label="Replace the video file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            <Button variant="ghost" size="sm" onClick={onRemove} disabled={uploading}>
+              Remove
+            </Button>
+          </span>
         </div>
       ) : (
         <div>
@@ -271,6 +297,7 @@ function FileStep({ form, errors, uploading, progress, onFile, onRemove }) {
           {uploading && (api.uploads.mock ? <p className="mt-2 text-body-md text-muted">Uploading (mock)…</p> : <ProgressBar className="mt-3" value={progress} label={`Uploading… ${progress}%`} />)}
         </div>
       )}
+      {form.file && uploading && (api.uploads.mock ? <p className="text-body-md text-muted">Uploading (mock)…</p> : <ProgressBar value={progress} label={`Uploading the new video… ${progress}%`} />)}
       {errors.file && (
         <p className="text-caption-md font-medium text-danger-fg" role="alert">
           {errors.file}
@@ -294,7 +321,13 @@ function DetailsStep({ form, errors, set, categories, videoFile }) {
         options={[{ value: "", label: "Select a language" }, ...categories.map((c) => ({ value: c.id, label: c.name }))]}
         error={errors.categoryId}
       />
-      <ThumbnailPicker videoFile={form.type === "Video" ? videoFile : null} value={form.thumbnail} onChange={(thumbnail) => set({ thumbnail })} error={errors.thumbnail} />
+      <ThumbnailPicker
+        videoFile={form.type === "Video" ? videoFile : null}
+        sourceUpload={form.type === "Video" ? form.file : (form.sections ?? []).flatMap((s) => s.lessons ?? []).find((l) => l.file)?.file}
+        value={form.thumbnail}
+        onChange={(thumbnail) => set({ thumbnail })}
+        error={errors.thumbnail}
+      />
       {form.type === "Video" && <ChaptersField value={form.chapters ?? []} lengthSec={form.file?.durationSec ?? 0} onChange={(chapters) => set({ chapters })} />}
       {form.type === "Video" && <SubtitlesAndNotes form={form} errors={errors} set={set} />}
       {form.type === "Course" && (
@@ -476,7 +509,15 @@ function CurriculumStep({ sections, error, onChange, withFiles, uploading, progr
                     {lesson.file ? (
                       <span className="flex items-center gap-2 text-muted">
                         <FileVideo className="size-4 text-primary" aria-hidden="true" /> {lesson.file.name} ({(lesson.file.sizeBytes / 1048576).toFixed(1)} MB)
-                        <Button variant="ghost" size="sm" onClick={() => updateLesson(i, k, { file: null, durationSec: 0, subtitles: null })}>
+                        {uploading === `lesson-${i}-${k}` ? (
+                          <span className="text-caption-md">Uploading {progress}%…</span>
+                        ) : (
+                          <label className={cn("inline-flex cursor-pointer items-center rounded-control px-3 py-1.5 text-caption-md font-medium text-primary hover:bg-primary-soft", uploading && "pointer-events-none opacity-50")}>
+                            Replace video
+                            <input type="file" accept="video/mp4,video/webm" className="sr-only" disabled={Boolean(uploading)} aria-label={`Replace the video for lesson ${k + 1} of section ${i + 1}`} onChange={(e) => { onUpload(i, k, e.target.files?.[0]); e.target.value = ""; }} />
+                          </label>
+                        )}
+                        <Button variant="ghost" size="sm" disabled={Boolean(uploading)} onClick={() => updateLesson(i, k, { file: null, durationSec: 0, subtitles: null })}>
                           Remove video
                         </Button>
                       </span>

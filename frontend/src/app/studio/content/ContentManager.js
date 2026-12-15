@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
+import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { PreviewModal } from "@/components/watch/ContentPreview";
@@ -37,6 +37,11 @@ export function ContentManager() {
     setNotice(null);
     try {
       const revision = await api.review.revise(user.tutorId, s.id);
+      if (!["Draft", "Rejected"].includes(revision.status)) {
+        setNotice({ tone: "info", text: `Your changes to “${s.title}” are being reviewed. You can edit again once the review is finished.` });
+        setOpening(null);
+        return;
+      }
       router.push(`/studio/new?draft=${revision.id}`);
     } catch (error) {
       setNotice({ tone: "danger", text: error.message });
@@ -45,6 +50,8 @@ export function ContentManager() {
   };
 
   const canRemove = (s) => ["Draft", "Rejected", "Published"].includes(s.status);
+  // An edit of published content that is under review: the live item shows that instead of a second Edit.
+  const revisionInReview = (s) => mine.some((r) => r.revisionOf === s.id && ["Submitted", "WithChecker", "AwaitingAdmin"].includes(r.status));
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
@@ -114,7 +121,8 @@ export function ContentManager() {
                     {s.status === "Rejected" ? "Revise" : "Edit"}
                   </Button>
                 )}
-                {s.status === "Published" && (
+                {s.status === "Published" && revisionInReview(s) && <Badge tone="info">Changes in review</Badge>}
+                {s.status === "Published" && !revisionInReview(s) && (
                   <Button size="sm" variant="secondary" loading={opening === s.id} aria-label={`Edit ${s.title}`} onClick={() => edit(s)}>
                     Edit
                   </Button>
