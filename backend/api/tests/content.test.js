@@ -386,6 +386,18 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, again", submit: true }).expect(409);
   });
 
+  it("refuses a save that read an older state of the content (security review)", async () => {
+    const w = await world();
+    const draft = (await w.tutor.post("/content", await fill(w.tutor, video)).expect(201)).body.data;
+    const stale = await Content.findById(draft.id);
+    await w.tutor.put(`/content/${draft.id}`, { ...video, file: draft.file, title: "Submitted version", submit: true }).expect(200);
+    // A second save that had read the draft before the submit must not land.
+    stale.$where = { status: stale.status, updatedAt: stale.updatedAt };
+    stale.set({ title: "Overwritten", status: "Draft" });
+    await expect(stale.save()).rejects.toMatchObject({ name: "DocumentNotFoundError" });
+    expect(await Content.findById(draft.id)).toMatchObject({ title: "Submitted version", status: "Submitted" });
+  });
+
   it("existing lesson videos stay in a course edit; new lessons and renames are listed as changes", async () => {
     const w = await world();
     const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, course)), submit: true }).expect(201)).body.data;

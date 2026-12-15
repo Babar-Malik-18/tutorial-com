@@ -285,6 +285,9 @@ export function contentRouter({ config }) {
     if (original && input.submit && !changes.length) throw new ApiError(400, "VALIDATION_ERROR", "Nothing has changed yet. Make a change before submitting.");
     const minor = Boolean(original && isMinorEdit(changes));
     const c = existing ?? new Content({ type: input.type, ownerId: req.user._id, tutorId: req.user.tutorId ?? `t-${req.user._id}` });
+    // The write only lands on the state checked above: a save racing with another save, a submit or a withdraw gets a 409,
+    // so a version an Admin is deciding on can never be overwritten from a stale read (M3-FE-8, security review).
+    if (existing) c.$where = { status: existing.status, updatedAt: existing.updatedAt };
     c.tutorName = req.user.name;
     if (existing && existing.type !== input.type) throw new ApiError(400, "VALIDATION_ERROR", "The content type cannot change.");
     const isCourse = input.type === "Course";
@@ -309,7 +312,12 @@ export function contentRouter({ config }) {
       // a revised item starts a fresh review: earlier recommendation and feedback are cleared
       checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [],
     });
-    await c.save();
+    try {
+      await c.save();
+    } catch (err) {
+      if (err?.name === "DocumentNotFoundError") throw new ApiError(409, "INVALID_STATE", "This content changed while you were saving. Open it again and retry.");
+      throw err;
+    }
     if (input.submit) {
       await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
       await notify(await adminIds(), { category: "content", title: minor ? `Minor edit waiting for your decision: ${c.title}` : original ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
