@@ -296,8 +296,8 @@ const wired = {
       await request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } });
       await refresh.content();
     },
-    decide: async (submissionId, { decision, note, checkerId }) => {
-      await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } });
+    decide: async (submissionId, { decision, note, checkerId, submittedAt }) => {
+      await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId, submittedAt: submittedAt ?? undefined } });
       await refresh.content();
       await refresh.checkers();
       await httpCatalog.load();

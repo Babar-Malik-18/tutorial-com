@@ -124,7 +124,7 @@ export function ContentApprovals() {
     if (Object.keys(found).length) return;
     setBusy(true);
     try {
-      await api.review.decide(deciding.id, decision);
+      await api.review.decide(deciding.id, { ...decision, submittedAt: deciding.submittedAt });
       const outcome = { Publish: "was approved and published", Return: "was declined and sent back to the Tutor", Reassign: `was reassigned to ${checkerName(decision.checkerId)}` };
       setNotice({ tone: "success", text: `“${deciding.title}” ${outcome[decision.decision]}.` });
       setDeciding(null);

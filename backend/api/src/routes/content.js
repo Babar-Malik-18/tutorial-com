@@ -175,6 +175,8 @@ const decisionBody = z.object({
   decision: z.enum(["Publish", "Return", "Reassign"], "Choose a decision."),
   note: z.string().trim().max(REVIEW_COMMENT_MAX, `Keep the note under ${REVIEW_COMMENT_MAX} characters.`).optional(),
   checkerId: z.string().optional(),
+  // The version the Admin looked at (its submittedAt). If the Tutor withdrew and resubmitted meanwhile, the decision is refused.
+  submittedAt: z.string().optional(),
 });
 const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).optional() }).default({});
 
@@ -276,6 +278,7 @@ export function contentRouter({ config }) {
     }
     // An edit of published content (M3-FE-8): the video stays, and the list of changes goes to the reviewers (owner's decisions, 2026-12-15).
     const original = existing?.revisionOf ? await Content.findById(existing.revisionOf) : null;
+    if (existing?.revisionOf && original?.status !== "Published") throw new ApiError(409, "INVALID_STATE", "The published version of this content was removed, so these changes can no longer be applied.");
     const locked = lockedVideoError(original, input);
     if (locked) throw new ApiError(400, "VALIDATION_ERROR", locked, { [input.type === "Video" ? "file" : "sections"]: locked });
     const changes = original ? changesBetween(original.toObject(), input) : [];
@@ -357,9 +360,11 @@ export function contentRouter({ config }) {
       const c = await load(req.params.id);
       if (!isOwner(req.user, c)) throw forbidden("You can only withdraw your own changes.");
       if (!c.revisionOf || !DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "Only changes to published content that are still under review can be withdrawn.");
+      // Once a Checker has recommended, the review stands: withdrawing must not erase it before the Admin decides.
+      if (c.recommendation) throw new ApiError(409, "INVALID_STATE", "A Content Checker has already reviewed these changes. Wait for the administrator's decision.");
       const stage = c.status;
       const updated = await Content.findOneAndUpdate(
-        { _id: c._id, status: stage },
+        { _id: c._id, status: stage, recommendation: null },
         { status: "Draft", submittedAt: null, checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, assignedAt: null, urgent: false, reviewedLessons: [], adminNote: null, decidedAt: null, directDecision: false },
         { returnDocument: "after" },
       );
@@ -510,7 +515,9 @@ export function contentRouter({ config }) {
       const input = parse(decisionBody, req.body);
       const c = await load(req.params.id);
       if (!DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
+      if (input.submittedAt && input.submittedAt !== iso(c.submittedAt)) throw new ApiError(409, "INVALID_STATE", "The Tutor changed this submission after you opened it. Open it again to see the latest version.");
       const stage = c.status;
+      const version = c.submittedAt; // every update below is bound to the version that was checked here
       // Published without an Approve from a Checker: allowed for the Admin, and recorded as a direct decision.
       const direct = stage !== "AwaitingAdmin" || (input.decision === "Publish" && c.recommendation !== "Approve");
       const note = input.note ?? "";
@@ -518,9 +525,11 @@ export function contentRouter({ config }) {
       let patch;
       if (input.decision === "Publish") {
         const original = c.revisionOf ? await Content.findById(c.revisionOf) : null;
-        if (original && original.status === "Published") {
+        // An edit is never published on its own: without its live original it can only be returned.
+        if (c.revisionOf && original?.status !== "Published") throw new ApiError(409, "INVALID_STATE", "The published version of this content was removed, so these changes can't be published. Decline them instead.");
+        if (original) {
           // An approved edit: claim the revision once, apply it to the live original, and drop the copy.
-          const claimed = await Content.findOneAndDelete({ _id: c._id, status: stage });
+          const claimed = await Content.findOneAndDelete({ _id: c._id, status: stage, submittedAt: version });
           if (!claimed) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
           original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now, directDecision: direct });
           await original.save();
@@ -545,7 +554,7 @@ export function contentRouter({ config }) {
         await ensureRoom(next, c);
         patch = { status: "WithChecker", checkerId: next._id, assignedAt: now, reviewedLessons: [], recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
-      const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });
+      const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage, submittedAt: version }, patch, { returnDocument: "after" });
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
       if (input.decision !== "Reassign") {
         await recordActivity(req.user._id, `${input.decision === "Publish" ? "Published" : "Returned"} “${c.title}”${direct ? " (direct decision)" : ""}`);

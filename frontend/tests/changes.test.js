@@ -40,10 +40,23 @@ describe("what an edit changes", () => {
       "New section: null → Extras",
       "Lesson renamed: Basics · Intro → Basics · Welcome",
       "New lesson: null → Basics · Groupby",
-      "Lesson order: Previous order → Lessons were moved",
+      "Lesson order: Previous order → Lessons or sections were moved",
     ]);
     const removed = changesBetween(course, { ...course, sections: [{ ...section, lessons: [section.lessons[0]] }] });
     expect(removed.map((c) => c.label)).toEqual(["Lesson removed"]);
+  });
+
+  it("shows long text in full, names swapped files, and spots a lesson moved to another section (security review)", () => {
+    const long = `${"a".repeat(1500)} changed at the end`;
+    expect(changesBetween(video, { ...video, description: long })[0].after).toBe(long);
+    const withNotes = { ...video, notes: { uploadId: "n1", fileName: "notes.pdf" } };
+    expect(changesBetween(withNotes, { ...withNotes, notes: { uploadId: "n2", fileName: "notes.pdf" } })[0]).toMatchObject({ label: "Study notes", before: "notes.pdf", after: "notes.pdf (new file)" });
+    const [section] = course.sections;
+    const moved = { ...course, sections: [{ ...section, lessons: [section.lessons[0]] }, { id: "s2", title: "More", lessons: [section.lessons[1]] }] };
+    const original = { ...course, sections: [...course.sections, { id: "s2", title: "More", lessons: [] }] };
+    const found = changesBetween(original, moved);
+    expect(found.map((c) => c.label)).toEqual(["Lesson moved to another section", "Lesson order"]);
+    expect(isMinorEdit([...found, { field: "title" }])).toBe(false);
   });
 
   it("keeps the published video and the videos of existing lessons", () => {
@@ -77,6 +90,19 @@ describe("mock edits: minor edits, the lock and withdrawing", () => {
     await expect(review.withdraw("t-alan-smith", id)).rejects.toMatchObject({ code: "INVALID_STATE" });
     expect(await review.withdraw("t-alan-smith", copy.id)).toMatchObject({ status: "Draft", submittedAt: null });
     expect(review.getSubmission(id)).toMatchObject({ status: "Published", title: "Loops in Python" });
+  });
+
+  it("keeps a Checker's review, binds the decision to the version seen, and never publishes an edit without its original", async () => {
+    const id = await published();
+    const copy = await review.revise("t-alan-smith", id);
+    const saved = await review.saveSubmission("t-alan-smith", { ...copy, categoryId: "java" }, { submit: true });
+    await review.forwardToChecker(copy.id, "c-farah");
+    await review.submitRecommendation(copy.id, "c-farah", { recommendation: "Reject", comments: "The category is wrong for this." });
+    await expect(review.withdraw("t-alan-smith", copy.id)).rejects.toMatchObject({ code: "INVALID_STATE" });
+    await expect(review.decide(copy.id, { decision: "Publish", submittedAt: "2000-01-01T00:00:00.000Z" })).rejects.toMatchObject({ code: "INVALID_STATE" });
+    await review.decide(copy.id, { decision: "Return", note: "Keep the original category.", submittedAt: saved.submittedAt });
+    await review.remove({ id: "u-admin", roles: ["admin"] }, id, { reason: "Removed for the security review test." });
+    await expect(review.saveSubmission("t-alan-smith", { ...copy, title: "Loops, again" }, { submit: true })).rejects.toMatchObject({ code: "INVALID_STATE" });
   });
 
   it("refuses a new video file in an edit of a published video", async () => {

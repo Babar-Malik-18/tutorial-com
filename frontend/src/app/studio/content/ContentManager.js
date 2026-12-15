@@ -142,7 +142,7 @@ export function ContentManager() {
                   </Button>
                 )}
                 {s.status === "Published" && revisionInReview(s) && <Badge tone="info">Changes in review</Badge>}
-                {s.revisionOf && inReview(s) && (
+                {s.revisionOf && inReview(s) && !s.recommendation && (
                   <Button size="sm" variant="ghost" loading={opening === s.id} aria-label={`Withdraw the changes to ${s.title}`} onClick={() => withdraw(s)}>
                     Withdraw
                   </Button>

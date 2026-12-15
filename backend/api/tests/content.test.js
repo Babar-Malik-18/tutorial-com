@@ -362,6 +362,30 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     expect(applied).toMatchObject({ id: original.id, title: "Closures, explained", directDecision: true });
   });
 
+  it("keeps a Checker's review, binds the decision to the version seen, and never publishes an edit without its original (security review)", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", submit: true }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${rev.id}/recommendation`, { recommendation: "Reject", comments: "The category is wrong for this video." }).expect(200);
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(409); // the Checker's review is not erased
+
+    // A decision on an older version is refused.
+    const seen = (await w.admin.get(`/content/${rev.id}`).expect(200)).body.data;
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish", submittedAt: "2000-01-01T00:00:00.000Z" }).expect(409);
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "Keep the original category.", submittedAt: seen.submittedAt }).expect(200);
+
+    // With the original removed, the edit can't be resubmitted or published on its own.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, again", submit: true }).expect(200);
+    await w.admin.del(`/content/${original.id}`, { reason: "Removed for the security review test." }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish" }).expect(409);
+    expect((await Content.findById(rev.id)).status).toBe("AwaitingAdmin");
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "The original was removed, sorry." }).expect(200);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, again", submit: true }).expect(409);
+  });
+
   it("existing lesson videos stay in a course edit; new lessons and renames are listed as changes", async () => {
     const w = await world();
     const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, course)), submit: true }).expect(201)).body.data;

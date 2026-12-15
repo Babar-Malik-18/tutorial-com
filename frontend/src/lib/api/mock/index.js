@@ -552,6 +552,7 @@ export const review = {
     }
     // An edit of published content (M3-FE-8): the video stays, and the list of changes goes to the reviewers (owner's decisions, 2026-12-15).
     const original = existing?.revisionOf ? review.getSubmission(existing.revisionOf) : null;
+    if (existing?.revisionOf && original?.status !== "Published") throw new ApiError("INVALID_STATE", "The published version of this content was removed, so these changes can no longer be applied.");
     const locked = lockedVideoError(original, input);
     if (locked) throw new ApiError("VALIDATION_ERROR", locked, { [input.type === "Video" ? "file" : "sections"]: locked });
     const changes = original ? changesBetween(original, input) : [];
@@ -587,6 +588,7 @@ export const review = {
     const current = requireSubmission(submissionId);
     if (current.tutorId !== tutorId) throw new ApiError("FORBIDDEN", "You can only withdraw your own changes.");
     if (!current.revisionOf || !["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "Only changes to published content that are still under review can be withdrawn.");
+    if (current.recommendation) throw new ApiError("INVALID_STATE", "A Content Checker has already reviewed these changes. Wait for the administrator's decision.");
     patchSubmission(submissionId, { ...EMPTY_SUBMISSION, status: "Draft", submittedAt: null, directDecision: false });
     if (current.status === "WithChecker" && current.checkerId) notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The Tutor withdrew these changes.", href: "/checker/queue" });
     return review.getSubmission(submissionId);
@@ -689,6 +691,8 @@ export const review = {
     const current = requireSubmission(submissionId);
     // The Admin decides at any review stage (D3 as revised 2026-12-12); a decision without a Checker's Approve is "direct".
     if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
+    // Bound to the version the Admin looked at: a withdrawn and resubmitted edit must be opened again.
+    if (input.submittedAt && input.submittedAt !== current.submittedAt) throw new ApiError("INVALID_STATE", "The Tutor changed this submission after you opened it. Open it again to see the latest version.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
     if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId, current);
@@ -699,7 +703,9 @@ export const review = {
     }
     const tutorUser = tutorUserId(current.tutorId);
     const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
-    if (original?.status === "Published") {
+    // An edit is never published on its own: without its live original it can only be returned.
+    if (input.decision === "Publish" && current.revisionOf && original?.status !== "Published") throw new ApiError("INVALID_STATE", "The published version of this content was removed, so these changes can't be published. Decline them instead.");
+    if (original) {
       // An approved edit is applied to the live original, and the copy is dropped.
       patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt, directDecision });
       writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
