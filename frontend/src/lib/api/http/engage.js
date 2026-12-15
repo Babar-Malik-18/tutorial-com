@@ -151,11 +151,11 @@ export const httpEngage = {
         /* offline: the button shows the last known state */
       }
     },
-    async toggle(user, tutorId) {
+    async toggle(user, tutorId, { from = null } = {}) {
       requireUser(user);
       const mine = readKey(keys.follows(user.id), EMPTY);
       const following = !mine.includes(tutorId);
-      const result = await request(`/engage/follows/${enc(tutorId)}`, { method: "PUT", body: { following } });
+      const result = await request(`/engage/follows/${enc(tutorId)}`, { method: "PUT", body: { following, ...(following && from ? { from } : {}) } });
       putCache(keys.followers(tutorId), result.followers);
       putCache(keys.follows(user.id), result.following ? [tutorId, ...mine.filter((id) => id !== tutorId)] : mine.filter((id) => id !== tutorId));
     },

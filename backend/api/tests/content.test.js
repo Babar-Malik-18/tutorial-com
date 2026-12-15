@@ -198,6 +198,41 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await w.admin.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id });
   });
 
+  it("lets the Checker tick a course's lessons and the Admin mark work urgent (owner's request, 2026-12-15)", async () => {
+    const w = await world();
+    const twoLessons = { ...course, sections: [{ title: "Intro", lessons: [{ title: "Welcome" }, { title: "Setup" }] }] };
+    const sub = await submit(w, twoLessons);
+    expect(sub).toMatchObject({ urgent: false, reviewProgress: null });
+    await w.checker.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(403);
+    expect((await w.admin.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(200)).body.data.urgent).toBe(true);
+    await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    const assigned = (await w.admin.get(`/content/${sub.id}`)).body.data;
+    expect(assigned).toMatchObject({ urgent: true, reviewProgress: { reviewed: 0, total: 2 } });
+    expect(assigned.assignedAt).toBeTruthy();
+    const checker = await User.findOne({ email: "checker@example.com" });
+    expect((await Notification.find({ userId: checker._id })).map((n) => n.title)).toEqual(expect.arrayContaining([expect.stringMatching(/New content assigned/)]));
+
+    await w.checker2.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(403);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:9", reviewed: true }).expect(400);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(200);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(200); // ticking twice counts once
+    expect((await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:1", reviewed: true }).expect(200)).body.data.reviewProgress).toEqual({ reviewed: 2, total: 2 });
+    expect((await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:1", reviewed: false }).expect(200)).body.data.reviewedLessons).toEqual(["0:0"]);
+
+    // A reassigned review starts with no ticks; a decision clears the urgent flag.
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
+    expect((await w.admin.get(`/content/${sub.id}`)).body.data.reviewProgress).toEqual({ reviewed: 0, total: 2 });
+    const published = (await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish", note: "Fine." }).expect(200)).body.data;
+    expect(published.urgent).toBe(false);
+    await w.checker2.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(409);
+    await w.admin.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(409);
+
+    // A video has no lessons to tick.
+    const vid = await submit(w);
+    await w.admin.post(`/reviews/${vid.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.put(`/reviews/${vid.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(409);
+  });
+
   it("lists checkers for the admin only, and every review route needs sign-in and CSRF", async () => {
     const w = await world();
     expect((await w.admin.get("/reviews/checkers").expect(200)).body.data.items.map((c) => c.name).sort()).toEqual(["checker", "checker2"]);
@@ -264,8 +299,15 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     expect((await w.tutor.post(`/content/${original.id}/revise`).expect(200)).body.data.id).toBe(rev.id); // one open revision
     await w.tutor.post(`/content/${rev.id}/revise`).expect(409); // a revision is not itself revised
 
-    const edited = await fill(w.tutor, { ...video, title: "Closures, revised", description: "Updated examples and a new recording." });
-    await w.tutor.put(`/content/${rev.id}`, { ...edited, submit: true }).expect(200);
+    // The video itself cannot change in an edit (owner's decision, 2026-12-15); its details can.
+    const swapped = await fill(w.tutor, { ...video, title: "Closures, revised" });
+    expect((await w.tutor.put(`/content/${rev.id}`, { ...swapped, submit: true }).expect(400)).body.error.details.file).toMatch(/can't change/);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, submit: true }).expect(400); // nothing changed yet
+    const edited = { ...video, file: rev.file, title: "Closures, revised", description: "Updated examples and a new recording.", categoryId: "python" };
+    const saved = (await w.tutor.put(`/content/${rev.id}`, { ...edited, submit: true }).expect(200)).body.data;
+    expect(saved.minorEdit).toBe(false);
+    expect(saved.changes.map((c) => c.field)).toEqual(["title", "description", "categoryId"]);
+    expect(saved.changes[0]).toMatchObject({ label: "Title", before: video.title, after: "Closures, revised" });
     // Still the old version for learners while the edit is in review.
     expect((await request(app).get(`/api/v1/catalog/videos/${original.id}`).expect(200)).body.data.title).toBe(video.title);
     const [first] = (await w.admin.get("/content").expect(200)).body.data.items.filter((c) => c.revisionOf === original.id);
@@ -285,7 +327,7 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
     const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
     await review(w, original.id);
     const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
-    await w.tutor.put(`/content/${rev.id}`, { ...(await fill(w.tutor, { ...video, title: "A worse title" })), submit: true }).expect(200);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", title: "A worse title", submit: true }).expect(200);
     await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
     await w.checker.post(`/reviews/${rev.id}/recommendation`, { recommendation: "Reject", comments: "The new title is less clear than before." }).expect(200);
     await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "Keep the original title, it was clearer." }).expect(200);
@@ -294,5 +336,79 @@ describe("editing published content (M3-FE-8: edits go back to review, the live 
 
     const draft = (await w.tutor.post("/content", await fill(w.tutor, { ...video, title: "Just a draft" })).expect(201)).body.data;
     await w.tutor.post(`/content/${draft.id}/revise`).expect(409);
+  });
+
+  it("a minor edit goes straight to the Admin, and the Tutor can withdraw an edit under review (owner's requests, 2026-12-15)", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    const minor = (await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, explained", submit: true }).expect(200)).body.data;
+    expect(minor).toMatchObject({ status: "AwaitingAdmin", minorEdit: true, checkerId: null });
+    expect(await Notification.exists({ title: /Minor edit waiting for your decision/ })).not.toBeNull();
+    await w.tutor2.post(`/content/${rev.id}/withdraw`).expect(403);
+    await w.tutor.post(`/content/${original.id}/withdraw`).expect(409); // the live version is not an edit
+    expect((await w.tutor.post(`/content/${rev.id}/withdraw`).expect(200)).body.data).toMatchObject({ status: "Draft", submittedAt: null });
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(409); // already withdrawn
+
+    // A bigger edit goes to a Checker; withdrawing it tells the Checker.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", submit: true }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(200);
+    expect(await Notification.exists({ userId: w.checker.id, body: /withdrew these changes/ })).not.toBeNull();
+    // Admin publishing a minor edit is a direct decision and updates the live title.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, explained", submit: true }).expect(200);
+    const applied = (await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish" }).expect(200)).body.data;
+    expect(applied).toMatchObject({ id: original.id, title: "Closures, explained", directDecision: true });
+  });
+
+  it("keeps a Checker's review, binds the decision to the version seen, and never publishes an edit without its original (security review)", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, video)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, categoryId: "python", submit: true }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.post(`/reviews/${rev.id}/recommendation`, { recommendation: "Reject", comments: "The category is wrong for this video." }).expect(200);
+    await w.tutor.post(`/content/${rev.id}/withdraw`).expect(409); // the Checker's review is not erased
+
+    // A decision on an older version is refused.
+    const seen = (await w.admin.get(`/content/${rev.id}`).expect(200)).body.data;
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish", submittedAt: "2000-01-01T00:00:00.000Z" }).expect(409);
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "Keep the original category.", submittedAt: seen.submittedAt }).expect(200);
+
+    // With the original removed, the edit can't be resubmitted or published on its own.
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, again", submit: true }).expect(200);
+    await w.admin.del(`/content/${original.id}`, { reason: "Removed for the security review test." }).expect(200);
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Publish" }).expect(409);
+    expect((await Content.findById(rev.id)).status).toBe("AwaitingAdmin");
+    await w.admin.post(`/reviews/${rev.id}/decision`, { decision: "Return", note: "The original was removed, sorry." }).expect(200);
+    await w.tutor.put(`/content/${rev.id}`, { ...video, file: rev.file, title: "Closures, again", submit: true }).expect(409);
+  });
+
+  it("refuses a save that read an older state of the content (security review)", async () => {
+    const w = await world();
+    const draft = (await w.tutor.post("/content", await fill(w.tutor, video)).expect(201)).body.data;
+    const stale = await Content.findById(draft.id);
+    await w.tutor.put(`/content/${draft.id}`, { ...video, file: draft.file, title: "Submitted version", submit: true }).expect(200);
+    // A second save that had read the draft before the submit must not land.
+    stale.$where = { status: stale.status, updatedAt: stale.updatedAt };
+    stale.set({ title: "Overwritten", status: "Draft" });
+    await expect(stale.save()).rejects.toMatchObject({ name: "DocumentNotFoundError" });
+    expect(await Content.findById(draft.id)).toMatchObject({ title: "Submitted version", status: "Submitted" });
+  });
+
+  it("existing lesson videos stay in a course edit; new lessons and renames are listed as changes", async () => {
+    const w = await world();
+    const original = (await w.tutor.post("/content", { ...(await fill(w.tutor, course)), submit: true }).expect(201)).body.data;
+    await review(w, original.id);
+    const rev = (await w.tutor.post(`/content/${original.id}/revise`).expect(201)).body.data;
+    const [section] = rev.sections;
+    const swapped = await fill(w.tutor, { ...course, sections: [{ ...section, lessons: [{ ...section.lessons[0], file: undefined }] }] });
+    await w.tutor.put(`/content/${rev.id}`, { ...swapped, submit: true }).expect(400);
+    const grown = await fill(w.tutor, { ...course, sections: [{ ...section, lessons: [{ ...section.lessons[0], title: "Welcome aboard" }, { title: "Routing" }] }] });
+    const saved = (await w.tutor.put(`/content/${rev.id}`, { ...grown, submit: true }).expect(200)).body.data;
+    expect(saved).toMatchObject({ status: "Submitted", minorEdit: false });
+    expect(saved.changes.map((c) => c.label)).toEqual(["Lesson renamed", "New lesson"]);
   });
 });

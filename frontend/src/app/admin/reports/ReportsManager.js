@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { SEVERITY, opinionLabel, reasonLabel, severityLabel, workLabel } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextAreaField } from "@/components/ui/Field";
 import { Modal, Tabs } from "@/components/ui/interactive";
@@ -54,6 +55,7 @@ export function ReportsManager() {
     await load();
   };
   const items = (data?.items ?? []).filter((i) => tab === "all" || i.level === tab);
+  const { shown: pageItems, pager } = usePaged(items, 8, tab);
   const counts = { all: data?.items.length, ...(data?.counts ?? {}) };
 
   return (
@@ -76,8 +78,9 @@ export function ReportsManager() {
         ) : items.length === 0 ? (
           <EmptyState icon={Flag} title="Nothing to review" description={tab === "all" ? "No content has 5 or more new reports right now." : `No ${severityLabel(tab)?.label.toLowerCase()} reports right now.`} />
         ) : (
-          <ul className="flex flex-col gap-3" aria-label="Reported content">
-            {items.map((item) => {
+          <>
+          <ul data-paged className="flex scroll-mt-24 flex-col gap-3" aria-label="Reported content">
+            {pageItems.map((item) => {
               const level = severityLabel(item.level);
               return (
                 <li key={item.id}>
@@ -124,6 +127,8 @@ export function ReportsManager() {
               );
             })}
           </ul>
+          <Pagination {...pager} label="Report pages" className="mt-4" />
+          </>
         )}
       </div>
       <CaseModal key={openId ?? "none"} id={openId} actor={user} onClose={() => setOpenId(null)} onDone={done} />

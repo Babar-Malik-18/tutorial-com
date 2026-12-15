@@ -20,13 +20,13 @@ export function Pagination({ page, pageSize, total, onPage, label = "Pages", cla
         Showing <span className="font-semibold text-ink">{first}–{last}</span> of <span className="font-semibold text-ink">{total}</span>
       </p>
       <div className="flex items-center gap-2">
-        <button type="button" className={step} onClick={() => onPage(page - 1)} disabled={page === 0} aria-label="Previous page">
+        <button type="button" className={step} onClick={(e) => onPage(page - 1, e.currentTarget)} disabled={page === 0} aria-label="Previous page">
           <ChevronLeft className="size-4" aria-hidden="true" />
         </button>
         <span>
           Page {page + 1} of {pages}
         </span>
-        <button type="button" className={step} onClick={() => onPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page">
+        <button type="button" className={step} onClick={(e) => onPage(page + 1, e.currentTarget)} disabled={page >= pages - 1} aria-label="Next page">
           <ChevronRight className="size-4" aria-hidden="true" />
         </button>
       </div>
@@ -39,6 +39,21 @@ export function usePage(total, pageSize) {
   const [page, setPage] = useState(0);
   const last = Math.max(0, Math.ceil(total / pageSize) - 1);
   return [Math.min(page, last), setPage];
+}
+
+/**
+ * Pages any list (owner's request, 2026-12-15): `shown` is the current page; spread `pager` into <Pagination>. When
+ * `resetKey` changes (a tab or filter), it starts again at page one. Changing page scrolls the list's top into view.
+ */
+export function usePaged(items, pageSize, resetKey = null) {
+  const [state, setState] = useState({ key: resetKey, page: 0 });
+  const last = Math.max(0, Math.ceil(items.length / pageSize) - 1);
+  const page = Math.min(state.key === resetKey ? state.page : 0, last);
+  const onPage = (next, anchor) => {
+    setState({ key: resetKey, page: next });
+    anchor?.closest?.("[data-paged]")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  };
+  return { page, shown: items.slice(page * pageSize, page * pageSize + pageSize), pager: { page, pageSize, total: items.length, onPage } };
 }
 
 /**

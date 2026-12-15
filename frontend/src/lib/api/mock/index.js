@@ -1,3 +1,4 @@
+import { changesBetween, isMinorEdit, lockedVideoError } from "@/lib/changes";
 import { categories, courses, tutors } from "@/mocks/data/catalog";
 import { demoUsers } from "@/mocks/data/users";
 import { contentCheckers, submissions } from "@/mocks/data/review";
@@ -8,7 +9,7 @@ import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
 import { createStaffApi } from "./staff";
 import { createGovernanceApi } from "./governance";
-import { isManagedStaff } from "@/lib/governance";
+import { isManagedStaff, lessonKeysOf } from "@/lib/governance";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
@@ -24,7 +25,7 @@ const learningKey = (userId) => `tutorial-com:learning:${userId}`;
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
-const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null };
+const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [] };
 
 /* ───────────── Catalog (M8, M5-FE-1) ───────────── */
 
@@ -549,14 +550,24 @@ export const review = {
       const errors = validateSubmission(input);
       if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", "Fix the highlighted fields before submitting.", errors);
     }
+    // An edit of published content (M3-FE-8): the video stays, and the list of changes goes to the reviewers (owner's decisions, 2026-12-15).
+    const original = existing?.revisionOf ? review.getSubmission(existing.revisionOf) : null;
+    if (existing?.revisionOf && original?.status !== "Published") throw new ApiError("INVALID_STATE", "The published version of this content was removed, so these changes can no longer be applied.");
+    const locked = lockedVideoError(original, input);
+    if (locked) throw new ApiError("VALIDATION_ERROR", locked, { [input.type === "Video" ? "file" : "sections"]: locked });
+    const changes = original ? changesBetween(original, input) : [];
+    if (original && submit && !changes.length) throw new ApiError("VALIDATION_ERROR", "Nothing has changed yet. Make a change before submitting.");
+    const minorEdit = Boolean(original && isMinorEdit(changes));
     const record = {
       ...existing,
       ...input,
       ...EMPTY_SUBMISSION, // a revised item starts a fresh review: earlier recommendation and feedback are cleared
+      changes,
+      minorEdit,
       id: existing?.id ?? `sub-${Date.now().toString(36)}`,
       tutorId,
       title: input.title.trim(),
-      status: submit ? "Submitted" : "Draft",
+      status: submit ? (minorEdit ? "AwaitingAdmin" : "Submitted") : "Draft", // a minor edit needs no Checker
       submittedAt: submit ? new Date().toISOString() : null,
       durationSec: input.type === "Course" ? 0 : (input.file ? 600 : 0),
     };
@@ -567,9 +578,20 @@ export const review = {
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
       notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
-      notify(adminIds(), { category: "content", title: `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
+      notify(adminIds(), { category: "content", title: minorEdit ? `Minor edit waiting for your decision: ${record.title}` : original ? `Edit awaiting forwarding: ${record.title}` : `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
     }
     return record;
+  },
+  /** The Tutor withdraws an edit still under review back to a Draft (owner's request, 2026-12-15); the live version is untouched. */
+  async withdraw(tutorId, submissionId) {
+    await wait();
+    const current = requireSubmission(submissionId);
+    if (current.tutorId !== tutorId) throw new ApiError("FORBIDDEN", "You can only withdraw your own changes.");
+    if (!current.revisionOf || !["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "Only changes to published content that are still under review can be withdrawn.");
+    if (current.recommendation) throw new ApiError("INVALID_STATE", "A Content Checker has already reviewed these changes. Wait for the administrator's decision.");
+    patchSubmission(submissionId, { ...EMPTY_SUBMISSION, status: "Draft", submittedAt: null, directDecision: false });
+    if (current.status === "WithChecker" && current.checkerId) notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The Tutor withdrew these changes.", href: "/checker/queue" });
+    return review.getSubmission(submissionId);
   },
   /**
    * Remove content (M3-FE-6). A Tutor removes their own content that is a draft, returned or published; content
@@ -609,9 +631,27 @@ export const review = {
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
     governance.team.ensureRoom(checkerId, current);
-    patchSubmission(submissionId, { status: "WithChecker", checkerId });
+    patchSubmission(submissionId, { status: "WithChecker", checkerId, assignedAt: new Date().toISOString(), reviewedLessons: [] });
     notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
+  },
+  /** The assigned Checker ticks a course lesson as reviewed, or unticks it (owner's request, 2026-12-15). */
+  async markLesson(submissionId, checkerId, lesson, reviewed) {
+    await wait(80);
+    const current = requireSubmission(submissionId);
+    if (current.checkerId !== checkerId) throw new ApiError("FORBIDDEN", "Only the assigned Content Checker can review this submission.");
+    if (current.status !== "WithChecker" || current.type !== "Course") throw new ApiError("INVALID_STATE", "Only a course waiting for your review has lessons to tick.");
+    if (!lessonKeysOf(current).includes(lesson)) throw new ApiError("VALIDATION_ERROR", "That lesson is not part of this course.");
+    const rest = (current.reviewedLessons ?? []).filter((k) => k !== lesson);
+    patchSubmission(submissionId, { reviewedLessons: reviewed ? [...rest, lesson] : rest });
+  },
+  /** The Admin marks work urgent: it goes first in the Admin's and the Checker's queues (owner's request, 2026-12-15). */
+  async setUrgent(submissionId, urgent) {
+    await wait(80);
+    const current = requireSubmission(submissionId);
+    if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "Only content still under review can be marked urgent.");
+    patchSubmission(submissionId, { urgent: Boolean(urgent) });
+    if (urgent && current.status === "WithChecker" && current.checkerId) notify(current.checkerId, { category: "content", title: `Urgent review: ${current.title}`, body: "The administrator asked for this review first.", href: `/checker/review/${submissionId}` });
   },
   /** Assigned checker records a recommendation and comments, returning it to the admin (M3-FE-3, M3-FE-4). */
   async submitRecommendation(submissionId, checkerId, input) {
@@ -651,6 +691,8 @@ export const review = {
     const current = requireSubmission(submissionId);
     // The Admin decides at any review stage (D3 as revised 2026-12-12); a decision without a Checker's Approve is "direct".
     if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "This content is not waiting for a decision.");
+    // Bound to the version the Admin looked at: a withdrawn and resubmitted edit must be opened again.
+    if (input.submittedAt && input.submittedAt !== current.submittedAt) throw new ApiError("INVALID_STATE", "The Tutor changed this submission after you opened it. Open it again to see the latest version.");
     const errors = validateDecision(input, current, contentCheckers);
     if (Object.keys(errors).length) throw new ApiError("VALIDATION_ERROR", Object.values(errors)[0], errors);
     if (input.decision === "Reassign") governance.team.ensureRoom(input.checkerId, current);
@@ -661,7 +703,9 @@ export const review = {
     }
     const tutorUser = tutorUserId(current.tutorId);
     const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
-    if (original?.status === "Published") {
+    // An edit is never published on its own: without its live original it can only be returned.
+    if (input.decision === "Publish" && current.revisionOf && original?.status !== "Published") throw new ApiError("INVALID_STATE", "The published version of this content was removed, so these changes can't be published. Decline them instead.");
+    if (original) {
       // An approved edit is applied to the live original, and the copy is dropped.
       patchSubmission(original.id, { ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, current[k]])), adminNote: input.note?.trim() || null, decidedAt, directDecision });
       writeKey(CREATED_KEY, readKey(CREATED_KEY, EMPTY_LIST).filter((s) => s.id !== submissionId));
@@ -669,17 +713,17 @@ export const review = {
       return;
     }
     if (input.decision === "Publish") {
-      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt, directDecision });
+      patchSubmission(submissionId, { status: "Published", urgent: false, adminNote: input.note?.trim() || null, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
     }
     if (input.decision === "Return") {
       // Declined: the Admin's message, or else the Checker's remarks, is sent to the Tutor.
       const message = input.note?.trim() || (current.status === "AwaitingAdmin" ? current.checkerComments : "") || "";
-      patchSubmission(submissionId, { status: "Rejected", adminNote: message, decidedAt, directDecision });
+      patchSubmission(submissionId, { status: "Rejected", urgent: false, reviewedLessons: [], adminNote: message, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio" });
     }
     if (input.decision === "Reassign") {
-      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
+      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, assignedAt: decidedAt, reviewedLessons: [], recommendation: null, checkerComments: null, reviewedAt: null });
       notify(input.checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
     }
   },
@@ -828,7 +872,14 @@ export const users = {
     return reachCache.get(base);
   },
 };
-export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible });
+/** A Tutor's published course or video by id (where a follow came from), or null. */
+const tutorContent = (id, tutorId) => {
+  const course = catalog.getCourse(id);
+  if (course?.tutorId === tutorId) return { title: course.title, type: "Course" };
+  const video = publishedVideos().find((v) => v.id === id && v.tutorId === tutorId);
+  return video ? { title: video.title, type: "Video" } : null;
+};
+export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible, contentTitle: tutorContent });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { available: true, ...checkoutApi, ...finance.payments };
 
@@ -849,9 +900,10 @@ export const policy = {
 export const analytics = {
   // The demo records no views per day, so the range and item options change nothing here.
   async tutor(tutorId, _options) {
-    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
+    const gained = new Map(engage.follows.sources(tutorId).map((s) => [s.contentId, s.followers]));
+    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null, followersGained: gained.get(c.id) ?? 0 }));
     const sum = (key) => items.reduce((total, r) => total + r[key], 0);
-    return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
+    return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null, followersGained: sum("followersGained") } };
   },
 };
 

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { ChatMessage, Comment, Content, Enrollment, Like, ViewEvent, WatchProgress } from "../models/index.js";
+import { ChatMessage, Comment, Content, Enrollment, Follow, Like, ViewEvent, WatchProgress } from "../models/index.js";
 import { authenticate, requireRole } from "../lib/auth.js";
 import { handler, ok } from "../lib/http.js";
 import { ApiError } from "../lib/errors.js";
@@ -52,13 +52,15 @@ export function analyticsRouter({ config }) {
       if (contentId && !focus) throw new ApiError(404, "NOT_FOUND", "This content is not one of your published items.");
       const lessonOwner = new Map(items.flatMap((c) => lessonIdsOf(c).map((l) => [l, String(c._id)])));
 
-      const [likes, questions, commentsByLesson, enrollments, watched, viewDays] = await Promise.all([
+      const [likes, questions, commentsByLesson, enrollments, watched, viewDays, gained] = await Promise.all([
         countBy(Like, { courseId: { $in: ids } }, "courseId"),
         countBy(ChatMessage, { courseId: { $in: ids }, role: "user" }, "courseId"),
         countBy(Comment, { lessonId: { $in: [...lessonOwner.keys()] } }, "lessonId"),
         Enrollment.find({ courseId: { $in: items.filter((c) => c.type === "Course").map((c) => c._id) } }).select("courseId completedLessonIds").lean(),
         WatchProgress.aggregate([{ $match: { contentId: { $in: items.map((c) => c._id) } } }, { $group: { _id: "$contentId", sum: { $sum: "$fraction" }, n: { $sum: 1 } } }]),
         viewsByDay(req.user._id, { days, contentId: focus?._id ?? null }),
+        // Followers gained (owner's request, 2026-12-15): learners who followed the Tutor from this video or course.
+        countBy(Follow, { tutorId: req.user.tutorId, sourceContentId: { $in: ids } }, "sourceContentId"),
       ]);
       const watch = new Map(watched.map((w) => [String(w._id), w]));
       const percentOf = (w) => (w?.n ? Math.round((w.sum / w.n) * 100) : null); // null when nobody has watched yet, which is not 0%
@@ -68,7 +70,7 @@ export function analyticsRouter({ config }) {
       const rows = items.map((c) => {
         const id = String(c._id);
         const lessons = lessonIdsOf(c);
-        const row = { id, type: c.type, title: c.title, lessonCount: lessons.length, views: c.views ?? 0, averageWatchPercent: percentOf(watch.get(id)), likes: likes.get(id) ?? 0, comments: comments.get(id) ?? 0, askTutorQuestions: questions.get(id) ?? 0 };
+        const row = { id, type: c.type, title: c.title, lessonCount: lessons.length, views: c.views ?? 0, averageWatchPercent: percentOf(watch.get(id)), likes: likes.get(id) ?? 0, comments: comments.get(id) ?? 0, askTutorQuestions: questions.get(id) ?? 0, followersGained: gained.get(id) ?? 0 };
         if (c.type !== "Course") return row;
         const mine = enrollments.filter((e) => String(e.courseId) === id);
         const progress = mine.map((e) => (lessons.length ? lessons.filter((l) => e.completedLessonIds.includes(l)).length / lessons.length : 0));
@@ -87,7 +89,7 @@ export function analyticsRouter({ config }) {
         viewsByDay: viewDays,
         range: days,
         focus: focus ? String(focus._id) : null,
-        totals: { averageWatchPercent: percentOf(allWatch), published: rows.length, views: sum("views"), enrollments: sum("enrollments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions") },
+        totals: { averageWatchPercent: percentOf(allWatch), published: rows.length, views: sum("views"), enrollments: sum("enrollments"), completions: sum("completions"), likes: sum("likes"), comments: sum("comments"), askTutorQuestions: sum("askTutorQuestions"), followersGained: sum("followersGained") },
       });
     }),
   );

@@ -9,6 +9,7 @@ import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { lessonHref } from "@/lib/progress";
 import { InDevelopment } from "@/components/ui/InDevelopment";
 
@@ -18,6 +19,7 @@ export function StudentDashboard() {
   const recent = useStoredValue(api.engage.history.key(user.id), []).slice(0, 5);
 
   const rows = useEnrolledCourses(user.id).map(({ enrollment: e, course }) => ({ course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) }));
+  const { shown: rowPage, pager } = usePaged(rows, 6);
 
   const lessonsDone = rows.reduce((sum, r) => sum + r.progress.completed, 0);
   const lessonsTotal = rows.reduce((sum, r) => sum + r.progress.total, 0);
@@ -43,8 +45,8 @@ export function StudentDashboard() {
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="p-5 sm:p-6">
             <h2 className="mb-4 text-headline-sm">Course completion</h2>
-            <ul className="flex flex-col gap-5">
-              {rows.map(({ course, progress }) => (
+            <ul data-paged className="flex scroll-mt-24 flex-col gap-5">
+              {rowPage.map(({ course, progress }) => (
                 <li key={course.id}>
                   <div className="mb-1.5 flex justify-between gap-4 text-body-md">
                     <Link href={`/courses/${course.id}`} className="truncate font-medium text-ink hover:text-primary">
@@ -58,6 +60,7 @@ export function StudentDashboard() {
                 </li>
               ))}
             </ul>
+            <Pagination {...pager} label="Course pages" className="mt-4" />
           </Card>
           <Card className="self-start p-5 sm:p-6">
             <h2 className="text-headline-sm">Continue learning</h2>

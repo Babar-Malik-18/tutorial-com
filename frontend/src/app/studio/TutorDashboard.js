@@ -165,6 +165,7 @@ export function TutorDashboard() {
             { key: "likes", header: "Likes", render: (c) => cell(c.likes) },
             { key: "comments", header: "Comments", render: (c) => cell(c.comments) },
             { key: "questions", header: "AskTutor questions", render: (c) => cell(c.askTutorQuestions) },
+            { key: "followersGained", header: "Followers gained", render: (c) => cell(c.followersGained) },
           ]}
         />
       )}

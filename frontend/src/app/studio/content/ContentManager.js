@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { useSubmissions, useCatalog } from "@/lib/hooks";
 import { formatCount, formatDate, formatPrice } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Alert, PageHeader, StatusPill } from "@/components/ui/display";
+import { Alert, Badge, PageHeader, StatusPill } from "@/components/ui/display";
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { PreviewModal } from "@/components/watch/ContentPreview";
@@ -37,6 +37,11 @@ export function ContentManager() {
     setNotice(null);
     try {
       const revision = await api.review.revise(user.tutorId, s.id);
+      if (!["Draft", "Rejected"].includes(revision.status)) {
+        setNotice({ tone: "info", text: `Your changes to “${s.title}” are being reviewed. You can edit again once the review is finished.` });
+        setOpening(null);
+        return;
+      }
       router.push(`/studio/new?draft=${revision.id}`);
     } catch (error) {
       setNotice({ tone: "danger", text: error.message });
@@ -44,7 +49,24 @@ export function ContentManager() {
     }
   };
 
+  /** Pull an edit that is still under review back to a Draft (owner's request, 2026-12-15); the live version is untouched. */
+  const withdraw = async (s) => {
+    setOpening(s.id);
+    setNotice(null);
+    try {
+      await api.review.withdraw(user.tutorId, s.id);
+      setNotice({ tone: "success", text: `Your changes to “${s.title}” were withdrawn from review. They are saved as a draft: edit them again or delete the draft.` });
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+    } finally {
+      setOpening(null);
+    }
+  };
+  const inReview = (s) => ["Submitted", "WithChecker", "AwaitingAdmin"].includes(s.status);
+
   const canRemove = (s) => ["Draft", "Rejected", "Published"].includes(s.status);
+  // An edit of published content that is under review: the live item shows that instead of a second Edit.
+  const revisionInReview = (s) => mine.some((r) => r.revisionOf === s.id && ["Submitted", "WithChecker", "AwaitingAdmin"].includes(r.status));
   return (
     <div className="mx-auto max-w-7xl">
       <PageHeader
@@ -86,7 +108,7 @@ export function ContentManager() {
 
       <h2 className="mt-8 mb-1 text-headline-sm">Submissions</h2>
       <p className="mb-3 text-body-md text-muted">
-        Drafts and returned content can be edited. Published content can be edited too: your changes are reviewed before they replace the live version. Content under review can be edited once the review finishes.
+        Drafts and returned content can be edited. Published content can be edited too: your changes are reviewed before they replace the live version. The video itself can&apos;t be replaced in an edit, only its details. You can withdraw changes that are still in review.
       </p>
       <DataTable
         caption="Your submissions"
@@ -96,7 +118,12 @@ export function ContentManager() {
           {
             key: "title",
             header: "Title",
-            render: (s) => <SubmissionTitle submission={s} />,
+            render: (s) => (
+              <span className="flex flex-wrap items-center gap-2">
+                <SubmissionTitle submission={s} />
+                {s.revisionOf && <Badge tone="info">Edit</Badge>}
+              </span>
+            ),
           },
           { key: "type", header: "Type" },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
@@ -114,7 +141,13 @@ export function ContentManager() {
                     {s.status === "Rejected" ? "Revise" : "Edit"}
                   </Button>
                 )}
-                {s.status === "Published" && (
+                {s.status === "Published" && revisionInReview(s) && <Badge tone="info">Changes in review</Badge>}
+                {s.revisionOf && inReview(s) && !s.recommendation && (
+                  <Button size="sm" variant="ghost" loading={opening === s.id} aria-label={`Withdraw the changes to ${s.title}`} onClick={() => withdraw(s)}>
+                    Withdraw
+                  </Button>
+                )}
+                {s.status === "Published" && !revisionInReview(s) && (
                   <Button size="sm" variant="secondary" loading={opening === s.id} aria-label={`Edit ${s.title}`} onClick={() => edit(s)}>
                     Edit
                   </Button>

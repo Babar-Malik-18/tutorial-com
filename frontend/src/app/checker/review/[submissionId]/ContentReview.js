@@ -11,6 +11,9 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox, RadioCards, SelectField, TextAreaField } from "@/components/ui/Field";
 import { REVIEW_CRITERIA, REVIEW_CRITERIA_IDS } from "@/lib/reviewCriteria";
 import { ContentPreview } from "@/components/watch/ContentPreview";
+import { LessonChecklist } from "@/components/review/LessonChecklist";
+import { ChangeSummary } from "@/components/review/ChangeSummary";
+import { reviewProgressOf } from "@/lib/governance";
 import { Alert, Badge, Card, EmptyState, PageHeader, StatusPill } from "@/components/ui/display";
 
 const RECOMMENDATIONS = [
@@ -50,6 +53,8 @@ export function ContentReview({ submissionId }) {
   const tutor = api.catalog.getTutor(submission.tutorId) ?? (submission.tutorName ? { name: submission.tutorName } : null);
   const category = api.catalog.getCategory(submission.categoryId);
   const canReview = submission.status === "WithChecker";
+  const progress = reviewProgressOf(submission);
+  const lessonsLeft = progress ? progress.total - progress.reviewed : 0;
 
   const submit = async (event) => {
     event.preventDefault();
@@ -72,8 +77,25 @@ export function ContentReview({ submissionId }) {
   return (
     <div className="mx-auto max-w-5xl">
       {back}
-      <PageHeader title={submission.title} description={`${submission.type} submitted by ${tutor?.name ?? "Unknown tutor"} on ${formatDate(submission.submittedAt)}`} actions={<StatusPill status={submission.status} />} />
+      <PageHeader
+        title={submission.title}
+        description={`${submission.revisionOf ? `Edit of a published ${submission.type.toLowerCase()}` : submission.type} submitted by ${tutor?.name ?? "Unknown tutor"} on ${formatDate(submission.submittedAt)}`}
+        actions={
+          <span className="flex items-center gap-2">
+            {submission.revisionOf && <Badge tone="info">Edit review</Badge>}
+            {submission.urgent && <Badge tone="danger">Urgent</Badge>}
+            <StatusPill status={submission.status} />
+          </span>
+        }
+      />
 
+      {submission.revisionOf && (
+        <Card className="mb-6 p-5">
+          <h2 className="text-headline-sm">What changed</h2>
+          <p className="mt-1 mb-3 text-body-md text-muted">This content is already published. Review these changes; the video itself cannot change in an edit.</p>
+          <ChangeSummary changes={submission.changes} />
+        </Card>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <Card className="p-5">
           <ContentPreview submission={submission} />
@@ -92,6 +114,7 @@ export function ContentReview({ submissionId }) {
               </div>
             ))}
           </dl>
+          {submission.type === "Course" && <LessonChecklist submission={submission} checkerId={user.id} />}
         </Card>
 
         <Card className="p-5">
@@ -144,6 +167,11 @@ export function ContentReview({ submissionId }) {
                 onChange={(e) => setForm((f) => ({ ...f, comments: e.target.value }))}
                 error={errors.comments}
               />
+              {form.recommendation === "Approve" && lessonsLeft > 0 && (
+                <Alert tone="warning">
+                  {lessonsLeft} {lessonsLeft === 1 ? "lesson is" : "lessons are"} not ticked as reviewed yet. The administrator will see that you recommended approval before checking every lesson.
+                </Alert>
+              )}
               <Button type="submit" loading={busy}>
                 Send to administrator
               </Button>

@@ -169,9 +169,9 @@ paths:
   /engage/follows:
     get: { tags: [Engagement], summary: "The Tutors the user follows (M2-FE-8)", responses: { "200": { $ref: "#/components/responses/Ok" }, "401": { $ref: "#/components/responses/Unauthenticated" } } }
   /engage/followers:
-    get: { tags: [Engagement], summary: "The Tutor's own followers: total, last 28 days by day, newest 500 (private profiles unnamed)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+    get: { tags: [Engagement], summary: "The Tutor's own followers: total, last 28 days by day, where they followed from (bySource), newest 500 (private profiles unnamed)", responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/follows/{tutorId}:
-    put: { tags: [Engagement], summary: "Follow or unfollow a Tutor; followers hear about the Tutor's new content (M2-FE-8)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: No such Tutor } } }
+    put: { tags: [Engagement], summary: "Follow or unfollow a Tutor ({ following, from? }: the published content followed from); followers hear about the Tutor's new content (M2-FE-8)", parameters: [{ name: tutorId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: No such Tutor } } }
   /engage/comments/{commentId}:
     delete: { tags: [Engagement], summary: "Delete a comment and its replies (its author, the content's Tutor or an Admin)", parameters: [{ name: commentId, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /engage/playlists:
@@ -299,10 +299,18 @@ paths:
     get: { tags: [Review], summary: Checkers the Admin can assign (Admin), responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /reviews/{id}/assign:
     post: { tags: [Review], summary: Forward a submission to a Checker (Admin; M3-FE-2), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not in a state that can be assigned } } }
+  /reviews/{id}/lessons:
+    put: { tags: [Review], summary: "Tick a course lesson as reviewed, or untick it ({ lesson: 'section:lesson', reviewed }); assigned Checker only, while WithChecker", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Not a course waiting for this Checker } } }
+  /reviews/{id}/urgent:
+    put: { tags: [Review], summary: "Mark or unmark a submission under review as urgent (Admin); urgent items are first in the queues", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Not under review } } }
   /reviews/{id}/recommendation:
     post: { tags: [Review], summary: "Record Approve or Reject with comments (assigned Checker; M3-FE-3/4, decision D3)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /reviews/{id}/decision:
     post: { tags: [Review], summary: "Publish, Return or Reassign (Admin; M3-FE-5). Allowed while Submitted, WithChecker or AwaitingAdmin: a decision without or against a Checker Approve is a direct decision (D3 as revised 2026-12-12) and is marked directDecision.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not waiting for a decision } } }
+  /content/{id}/revise:
+    post: { tags: [Content], summary: "Edit published content (owner Tutor; M3-FE-8): returns the open edit or a new Draft copy. The video file and the videos of existing lessons cannot change (owner's decision, 2026-12-15). Saving an edit stores `changes` [{ field, label, kind, before, after }] and `minorEdit`; a minor edit (title, description or thumbnail only) is submitted straight to AwaitingAdmin. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "201": { $ref: "#/components/responses/Ok" }, "409": { description: Not published } } }
+  /content/{id}/withdraw:
+    post: { tags: [Content], summary: "Withdraw an edit that is still under review back to Draft (owner Tutor; owner's request, 2026-12-15). A Checker who had it is notified. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Not an edit under review } } }
   /tutor-applications:
     get: { tags: [Admin], summary: "Own applications, or all for an Admin", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post: { tags: [Admin], summary: Apply to become a Tutor (D4), responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }

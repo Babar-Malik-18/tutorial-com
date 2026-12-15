@@ -131,7 +131,7 @@ export function CourseDetail({ courseId }) {
             </p>
             {tutor.headline && <p className="text-body-md text-muted">{tutor.headline}</p>}
             <div className="mt-2">
-              <FollowButton tutorId={course.tutorId} tutorName={tutor.name} />
+              <FollowButton tutorId={course.tutorId} tutorName={tutor.name} fromContentId={course.id} />
             </div>
             {tutor.bio && <p className="mt-3 text-body-md text-body">{tutor.bio}</p>}
           </div>

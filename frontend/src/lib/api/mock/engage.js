@@ -18,6 +18,7 @@ const commentsKey = (lessonId) => `tutorial-com:comments:${lessonId}`;
 const playlistsKey = (userId) => `tutorial-com:playlists:${userId}`;
 const followsKey = (userId) => `tutorial-com:follows:${userId}`;
 const followedAtKey = (userId) => `tutorial-com:followed-at:${userId}`;
+const followFromKey = (userId) => `tutorial-com:follow-from:${userId}`; // tutorId → the content followed from
 const DAY_MS = 24 * 60 * 60 * 1000;
 const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -26,7 +27,7 @@ function requireUser(user) {
   if (!user?.id) throw new ApiError("UNAUTHENTICATED", "Sign in first.");
 }
 
-export function createEngageApi({ allUsers, isPrivate = () => false }) {
+export function createEngageApi({ allUsers, isPrivate = () => false, contentTitle = () => null }) {
   const history = {
     key: historyKey,
     list: (userId) => (userId ? readKey(historyKey(userId), EMPTY) : EMPTY),
@@ -171,13 +172,14 @@ export function createEngageApi({ allUsers, isPrivate = () => false }) {
     list: (userId) => (userId ? readKey(followsKey(userId), EMPTY) : EMPTY),
     count: (tutorId) => allUsers().filter((u) => readKey(followsKey(u.id), EMPTY).includes(tutorId)).length,
     load: async () => {},
-    async toggle(user, tutorId) {
+    async toggle(user, tutorId, { from = null } = {}) {
       await wait();
       requireUser(user);
       if (user.tutorId === tutorId) throw new ApiError("VALIDATION_ERROR", "You can't follow yourself.");
       const mine = follows.list(user.id);
       writeKey(followsKey(user.id), mine.includes(tutorId) ? mine.filter((id) => id !== tutorId) : [tutorId, ...mine]);
       writeKey(followedAtKey(user.id), { ...readKey(followedAtKey(user.id), {}), [tutorId]: new Date().toISOString() });
+      if (!mine.includes(tutorId)) writeKey(followFromKey(user.id), { ...readKey(followFromKey(user.id), {}), [tutorId]: from && contentTitle(from, tutorId) ? from : null });
     },
     /**
      * A Tutor's own followers (owner's request, 2026-12-15), like a channel's subscriber list: the total, the last 28 days
@@ -193,7 +195,22 @@ export function createEngageApi({ allUsers, isPrivate = () => false }) {
           return { id: hidden ? null : u.id, name: hidden ? "Private learner" : u.name, private: hidden, at: readKey(followedAtKey(u.id), {})[user.tutorId] ?? null };
         })
         .sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? "")));
-      return { total: items.length, ...followersByDay(items), items };
+      return { total: items.length, ...followersByDay(items), bySource: follows.sources(user.tutorId), items };
+    },
+    /** Where a Tutor's followers came from: [{ contentId, title, type, followers }], most first; contentId null = the profile. */
+    sources(tutorId) {
+      const counts = new Map();
+      for (const u of allUsers()) {
+        if (!follows.list(u.id).includes(tutorId)) continue;
+        const from = readKey(followFromKey(u.id), {})[tutorId] ?? null;
+        counts.set(from, (counts.get(from) ?? 0) + 1);
+      }
+      return [...counts]
+        .map(([contentId, n]) => {
+          const found = contentId ? contentTitle(contentId, tutorId) : null;
+          return { contentId: found ? contentId : null, title: found?.title ?? null, type: found?.type ?? null, followers: n };
+        })
+        .sort((a, b) => b.followers - a.followers);
     },
   };
 

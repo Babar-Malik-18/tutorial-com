@@ -66,7 +66,7 @@ export function SaveDialog({ open, onClose, user, lists, item }) {
         </Button>
       }
     >
-      <fieldset className="flex flex-col gap-3">
+      <fieldset className="flex max-h-72 flex-col gap-3 overflow-y-auto pe-1">
         <legend className="sr-only">Your playlists</legend>
         {lists.map((list) => {
           const saved = list.items.some((i) => i.lessonId === item.lessonId);

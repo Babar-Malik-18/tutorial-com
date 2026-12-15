@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card, PageHeader } from "@/components/ui/display";
 import { Modal } from "@/components/ui/interactive";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { playlistItemHref } from "@/components/watch/PlaylistQueue";
 import { Pencil, Play, Trash2 } from "lucide-react";
 
@@ -96,19 +97,7 @@ export function Playlists() {
                 Nothing saved here yet. Use “Save” on a lesson to add it.
               </Alert>
             ) : (
-              <ul className="mt-3 divide-y divide-line">
-                {list.items.map((item) => (
-                  <li key={item.lessonId} className="flex items-center justify-between gap-3 py-2">
-                    <Link href={playlistItemHref(list.id, item)} className="text-body-md">
-                      <span className="font-medium text-primary hover:underline">{item.lessonTitle}</span>
-                      <span className="block text-caption-md text-muted">{item.courseTitle}</span>
-                    </Link>
-                    <Button size="sm" variant="ghost" aria-label={`Remove ${item.lessonTitle} from ${list.name}`} onClick={() => api.engage.playlists.removeItem(user, list.id, item.lessonId)}>
-                      Remove
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+              <PlaylistItems list={list} user={user} />
             )}
           </Card>
         ))}
@@ -141,6 +130,29 @@ export function Playlists() {
           </Alert>
         )}
       </Modal>
+    </div>
+  );
+}
+
+/** One playlist's saved lessons, 10 per page. */
+function PlaylistItems({ list, user }) {
+  const { shown, pager } = usePaged(list.items, 10);
+  return (
+    <div data-paged className="scroll-mt-24">
+      <ul className="mt-3 divide-y divide-line">
+        {shown.map((item) => (
+          <li key={item.lessonId} className="flex items-center justify-between gap-3 py-2">
+            <Link href={playlistItemHref(list.id, item)} className="text-body-md">
+              <span className="font-medium text-primary hover:underline">{item.lessonTitle}</span>
+              <span className="block text-caption-md text-muted">{item.courseTitle}</span>
+            </Link>
+            <Button size="sm" variant="ghost" aria-label={`Remove ${item.lessonTitle} from ${list.name}`} onClick={() => api.engage.playlists.removeItem(user, list.id, item.lessonId)}>
+              Remove
+            </Button>
+          </li>
+        ))}
+      </ul>
+      <Pagination {...pager} label={`${list.name} pages`} className="mt-2" />
     </div>
   );
 }

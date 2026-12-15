@@ -62,7 +62,7 @@ export function VideoPlayer({ videoId }) {
               <p className="text-body-md text-muted">
                 <TutorLink tutorId={found.tutorId} name={tutor?.name ?? "Tutorial.com Tutor"} />
               </p>
-              <FollowButton tutorId={found.tutorId} tutorName={tutor?.name} />
+              <FollowButton tutorId={found.tutorId} tutorName={tutor?.name} fromContentId={found.id} />
             </div>
             {found.description && <p className="mt-3 rounded-card bg-neutral-bg p-3 text-body-md whitespace-pre-line text-body">{found.description}</p>}
           </div>

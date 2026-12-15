@@ -86,6 +86,10 @@ const contentSchema = new Schema(
     // An edit of published content (M3-FE-8): a copy that goes through review while the original stays live.
     // Publishing it applies its changes to the original (same id, views, likes, comments and enrollments) and deletes the copy.
     revisionOf: { type: Schema.Types.ObjectId, ref: "Content", default: null, index: true },
+    // What the edit changes compared with the live version, and whether it is minor (title, description or thumbnail only),
+    // which goes straight to the Admin (owner's request, 2026-12-15). Recomputed on every save of the edit.
+    changes: { type: [Schema.Types.Mixed], default: [] },
+    minorEdit: { type: Boolean, default: false },
     subtitles: { type: Schema.Types.Mixed, default: null },
     notes: { type: Schema.Types.Mixed, default: null },
     durationSec: { type: Number, default: 0 },
@@ -100,6 +104,11 @@ const contentSchema = new Schema(
     recommendation: { type: String, enum: ["Approve", "Reject", null], default: null },
     checkerComments: { type: String, default: null },
     reviewedAt: { type: Date, default: null },
+    // Review queue (owner's request, 2026-12-15): when it reached the current Checker, the Admin's urgent flag, and the
+    // lessons of a course the Checker has ticked as reviewed (by position "section:lesson"; content can't change under review).
+    assignedAt: { type: Date, default: null },
+    urgent: { type: Boolean, default: false },
+    reviewedLessons: { type: [String], default: [] },
     adminNote: { type: String, default: null },
     decidedAt: { type: Date, default: null },
     directDecision: { type: Boolean, default: false }, // the Admin decided without (or against) a Checker's Approve
@@ -417,6 +426,14 @@ courseReviewSchema.index({ userId: 1, courseId: 1 }, { unique: true });
 export const CourseReview = mongoose.models.CourseReview ?? mongoose.model("CourseReview", courseReviewSchema);
 
 /** A learner following a Tutor (owner's request, 2026-12-14; replaces the excluded Subscribe). Keyed by the Tutor's public id. */
-const followSchema = new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, tutorId: { type: String, required: true, index: true } }, { timestamps: true });
+const followSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    tutorId: { type: String, required: true, index: true },
+    // The published video or course the learner followed from (follower analytics, owner's request 2026-12-15); null from the profile.
+    sourceContentId: { type: String, default: null, index: true },
+  },
+  { timestamps: true },
+);
 followSchema.index({ userId: 1, tutorId: 1 }, { unique: true });
 export const Follow = mongoose.models.Follow ?? mongoose.model("Follow", followSchema);

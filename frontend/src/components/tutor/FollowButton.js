@@ -13,9 +13,10 @@ const NONE = [];
 /**
  * Follow a Tutor (M2-FE-8, owner's request 2026-12-14; replaces the excluded Subscribe). Followers hear about the Tutor's new
  * content. Signed-out visitors are sent to sign in; a Tutor never sees the button on their own content. `initialCount` is the
- * count the page already loaded (the profile); the button keeps it current after a click.
+ * count the page already loaded (the profile); the button keeps it current after a click. `fromContentId` is the video or course
+ * the button sits on, so the Tutor can see which content brought them followers (owner's request, 2026-12-15).
  */
-export function FollowButton({ tutorId, tutorName, initialCount = null, showCount = false, size = "sm", className }) {
+export function FollowButton({ tutorId, tutorName, fromContentId = null, initialCount = null, showCount = false, size = "sm", className }) {
   const { user } = useSession();
   const mine = useStoredValue(user ? api.engage.follows.key(user.id) : null, NONE);
   const stored = useStoredValue(api.engage.follows.countKey(tutorId), null);
@@ -42,7 +43,7 @@ export function FollowButton({ tutorId, tutorName, initialCount = null, showCoun
     setBusy(true);
     setError(null);
     try {
-      await api.engage.follows.toggle(user, tutorId);
+      await api.engage.follows.toggle(user, tutorId, { from: fromContentId });
     } catch (e) {
       setError(e.message);
     } finally {

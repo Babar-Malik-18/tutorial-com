@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Check, ImagePlus, LoaderCircle, X } from "lucide-react";
+import { Check, Film, ImagePlus, LoaderCircle, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { THUMBNAIL_TYPES, THUMBNAIL_UPLOAD_MAX_BYTES, canMakeThumbnails, captureFrames, imageToJpeg } from "@/lib/image";
 import { Button } from "@/components/ui/Button";
@@ -11,9 +11,27 @@ import { cn } from "@/lib/cn";
  * Thumbnail choice, like YouTube Studio (M3-FE-1): three frames taken from the video just chosen, or an uploaded picture.
  * The chosen image is saved straight away; `value` is `{ uploadId, url? }` (url only in the browser-only demo).
  */
-export function ThumbnailPicker({ videoFile = null, value, onChange, error }) {
+const SOURCE_MAX_BYTES = 300 * 1024 * 1024; // frames from an already uploaded video are read in the browser, so only up to this size
+
+export function ThumbnailPicker({ videoFile: chosenFile = null, sourceUpload = null, value, onChange, error }) {
   const id = useId();
   const supported = canMakeThumbnails();
+  // Editing (owner's report, 2026-12-15): no file was chosen in this visit, but the video is already uploaded. Its frames
+  // can be fetched on request (the Tutor's own file, signed in), so the thumbnail can still be a frame of the video.
+  const [fetched, setFetched] = useState({ uploadId: null, file: null, loading: false, error: null });
+  const canFetch = Boolean(supported && !chosenFile && sourceUpload?.uploadId && !api.uploads.mock && (sourceUpload.sizeBytes ?? 0) <= SOURCE_MAX_BYTES);
+  const videoFile = chosenFile ?? (fetched.uploadId === sourceUpload?.uploadId ? fetched.file : null);
+  const fetchFrames = async () => {
+    setFetched({ uploadId: null, file: null, loading: true, error: null });
+    try {
+      const res = await fetch(api.uploads.mediaUrl(sourceUpload.uploadId), { credentials: "include" });
+      if (!res.ok) throw new Error("The video could not be loaded.");
+      const blob = await res.blob();
+      setFetched({ uploadId: sourceUpload.uploadId, file: new File([blob], sourceUpload.name ?? "video", { type: blob.type || sourceUpload.mimeType || "video/mp4" }), loading: false, error: null });
+    } catch (e) {
+      setFetched({ uploadId: null, file: null, loading: false, error: `${e.message} You can still upload a picture.` });
+    }
+  };
   const [captured, setCaptured] = useState({ file: null, frames: [], error: null }); // frames belong to the file they came from
   const [saving, setSaving] = useState(null); // index of the frame being saved, or "custom"
   const [chosen, setChosen] = useState(null);
@@ -68,19 +86,25 @@ export function ThumbnailPicker({ videoFile = null, value, onChange, error }) {
   };
 
   const current = preview ?? api.uploads.thumbnailSrc({ thumbnail: value, status: "Draft" });
-  const message = problem ?? (videoFile && framesReady ? captured.error : null) ?? error;
+  const message = problem ?? fetched.error ?? (videoFile && framesReady ? captured.error : null) ?? error;
 
   return (
     <fieldset className="flex flex-col gap-3" aria-describedby={`${id}-hint`}>
       <legend className="text-body-md font-medium text-ink">Thumbnail</legend>
       <p id={`${id}-hint`} className="-mt-1 text-caption-md text-muted">
-        {videoFile ? "Pick a frame from your video or upload a picture. " : "Upload a picture. "}A 16:9 image looks best (1280×720); it is cropped to fit.
+        {videoFile || canFetch ? "Pick a frame from your video or upload a picture. " : "Upload a picture. "}A 16:9 image looks best (1280×720); it is cropped to fit.
       </p>
       {!supported ? (
         <p className="text-body-md text-muted">This browser cannot prepare thumbnails. Try a current version of Chrome, Edge or Firefox.</p>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {reading && [0, 1, 2].map((n) => <div key={n} className="flex aspect-video items-center justify-center rounded-thumb bg-neutral-bg"><LoaderCircle className="size-5 animate-spin text-muted" aria-label="Reading frames" /></div>)}
+          {canFetch && !videoFile && (
+            <button type="button" onClick={fetchFrames} disabled={fetched.loading || saving !== null} className="flex aspect-video flex-col items-center justify-center gap-1 rounded-thumb border-2 border-dashed border-line text-caption-md font-medium text-muted hover:border-primary hover:text-primary">
+              {fetched.loading ? <LoaderCircle className="size-5 animate-spin" aria-hidden="true" /> : <Film className="size-5" aria-hidden="true" />}
+              {fetched.loading ? "Reading the video…" : "Pick a frame from the video"}
+            </button>
+          )}
           {!reading &&
             frames.map((frame, i) => (
               <button

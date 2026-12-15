@@ -11,7 +11,8 @@ import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display"
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { MyWarnings } from "./MyWarnings";
-import { CHECKER_LIMIT, reviewWeight } from "@/lib/governance";
+import { changeHeadline } from "@/components/review/ChangeSummary";
+import { CHECKER_LIMIT, queueOrder, reviewProgressOf, reviewWeight, waitingSince } from "@/lib/governance";
 
 /** The signed-in Checker's submissions: the queue (waiting for them) and what they have reviewed. */
 function useMyReviews() {
@@ -19,18 +20,39 @@ function useMyReviews() {
   const mine = useSubmissions().filter((s) => s.checkerId === user.id);
   return {
     mine,
-    queue: mine.filter((s) => s.status === "WithChecker"),
+    // Urgent first, then what has waited longest (owner's request, 2026-12-15).
+    queue: mine.filter((s) => s.status === "WithChecker").toSorted(queueOrder),
+    // Edits of published content are listed apart from new content (owner's request, 2026-12-15).
+    newQueue: mine.filter((s) => s.status === "WithChecker" && !s.revisionOf).toSorted(queueOrder),
+    editQueue: mine.filter((s) => s.status === "WithChecker" && s.revisionOf).toSorted(queueOrder),
     sentToAdmin: mine.filter((s) => s.status === "AwaitingAdmin"),
     reviewed: mine.filter((s) => s.recommendation),
   };
 }
 
 const queueColumns = [
-  { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
-  { key: "type", header: "Type" },
+  {
+    key: "title",
+    header: "Title",
+    render: (s) => (
+      <span className="flex flex-wrap items-center gap-2">
+        <SubmissionTitle submission={s} />
+        {s.revisionOf && <Badge tone="info">Edit</Badge>}
+        {s.urgent && <Badge tone="danger">Urgent</Badge>}
+      </span>
+    ),
+  },
+  {
+    key: "type",
+    header: "Type",
+    render: (s) => {
+      const progress = reviewProgressOf(s);
+      return progress ? `Course · ${progress.reviewed}/${progress.total} lessons` : s.type;
+    },
+  },
   { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
   { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
-  { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
+  { key: "waiting", header: "Assigned", render: (s) => formatDate(waitingSince(s)) },
   { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
   {
     key: "action",
@@ -42,6 +64,9 @@ const queueColumns = [
     ),
   },
 ];
+
+// The edit queue shows what changed instead of the language.
+const editColumns = queueColumns.map((c) => (c.key === "category" ? { key: "changes", header: "What changed", render: (s) => <span className="text-body">{changeHeadline(s.changes)}</span> } : c));
 
 const QUEUE_EMPTY = "Your queue is empty. New items appear when the administrator forwards content to you.";
 
@@ -77,11 +102,15 @@ export function CheckerDashboard() {
 
 /** Review queue (J02): everything forwarded to this Checker and not yet reviewed. M3-FE-3. */
 export function CheckerQueue() {
-  const { queue } = useMyReviews();
+  const { newQueue, editQueue } = useMyReviews();
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Review queue" description="Content the administrator forwarded to you. Open an item to check it against the review criteria and send your recommendation." />
-      <DataTable caption="Review queue" rows={queue} empty={QUEUE_EMPTY} columns={queueColumns} />
+      <PageHeader title="Review queue" description="Content the administrator forwarded to you, urgent items first and then the longest waiting. Open an item to check it against the review criteria and send your recommendation." />
+      <h2 className="mb-3 text-headline-sm">New content</h2>
+      <DataTable caption="New content to review" rows={newQueue} empty={QUEUE_EMPTY} columns={queueColumns} />
+      <h2 className="mt-8 mb-1 text-headline-sm">Edit reviews</h2>
+      <p className="mb-3 text-body-md text-muted">Changes to content that is already published. Open one to see exactly what changed.</p>
+      <DataTable caption="Edits to review" rows={editQueue} empty="No edits waiting for you." columns={editColumns} />
     </div>
   );
 }

@@ -269,6 +269,12 @@ const wired = {
       await refresh.content();
       return revision;
     },
+    /** Withdraw an edit that is still under review back to a Draft (owner's request, 2026-12-15). */
+    withdraw: async (_tutorId, id) => {
+      const draft = await request(`/content/${id}/withdraw`, { method: "POST", body: {} });
+      await refresh.content();
+      return draft;
+    },
     deleteDraft: async (_tutorId, id) => {
       await request(`/content/${id}`, { method: "DELETE", body: {} });
       await refresh.content();
@@ -278,12 +284,20 @@ const wired = {
       await refresh.content();
       await httpCatalog.load();
     },
+    markLesson: async (submissionId, _checkerId, lesson, reviewed) => {
+      await request(`/reviews/${submissionId}/lessons`, { method: "PUT", body: { lesson, reviewed } });
+      await refresh.content();
+    },
+    setUrgent: async (submissionId, urgent) => {
+      await request(`/reviews/${submissionId}/urgent`, { method: "PUT", body: { urgent } });
+      await refresh.content();
+    },
     submitRecommendation: async (submissionId, _checkerId, { recommendation, comments }) => {
       await request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } });
       await refresh.content();
     },
-    decide: async (submissionId, { decision, note, checkerId }) => {
-      await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId } });
+    decide: async (submissionId, { decision, note, checkerId, submittedAt }) => {
+      await request(`/reviews/${submissionId}/decision`, { method: "POST", body: { decision, note, checkerId, submittedAt: submittedAt ?? undefined } });
       await refresh.content();
       await refresh.checkers();
       await httpCatalog.load();
