@@ -278,6 +278,14 @@ const wired = {
       await refresh.content();
       await httpCatalog.load();
     },
+    markLesson: async (submissionId, _checkerId, lesson, reviewed) => {
+      await request(`/reviews/${submissionId}/lessons`, { method: "PUT", body: { lesson, reviewed } });
+      await refresh.content();
+    },
+    setUrgent: async (submissionId, urgent) => {
+      await request(`/reviews/${submissionId}/urgent`, { method: "PUT", body: { urgent } });
+      await refresh.content();
+    },
     submitRecommendation: async (submissionId, _checkerId, { recommendation, comments }) => {
       await request(`/reviews/${submissionId}/recommendation`, { method: "POST", body: { recommendation, comments } });
       await refresh.content();

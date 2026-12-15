@@ -148,7 +148,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
                 <h1 className="mt-1 text-headline-md">{lesson.title}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-3">
                   <p className="text-body-md text-muted">{tutorName}</p>
-                  <FollowButton tutorId={course.tutorId} tutorName={tutorName} />
+                  <FollowButton tutorId={course.tutorId} tutorName={tutorName} fromContentId={course.id} />
                 </div>
               </div>
               {enrollment && (

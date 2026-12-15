@@ -285,6 +285,18 @@ export function learningRouter({ config }) {
         Follow.find({ tutorId: req.user.tutorId }).sort({ createdAt: -1 }).limit(500),
       ]);
       const people = new Map((await User.find({ _id: { $in: rows.map((r) => r.userId) } }).select("name privacy")).map((u) => [String(u._id), u]));
+      // Where followers came from (owner's request, 2026-12-15): the video or course they followed from, or the profile.
+      const sources = await Follow.aggregate([{ $match: { tutorId: req.user.tutorId } }, { $group: { _id: "$sourceContentId", n: { $sum: 1 } } }]);
+      const titled = new Map((await Content.find({ _id: { $in: sources.map((s) => s._id).filter((id) => id && isId(id)) } }).select("title type")).map((c) => [String(c._id), c]));
+      const bySource = sources
+        .map((s) => ({ contentId: titled.has(s._id) ? s._id : null, title: titled.get(s._id)?.title ?? null, type: titled.get(s._id)?.type ?? null, followers: s.n }))
+        .reduce((list, s) => {
+          const same = list.find((x) => x.contentId === s.contentId);
+          if (same) same.followers += s.followers;
+          else list.push(s);
+          return list;
+        }, [])
+        .sort((a, b) => b.followers - a.followers);
       const byDay = new Map();
       for (const f of recent) byDay.set(f.createdAt.toISOString().slice(0, 10), (byDay.get(f.createdAt.toISOString().slice(0, 10)) ?? 0) + 1);
       const days = [...Array(28)].map((_, i) => new Date(since.getTime() + (i + 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
@@ -292,6 +304,7 @@ export function learningRouter({ config }) {
         total,
         last28Days: recent.length,
         byDay: days.map((day) => ({ day, followers: byDay.get(day) ?? 0 })),
+        bySource,
         items: rows
           .filter((r) => people.has(String(r.userId)))
           .map((r) => {
@@ -307,13 +320,15 @@ export function learningRouter({ config }) {
     "/engage/follows/:tutorId",
     requireCsrf,
     handler(async (req, res) => {
-      const { following } = parse(z.object({ following: z.boolean() }), req.body);
+      const { following, from } = parse(z.object({ following: z.boolean(), from: z.string().max(100).nullish() }), req.body);
       const tutor = await User.findOne({ tutorId: String(req.params.tutorId).slice(0, 100), roles: "tutor" }).select("_id tutorId name");
       if (!tutor) throw new ApiError(404, "NOT_FOUND", "That tutor could not be found.");
       if (String(tutor._id) === String(req.user._id)) throw new ApiError(400, "VALIDATION_ERROR", "You can't follow yourself.");
       const key = { userId: req.user._id, tutorId: tutor.tutorId };
       if (following) {
-        const created = await Follow.updateOne(key, { $setOnInsert: key }, { upsert: true });
+        // Only the Tutor's own published content counts as where a follow came from; anything else is "from the profile".
+        const source = from && isId(from) ? await Content.exists({ _id: from, tutorId: tutor.tutorId, status: "Published" }) : null;
+        const created = await Follow.updateOne(key, { $setOnInsert: { ...key, sourceContentId: source ? String(source._id) : null } }, { upsert: true });
         if (created.upsertedCount) await notify(tutor._id, { category: "account", title: `${req.user.name} started following you` });
       } else await Follow.deleteOne(key);
       ok(res, { following, followers: await Follow.countDocuments({ tutorId: tutor.tutorId }) });

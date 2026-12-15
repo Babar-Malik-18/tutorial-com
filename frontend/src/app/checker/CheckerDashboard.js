@@ -11,7 +11,7 @@ import { Badge, KpiCard, PageHeader, StatusPill } from "@/components/ui/display"
 import { DataTable } from "@/components/ui/Table";
 import { SubmissionTitle } from "@/components/studio/SubmissionTitle";
 import { MyWarnings } from "./MyWarnings";
-import { CHECKER_LIMIT, reviewWeight } from "@/lib/governance";
+import { CHECKER_LIMIT, queueOrder, reviewProgressOf, reviewWeight, waitingSince } from "@/lib/governance";
 
 /** The signed-in Checker's submissions: the queue (waiting for them) and what they have reviewed. */
 function useMyReviews() {
@@ -19,18 +19,35 @@ function useMyReviews() {
   const mine = useSubmissions().filter((s) => s.checkerId === user.id);
   return {
     mine,
-    queue: mine.filter((s) => s.status === "WithChecker"),
+    // Urgent first, then what has waited longest (owner's request, 2026-12-15).
+    queue: mine.filter((s) => s.status === "WithChecker").toSorted(queueOrder),
     sentToAdmin: mine.filter((s) => s.status === "AwaitingAdmin"),
     reviewed: mine.filter((s) => s.recommendation),
   };
 }
 
 const queueColumns = [
-  { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
-  { key: "type", header: "Type" },
+  {
+    key: "title",
+    header: "Title",
+    render: (s) => (
+      <span className="flex flex-wrap items-center gap-2">
+        <SubmissionTitle submission={s} />
+        {s.urgent && <Badge tone="danger">Urgent</Badge>}
+      </span>
+    ),
+  },
+  {
+    key: "type",
+    header: "Type",
+    render: (s) => {
+      const progress = reviewProgressOf(s);
+      return progress ? `Course · ${progress.reviewed}/${progress.total} lessons` : s.type;
+    },
+  },
   { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
   { key: "category", header: "Language", render: (s) => api.catalog.getCategory(s.categoryId)?.name },
-  { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
+  { key: "waiting", header: "Assigned", render: (s) => formatDate(waitingSince(s)) },
   { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
   {
     key: "action",
@@ -80,7 +97,7 @@ export function CheckerQueue() {
   const { queue } = useMyReviews();
   return (
     <div className="mx-auto max-w-7xl">
-      <PageHeader title="Review queue" description="Content the administrator forwarded to you. Open an item to check it against the review criteria and send your recommendation." />
+      <PageHeader title="Review queue" description="Content the administrator forwarded to you, urgent items first and then the longest waiting. Open an item to check it against the review criteria and send your recommendation." />
       <DataTable caption="Review queue" rows={queue} empty={QUEUE_EMPTY} columns={queueColumns} />
     </div>
   );

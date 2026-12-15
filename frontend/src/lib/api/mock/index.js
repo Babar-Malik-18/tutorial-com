@@ -8,7 +8,7 @@ import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
 import { createStaffApi } from "./staff";
 import { createGovernanceApi } from "./governance";
-import { isManagedStaff } from "@/lib/governance";
+import { isManagedStaff, lessonKeysOf } from "@/lib/governance";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
@@ -24,7 +24,7 @@ const learningKey = (userId) => `tutorial-com:learning:${userId}`;
 const EMPTY_LEARNING = Object.freeze({ enrollments: {}, payments: [] });
 const EMPTY_LIST = Object.freeze([]);
 const EMPTY_OBJECT = Object.freeze({});
-const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null };
+const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [] };
 
 /* ───────────── Catalog (M8, M5-FE-1) ───────────── */
 
@@ -609,9 +609,27 @@ export const review = {
     if (current.status !== "Submitted") throw new ApiError("INVALID_STATE", "Only newly submitted content can be forwarded.");
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
     governance.team.ensureRoom(checkerId, current);
-    patchSubmission(submissionId, { status: "WithChecker", checkerId });
+    patchSubmission(submissionId, { status: "WithChecker", checkerId, assignedAt: new Date().toISOString(), reviewedLessons: [] });
     notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
+  },
+  /** The assigned Checker ticks a course lesson as reviewed, or unticks it (owner's request, 2026-12-15). */
+  async markLesson(submissionId, checkerId, lesson, reviewed) {
+    await wait(80);
+    const current = requireSubmission(submissionId);
+    if (current.checkerId !== checkerId) throw new ApiError("FORBIDDEN", "Only the assigned Content Checker can review this submission.");
+    if (current.status !== "WithChecker" || current.type !== "Course") throw new ApiError("INVALID_STATE", "Only a course waiting for your review has lessons to tick.");
+    if (!lessonKeysOf(current).includes(lesson)) throw new ApiError("VALIDATION_ERROR", "That lesson is not part of this course.");
+    const rest = (current.reviewedLessons ?? []).filter((k) => k !== lesson);
+    patchSubmission(submissionId, { reviewedLessons: reviewed ? [...rest, lesson] : rest });
+  },
+  /** The Admin marks work urgent: it goes first in the Admin's and the Checker's queues (owner's request, 2026-12-15). */
+  async setUrgent(submissionId, urgent) {
+    await wait(80);
+    const current = requireSubmission(submissionId);
+    if (!["Submitted", "WithChecker", "AwaitingAdmin"].includes(current.status)) throw new ApiError("INVALID_STATE", "Only content still under review can be marked urgent.");
+    patchSubmission(submissionId, { urgent: Boolean(urgent) });
+    if (urgent && current.status === "WithChecker" && current.checkerId) notify(current.checkerId, { category: "content", title: `Urgent review: ${current.title}`, body: "The administrator asked for this review first.", href: `/checker/review/${submissionId}` });
   },
   /** Assigned checker records a recommendation and comments, returning it to the admin (M3-FE-3, M3-FE-4). */
   async submitRecommendation(submissionId, checkerId, input) {
@@ -669,17 +687,17 @@ export const review = {
       return;
     }
     if (input.decision === "Publish") {
-      patchSubmission(submissionId, { status: "Published", adminNote: input.note?.trim() || null, decidedAt, directDecision });
+      patchSubmission(submissionId, { status: "Published", urgent: false, adminNote: input.note?.trim() || null, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
     }
     if (input.decision === "Return") {
       // Declined: the Admin's message, or else the Checker's remarks, is sent to the Tutor.
       const message = input.note?.trim() || (current.status === "AwaitingAdmin" ? current.checkerComments : "") || "";
-      patchSubmission(submissionId, { status: "Rejected", adminNote: message, decidedAt, directDecision });
+      patchSubmission(submissionId, { status: "Rejected", urgent: false, reviewedLessons: [], adminNote: message, decidedAt, directDecision });
       notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio" });
     }
     if (input.decision === "Reassign") {
-      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, recommendation: null, checkerComments: null, reviewedAt: null });
+      patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, assignedAt: decidedAt, reviewedLessons: [], recommendation: null, checkerComments: null, reviewedAt: null });
       notify(input.checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
     }
   },
@@ -828,7 +846,14 @@ export const users = {
     return reachCache.get(base);
   },
 };
-export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible });
+/** A Tutor's published course or video by id (where a follow came from), or null. */
+const tutorContent = (id, tutorId) => {
+  const course = catalog.getCourse(id);
+  if (course?.tutorId === tutorId) return { title: course.title, type: "Course" };
+  const video = publishedVideos().find((v) => v.id === id && v.tutorId === tutorId);
+  return video ? { title: video.title, type: "Video" } : null;
+};
+export const engage = createEngageApi({ allUsers, isPrivate: (id) => !account.settings.get(id).privacy.profileVisible, contentTitle: tutorContent });
 /** Student checkout plus the Admin and Tutor payment reads (M10-FE-1/2/7). */
 export const payments = { available: true, ...checkoutApi, ...finance.payments };
 
@@ -849,9 +874,10 @@ export const policy = {
 export const analytics = {
   // The demo records no views per day, so the range and item options change nothing here.
   async tutor(tutorId, _options) {
-    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null }));
+    const gained = new Map(engage.follows.sources(tutorId).map((s) => [s.contentId, s.followers]));
+    const items = catalog.listByTutor(tutorId).map((c) => ({ id: c.id, type: "Course", title: c.title, lessonCount: c.lessonCount, views: c.views, enrollments: c.enrolledCount, completions: null, averageProgress: null, likes: null, comments: null, askTutorQuestions: null, followersGained: gained.get(c.id) ?? 0 }));
     const sum = (key) => items.reduce((total, r) => total + r[key], 0);
-    return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null } };
+    return { items, totals: { published: items.length, views: sum("views"), enrollments: sum("enrollments"), completions: null, likes: null, comments: null, askTutorQuestions: null, followersGained: sum("followersGained") } };
   },
 };
 

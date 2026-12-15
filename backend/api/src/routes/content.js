@@ -46,7 +46,15 @@ export const submissionOf = (c) => ({
   removalReason: c.removalReason ?? null,
   removedByAdmin: Boolean(c.removedBy && String(c.removedBy) !== String(c.ownerId)),
   rating: c.type === "Course" ? { average: c.ratingAverage ?? 0, count: c.ratingCount ?? 0 } : null,
+  assignedAt: iso(c.assignedAt),
+  urgent: Boolean(c.urgent),
+  reviewedLessons: c.reviewedLessons ?? [],
+  // "4/9 lessons reviewed" for the Admin (owner's request, 2026-12-15); only for a course with a Checker.
+  reviewProgress: c.type === "Course" && c.checkerId ? { reviewed: (c.reviewedLessons ?? []).length, total: lessonKeys(c).length } : null,
 });
+
+/** Each lesson of a course by its position, "section:lesson". Under review the content cannot change, so positions are stable. */
+export const lessonKeys = (c) => (c.sections ?? []).flatMap((s, i) => (s?.lessons ?? []).map((_l, j) => `${i}:${j}`));
 
 /** Chapters inside a video or lesson (owner's request, 2026-12-14): at most 50, sorted, each a start second and a short title. */
 export const cleanChapters = (list, lengthSec = 0) => {
@@ -283,7 +291,7 @@ export function contentRouter({ config }) {
       status: input.submit ? "Submitted" : "Draft",
       submittedAt: input.submit ? new Date() : null,
       // a revised item starts a fresh review: earlier recommendation and feedback are cleared
-      checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null,
+      checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [],
     });
     await c.save();
     if (input.submit) {
@@ -380,11 +388,52 @@ export function contentRouter({ config }) {
       const checker = isId(checkerId) ? await User.findOne({ _id: checkerId, roles: "checker", staffRemovedAt: null }) : null;
       if (!checker) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.");
       await ensureRoom(checker, c);
-      Object.assign(c, { status: "WithChecker", checkerId: checker._id });
+      Object.assign(c, { status: "WithChecker", checkerId: checker._id, assignedAt: new Date(), reviewedLessons: [] });
       await c.save();
       await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
       await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
       await recordActivity(req.user._id, `Forwarded “${c.title}” to ${checker.name}`);
+      ok(res, submissionOf(c));
+    }),
+  );
+
+  /**
+   * Course review progress (owner's request, 2026-12-15): the assigned Checker ticks each lesson as they review it, and the
+   * Admin sees "4/9 lessons reviewed". Ticks are kept only while the course is with that Checker.
+   */
+  router.put(
+    "/reviews/:id/lessons",
+    checkerOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const { lesson, reviewed } = parse(z.object({ lesson: z.string().max(20), reviewed: z.boolean() }), req.body);
+      const c = await load(req.params.id);
+      if (String(c.checkerId) !== String(req.user._id)) throw forbidden("Only the assigned Content Checker can review this submission.");
+      if (c.status !== "WithChecker" || c.type !== "Course") throw new ApiError(409, "INVALID_STATE", "Only a course waiting for your review has lessons to tick.");
+      if (!lessonKeys(c).includes(lesson)) throw new ApiError(400, "VALIDATION_ERROR", "That lesson is not part of this course.");
+      const updated = await Content.findOneAndUpdate(
+        { _id: c._id, status: "WithChecker", checkerId: req.user._id },
+        reviewed ? { $addToSet: { reviewedLessons: lesson } } : { $pull: { reviewedLessons: lesson } },
+        { returnDocument: "after" },
+      );
+      if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
+      ok(res, submissionOf(updated));
+    }),
+  );
+
+  /** The Admin marks a submission urgent (owner's request, 2026-12-15): it goes to the top of the Admin's and the Checker's queues. */
+  router.put(
+    "/reviews/:id/urgent",
+    adminOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const { urgent } = parse(z.object({ urgent: z.boolean() }), req.body);
+      const c = await load(req.params.id);
+      if (!DECIDABLE.includes(c.status)) throw new ApiError(409, "INVALID_STATE", "Only content still under review can be marked urgent.");
+      c.urgent = urgent;
+      await c.save();
+      if (urgent && c.status === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Urgent review: ${c.title}`, body: "The administrator asked for this review first.", href: `/checker/review/${c._id}` });
+      await recordActivity(req.user._id, `${urgent ? "Marked" : "Unmarked"} “${c.title}” as urgent`);
       ok(res, submissionOf(c));
     }),
   );
@@ -443,20 +492,20 @@ export function contentRouter({ config }) {
           return ok(res, submissionOf(original));
         }
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
-        patch = { status: "Published", adminNote: note || null, decidedAt: now, publishedAt: now, directDecision: direct, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
+        patch = { status: "Published", urgent: false, adminNote: note || null, decidedAt: now, publishedAt: now, directDecision: direct, ...(c.type === "Course" ? { sections: withStableIds(c.sections, idsOf(c.sections)) } : {}) };
       } else if (input.decision === "Return") {
         // Declined (owner's decision, 2026-12-13): the Checker's remarks are sent to the Tutor as the reason, unless the
         // Admin writes their own message. Without a Checker review the Admin must write one.
         const checkerSays = stage === "AwaitingAdmin" && c.checkerComments ? c.checkerComments : "";
         if (note.length < REVIEW_COMMENT_MIN && !checkerSays) throw new ApiError(400, "VALIDATION_ERROR", `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).`, { note: `Tell the tutor what to change (at least ${REVIEW_COMMENT_MIN} characters).` });
         if (note && note.length < REVIEW_COMMENT_MIN) throw new ApiError(400, "VALIDATION_ERROR", `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.`, { note: `Write at least ${REVIEW_COMMENT_MIN} characters, or leave it empty to send the Checker's remarks.` });
-        patch = { status: "Rejected", adminNote: note || checkerSays, decidedAt: now, directDecision: direct };
+        patch = { status: "Rejected", urgent: false, reviewedLessons: [], adminNote: note || checkerSays, decidedAt: now, directDecision: direct };
       } else {
         const next = isId(input.checkerId) ? await User.findOne({ _id: input.checkerId, roles: "checker", staffRemovedAt: null }) : null;
         if (!next) throw new ApiError(400, "VALIDATION_ERROR", "Choose a Content Checker.", { checkerId: "Choose a Content Checker." });
         // The same Checker may be asked again (owner's decision, 2026-12-15), for example after the Tutor's changes.
         await ensureRoom(next, c);
-        patch = { status: "WithChecker", checkerId: next._id, recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
+        patch = { status: "WithChecker", checkerId: next._id, assignedAt: now, reviewedLessons: [], recommendation: null, checkerComments: null, reviewedAt: null, directDecision: false };
       }
       const updated = await Content.findOneAndUpdate({ _id: c._id, status: stage }, patch, { returnDocument: "after" });
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");

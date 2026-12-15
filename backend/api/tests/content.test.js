@@ -198,6 +198,41 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await w.admin.get(`/content/${sub.id}`)).body.data).toMatchObject({ status: "WithChecker", checkerId: w.checker2.id });
   });
 
+  it("lets the Checker tick a course's lessons and the Admin mark work urgent (owner's request, 2026-12-15)", async () => {
+    const w = await world();
+    const twoLessons = { ...course, sections: [{ title: "Intro", lessons: [{ title: "Welcome" }, { title: "Setup" }] }] };
+    const sub = await submit(w, twoLessons);
+    expect(sub).toMatchObject({ urgent: false, reviewProgress: null });
+    await w.checker.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(403);
+    expect((await w.admin.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(200)).body.data.urgent).toBe(true);
+    await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    const assigned = (await w.admin.get(`/content/${sub.id}`)).body.data;
+    expect(assigned).toMatchObject({ urgent: true, reviewProgress: { reviewed: 0, total: 2 } });
+    expect(assigned.assignedAt).toBeTruthy();
+    const checker = await User.findOne({ email: "checker@example.com" });
+    expect((await Notification.find({ userId: checker._id })).map((n) => n.title)).toEqual(expect.arrayContaining([expect.stringMatching(/New content assigned/)]));
+
+    await w.checker2.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(403);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:9", reviewed: true }).expect(400);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(200);
+    await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(200); // ticking twice counts once
+    expect((await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:1", reviewed: true }).expect(200)).body.data.reviewProgress).toEqual({ reviewed: 2, total: 2 });
+    expect((await w.checker.put(`/reviews/${sub.id}/lessons`, { lesson: "0:1", reviewed: false }).expect(200)).body.data.reviewedLessons).toEqual(["0:0"]);
+
+    // A reassigned review starts with no ticks; a decision clears the urgent flag.
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Reassign", checkerId: w.checker2.id }).expect(200);
+    expect((await w.admin.get(`/content/${sub.id}`)).body.data.reviewProgress).toEqual({ reviewed: 0, total: 2 });
+    const published = (await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish", note: "Fine." }).expect(200)).body.data;
+    expect(published.urgent).toBe(false);
+    await w.checker2.put(`/reviews/${sub.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(409);
+    await w.admin.put(`/reviews/${sub.id}/urgent`, { urgent: true }).expect(409);
+
+    // A video has no lessons to tick.
+    const vid = await submit(w);
+    await w.admin.post(`/reviews/${vid.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    await w.checker.put(`/reviews/${vid.id}/lessons`, { lesson: "0:0", reviewed: true }).expect(409);
+  });
+
   it("lists checkers for the admin only, and every review route needs sign-in and CSRF", async () => {
     const w = await world();
     expect((await w.admin.get("/reviews/checkers").expect(200)).body.data.items.map((c) => c.name).sort()).toEqual(["checker", "checker2"]);

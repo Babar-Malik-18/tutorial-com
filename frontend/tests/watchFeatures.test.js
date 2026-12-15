@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { engage, team } from "@/lib/api/mock";
+import { engage, review, team } from "@/lib/api/mock";
 import { writeKey } from "@/lib/storage/localStore";
-import { CHECKER_LIMIT, reviewWeight, workLabel } from "@/lib/governance";
+import { CHECKER_LIMIT, queueOrder, reviewProgressOf, reviewWeight, workLabel } from "@/lib/governance";
 import { chapterAt, chaptersToText, formatStamp, parseChapters } from "@/lib/chapters";
 import { continueWatching, recommendCourses } from "@/lib/recommend";
 import { threadComments } from "@/components/watch/Comments";
@@ -133,5 +133,47 @@ describe("owner's pass 5 (2026-12-15)", () => {
     expect(workLabel({ load: 3, courses: 1, videos: 1 })).toBe("3/5 · 1 course, 1 video");
     expect(() => team.ensureRoom("u-checker", course(7))).toThrow(/needs 5 of 5/);
     expect(() => team.ensureRoom("u-checker", { type: "Video" })).not.toThrow();
+  });
+});
+
+describe("review queue, lesson ticks and follower sources (2026-12-15)", () => {
+  it("orders queues urgent first, then oldest", () => {
+    const items = [
+      { id: "new", submittedAt: "2026-12-10" },
+      { id: "old", submittedAt: "2026-12-01" },
+      { id: "hot", submittedAt: "2026-12-12", urgent: true },
+      { id: "assigned", submittedAt: "2026-11-01", assignedAt: "2026-12-05" },
+    ];
+    expect(items.toSorted(queueOrder).map((i) => i.id)).toEqual(["hot", "old", "assigned", "new"]);
+  });
+
+  it("lets the assigned Checker tick course lessons, and the Admin mark work urgent", async () => {
+    expect(reviewProgressOf(review.getSubmission("sub-103"))).toEqual({ reviewed: 0, total: 2 });
+    await expect(review.markLesson("sub-103", "c-farah", "0:0", true)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(review.markLesson("sub-103", "u-checker", "0:5", true)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(review.markLesson("sub-104", "u-checker", "0:0", true)).rejects.toMatchObject({ code: "INVALID_STATE" }); // a video
+    await review.markLesson("sub-103", "u-checker", "0:1", true);
+    await review.markLesson("sub-103", "u-checker", "0:1", true);
+    expect(reviewProgressOf(review.getSubmission("sub-103"))).toEqual({ reviewed: 1, total: 2 });
+    await review.markLesson("sub-103", "u-checker", "0:1", false);
+    expect(review.getSubmission("sub-103").reviewedLessons).toEqual([]);
+
+    await review.setUrgent("sub-101", true);
+    expect(review.getSubmission("sub-101").urgent).toBe(true);
+    await expect(review.setUrgent("sub-107", true)).rejects.toMatchObject({ code: "INVALID_STATE" }); // already published
+    await review.forwardToChecker("sub-101", "c-farah");
+    expect(review.getSubmission("sub-101")).toMatchObject({ status: "WithChecker", urgent: true, reviewedLessons: [] });
+    expect(review.getSubmission("sub-101").assignedAt).toBeTruthy();
+  });
+
+  it("records which content a learner followed from", async () => {
+    await engage.follows.toggle({ id: "u-student", roles: ["student"] }, "t-alan-smith", { from: "complete-python-masterclass" });
+    await engage.follows.toggle({ id: "u-checker", roles: ["student", "checker"] }, "t-alan-smith", { from: "not-a-course" });
+    expect(engage.follows.sources("t-alan-smith")).toEqual([
+      { contentId: "complete-python-masterclass", title: "Complete Python Masterclass for Beginners", type: "Course", followers: 1 },
+      { contentId: null, title: null, type: null, followers: 1 },
+    ]);
+    const tutor = { id: "u-tutor", tutorId: "t-alan-smith", roles: ["student", "tutor"] };
+    expect((await engage.follows.mine(tutor)).bySource).toHaveLength(2);
   });
 });

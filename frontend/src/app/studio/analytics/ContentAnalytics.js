@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, BarChart3, CheckCircle2, Eye, Heart, MessageSquare, MessageSquareText, Timer, Users } from "lucide-react";
+import { ArrowLeft, BarChart3, CheckCircle2, Eye, Heart, MessageSquare, MessageSquareText, Timer, UserCheck, Users } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatCount } from "@/lib/format";
@@ -81,10 +81,11 @@ export function ContentAnalytics() {
           <p className="text-body-md text-muted">Views per day are recorded with the real server only; the demo does not record them.</p>
         )}
       </Card>
-      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {course && <KpiCard icon={Heart} label="Likes" value={show(item.likes)} />}
         {course && <KpiCard icon={MessageSquare} label="Comments" value={show(item.comments)} />}
         <KpiCard icon={MessageSquareText} label="AskTutor questions" value={show(item.askTutorQuestions)} hint="Questions learners asked about this content" />
+        <KpiCard icon={UserCheck} label="Followers gained" value={show(item.followersGained)} hint={`Learners who followed you from this ${course ? "course" : "video"}`} />
       </div>
       <p className="mt-6 text-caption-md text-muted">
         “—” means the figure is not recorded yet. <Link href="/studio/content" className="font-medium text-primary hover:underline">Manage your content</Link>

@@ -11,6 +11,17 @@ export const CHECKER_LIMIT = 5;
 export const lessonCountOf = (item) => (item?.sections ?? []).reduce((n, s) => n + (s?.lessons?.length ?? 0), 0);
 export const reviewWeight = (item) => (item?.type === "Course" ? Math.min(CHECKER_LIMIT, Math.max(1, lessonCountOf(item))) : 1);
 
+/** Each lesson of a course by its position, "section:lesson" (content can't change while it is under review). */
+export const lessonKeysOf = (item) => (item?.sections ?? []).flatMap((s, i) => (s?.lessons ?? []).map((_l, j) => `${i}:${j}`));
+/** "4/9 lessons reviewed" (owner's request, 2026-12-15): null for a video or a course without a Checker. */
+export function reviewProgressOf(item) {
+  if (item?.type !== "Course" || !item.checkerId) return null;
+  return item.reviewProgress ?? { reviewed: (item.reviewedLessons ?? []).length, total: lessonKeysOf(item).length };
+}
+/** Review queues (owner's request, 2026-12-15): urgent first, then whatever has waited longest. */
+export const waitingSince = (item) => item?.assignedAt ?? item?.submittedAt ?? "";
+export const queueOrder = (a, b) => Number(Boolean(b.urgent)) - Number(Boolean(a.urgent)) || String(waitingSince(a)).localeCompare(String(waitingSince(b)));
+
 /** A Checker's load for the Admin's lists, e.g. "3/5 · 1 course, 2 videos" or "5/5 · reviewing a course". */
 export function workLabel(c) {
   const load = c.load ?? 0;

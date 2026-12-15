@@ -232,8 +232,10 @@ describe("history, likes, comments and playlists (M4-FE-2…4)", () => {
     expect((await w.bob.put("/engage/follows/t-alan", { following: false }).expect(200)).body.data).toEqual({ following: false, followers: 1 });
     // the Tutor sees who follows them; a private profile is listed without a name; learners can't read this list
     await User.updateOne({ email: "bob@example.com" }, { "privacy.profileVisible": false });
-    await w.bob.put("/engage/follows/t-alan", { following: true }).expect(200);
+    await w.bob.put("/engage/follows/t-alan", { following: true, from: id }).expect(200);
     const mine = (await w.tutor.get("/engage/followers").expect(200)).body.data;
+    // Where followers came from: Bob followed from the course, Ann from the profile.
+    expect(mine.bySource).toEqual(expect.arrayContaining([expect.objectContaining({ contentId: id, type: "Course", followers: 1 }), { contentId: null, title: null, type: null, followers: 1 }]));
     expect(mine).toMatchObject({ total: 2, last28Days: 2 });
     expect(mine.items.map((f) => f.name)).toEqual(["Private learner", "Ann"]);
     expect(mine.byDay).toHaveLength(28);
@@ -301,8 +303,13 @@ describe("Tutor analytics (M9-FE-2, M9-FE-5)", () => {
     expect((await w.tutor.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 1 }).expect(200)).body.data.recorded).toBe(false);
     await w.ann.post("/engage/watch-progress", { courseId: id, lessonId: l1, fraction: 2 }).expect(400);
     await w.ann.post(`/engage/lessons/${l1}/comments`, { text: "Great start" }).expect(201);
+    // Follower analytics: a follow from this course counts for it; a made-up source counts for none.
+    await w.bob.put("/engage/follows/t-alan", { following: true, from: id }).expect(200);
+    await w.ann.put("/engage/follows/t-alan", { following: true, from: "000000000000000000000000" }).expect(200);
 
     const data = (await w.tutor.get("/analytics/tutor")).body.data;
+    expect(data.items[0].followersGained).toBe(1);
+    expect(data.totals.followersGained).toBe(1);
     row = data.items[0];
     expect(row).toMatchObject({ views: 2, averageWatchPercent: 60, enrollments: 2, completions: 1, averageProgress: 50, likes: 1, comments: 1, askTutorQuestions: 0 });
     expect(data.totals.averageWatchPercent).toBe(60);

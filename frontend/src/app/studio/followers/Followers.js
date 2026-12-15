@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CalendarPlus, Lock, UserCheck } from "lucide-react";
 import { api } from "@/lib/api";
@@ -65,6 +66,34 @@ export function Followers() {
             <Card className="mt-6 p-5">
               <ViewsChart days={data.byDay.map((d) => ({ day: d.day, views: d.followers }))} title="New followers per day" one="new follower" many="new followers" />
             </Card>
+            {data.bySource?.length > 0 && (
+              <>
+                <h2 className="mt-8 mb-1 text-headline-sm">Where your followers came from</h2>
+                <p className="mb-3 text-caption-md text-muted">The video or course a learner was on when they followed you. Learners who followed from your profile are counted under “Your profile”.</p>
+                <DataTable
+                  caption="Where your followers came from"
+                  pageSize={5}
+                  rows={data.bySource.map((s) => ({ ...s, id: s.contentId ?? "profile" }))}
+                  columns={[
+                    {
+                      key: "source",
+                      header: "From",
+                      render: (s) =>
+                        s.contentId ? (
+                          <Link href={`/studio/analytics?id=${s.contentId}`} className="font-medium text-primary hover:underline">
+                            {s.title}
+                          </Link>
+                        ) : (
+                          <span className="text-muted">Your profile</span>
+                        ),
+                    },
+                    { key: "type", header: "Type", render: (s) => s.type ?? "—" },
+                    { key: "followers", header: "Followers", render: (s) => formatCount(s.followers) },
+                    { key: "share", header: "Share", render: (s) => `${data.total ? Math.round((s.followers / data.total) * 100) : 0}%` },
+                  ]}
+                />
+              </>
+            )}
             <h2 className="mt-8 mb-3 text-headline-sm">Your followers</h2>
             <DataTable caption="Your followers" columns={columns} rows={data.items.map((f, i) => ({ ...f, id: f.id ?? `private-${i}` }))} empty="No one follows you yet. Share your profile to get your first followers." />
           </>
