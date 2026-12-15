@@ -16,11 +16,16 @@ export async function signIn(page, role) {
   await expect(page).not.toHaveURL(/\/login/);
 }
 
+// WebKit reports a Next.js page prefetch (?_rsc=) that was cancelled by a navigation as
+// "Fetch API cannot load … due to access control checks". It is same-origin and harmless; Chromium and Firefox log nothing.
+const cancelledPrefetch = /\?_rsc=\S* due to access control checks\.$/;
+
 /** Fails the test on any browser console error or uncaught page error. */
 export function watchErrors(page) {
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  const add = (text) => cancelledPrefetch.test(text) || errors.push(text);
+  page.on("pageerror", (e) => add(e.message));
+  page.on("console", (m) => m.type() === "error" && add(m.text()));
   return errors;
 }
 
