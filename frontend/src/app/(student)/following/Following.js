@@ -12,9 +12,10 @@ import { CourseCard } from "@/components/course/CourseCard";
 import { VideoCard } from "@/components/course/VideoCard";
 import { Button } from "@/components/ui/Button";
 import { Alert, Avatar, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 
 const NONE = [];
-const FEED_SIZE = 12;
+const FEED_SIZE = 60; // the newest uploads, 12 per page
 const when = (item) => String(item.publishedAt ?? item.updatedAt ?? item.createdAt ?? "");
 
 /** The Tutors a learner follows, and a feed of their newest videos and courses (newest first). */
@@ -23,6 +24,7 @@ export function Following() {
   const ids = useStoredValue(api.engage.follows.key(user.id), NONE) ?? NONE;
   const [state, setState] = useState({ loading: true, tutors: [], feed: [], error: null });
   const idsKey = ids.join(",");
+  const { shown: feedPage, pager } = usePaged(state.feed, 12);
 
   useEffect(() => {
     api.engage.follows.load(user.id);
@@ -93,10 +95,11 @@ export function Following() {
             {state.feed.length === 0 ? (
               <Alert tone="info">The Tutors you follow have not published anything yet.</Alert>
             ) : (
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {state.feed.map(({ kind, item }) => (kind === "video" ? <VideoCard key={`v-${item.id}`} video={item} /> : <CourseCard key={`c-${item.id}`} course={item} />))}
+              <div data-paged className="grid scroll-mt-24 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {feedPage.map(({ kind, item }) => (kind === "video" ? <VideoCard key={`v-${item.id}`} video={item} /> : <CourseCard key={`c-${item.id}`} course={item} />))}
               </div>
             )}
+            {state.feed.length > 0 && <Pagination {...pager} label="Upload pages" className="mt-6" />}
           </section>
         </>
       )}

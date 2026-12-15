@@ -6,6 +6,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
 import { TextAreaField } from "@/components/ui/Field";
 import { Tabs } from "@/components/ui/interactive";
@@ -46,7 +47,8 @@ export function AppealsManager() {
     };
   }, [user]);
 
-  const shown = (items ?? []).filter((a) => tab === "all" || String(a.number) === tab);
+  const listed = (items ?? []).filter((a) => tab === "all" || String(a.number) === tab);
+  const { shown, pager } = usePaged(listed, 5, tab);
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader title="Appeals" description="Tutors asking for removed content to come back: a 1st appeal within 30 days of the removal, and a 2nd (last) one 30 days after a rejection. Read the removal reason and the appeal, then decide with a reason." />
@@ -64,10 +66,11 @@ export function AppealsManager() {
       <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
       {!items && !error ? (
         <Skeleton className="h-48 w-full rounded-card" />
-      ) : shown.length === 0 ? (
+      ) : listed.length === 0 ? (
         <EmptyState icon={Scale} title="No appeals waiting" description={tab === "2" ? "Second appeals come 30 days after a first appeal was rejected." : "When a Tutor appeals a removal, it shows here."} />
       ) : (
-        <ul className="flex flex-col gap-3" aria-label="Appeals">
+        <>
+        <ul data-paged className="flex scroll-mt-24 flex-col gap-3" aria-label="Appeals">
           {shown.map((a) => (
             <li key={a.id}>
               <AppealCard
@@ -81,6 +84,8 @@ export function AppealsManager() {
             </li>
           ))}
         </ul>
+        <Pagination {...pager} label="Appeal pages" className="mt-4" />
+        </>
       )}
       </div>
     </div>

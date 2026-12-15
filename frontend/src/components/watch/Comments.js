@@ -7,6 +7,7 @@ import { formatDate, formatTimeAgo } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 
 const byNewest = (a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0);
 
@@ -126,6 +127,7 @@ export function Comments({ user, lessonId, comments, tutorId }) {
   const [replyTo, setReplyTo] = useState(null);
   const [error, setError] = useState(null);
   const threads = threadComments(comments);
+  const { shown, pager } = usePaged(threads, 10);
 
   return (
     <Card className="mt-4 p-4">
@@ -136,8 +138,8 @@ export function Comments({ user, lessonId, comments, tutorId }) {
           {error}
         </p>
       )}
-      <ul className="mt-3 divide-y divide-line">
-        {threads.map((c) => (
+      <ul data-paged className="mt-3 scroll-mt-24 divide-y divide-line">
+        {shown.map((c) => (
           <CommentItem key={c.id} comment={c} user={user} lessonId={lessonId} isTutor={isTutor} onError={setError}>
             {isTutor && (
               <Button size="sm" variant="ghost" aria-expanded={replyTo === c.id} onClick={() => setReplyTo(replyTo === c.id ? null : c.id)}>
@@ -172,6 +174,7 @@ export function Comments({ user, lessonId, comments, tutorId }) {
           </CommentItem>
         ))}
       </ul>
+      <Pagination {...pager} label="Comment pages" className="mt-3" />
     </Card>
   );
 }

@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { OPINIONS, opinionLabel, reasonLabel, severityLabel } from "@/lib/governance";
 import { formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
 import { RadioCards, TextAreaField } from "@/components/ui/Field";
 
@@ -16,11 +17,14 @@ const publicHref = (item) => (item.type === "Course" ? `/courses/${item.contentI
  * Reported content the Admin forwarded to this Content Checker. The Checker recommends allowing it, warning the Tutor or
  * removing it, with a note; the Admin reads the opinion and decides (D3: the Checker recommends, the Admin decides).
  */
+const NO_ITEMS = [];
+
 export function CheckerReports() {
   const { user } = useSession();
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const { shown: pageItems, pager } = usePaged(items ?? NO_ITEMS, 5);
 
   const load = useCallback(async () => {
     try {
@@ -58,8 +62,9 @@ export function CheckerReports() {
       ) : items?.length === 0 ? (
         <EmptyState icon={Flag} title="No reports for you" description="When the administrator asks for your opinion on reported content, it appears here." />
       ) : (
-        <ul className="flex flex-col gap-4" aria-label="Reports to review">
-          {(items ?? []).map((item) => (
+        <>
+        <ul data-paged className="flex scroll-mt-24 flex-col gap-4" aria-label="Reports to review">
+          {pageItems.map((item) => (
             <li key={item.id}>
               <OpinionCard
                 item={item}
@@ -72,6 +77,8 @@ export function CheckerReports() {
             </li>
           ))}
         </ul>
+        <Pagination {...pager} label="Report pages" className="mt-4" />
+        </>
       )}
     </div>
   );

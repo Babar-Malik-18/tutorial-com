@@ -5,6 +5,7 @@ import { BookOpen, Eye, PlayCircle, UserCheck, UserX, Users } from "lucide-react
 import { useTutorProfile } from "@/lib/hooks";
 import { formatCount } from "@/lib/format";
 import { Alert, Avatar, EmptyState, Skeleton } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 import { Tabs } from "@/components/ui/interactive";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
@@ -70,25 +71,28 @@ export function TutorProfile({ tutorId }) {
       <div role="tabpanel" aria-labelledby={`tab-${tab}`} className="mt-6">
         {tab === "videos" &&
           (videos.length ? (
-            <CourseGrid>
-              {videos.map((video) => (
-                <VideoCard key={video.id} video={video} />
-              ))}
-            </CourseGrid>
+            <PagedGrid items={videos} label="Video pages" render={(video) => <VideoCard key={video.id} video={video} />} />
           ) : (
             <EmptyState icon={PlayCircle} title="No videos yet" description={`${profile.name} has not published any standalone videos.`} />
           ))}
         {tab === "courses" &&
           (courses.length ? (
-            <CourseGrid>
-              {courses.map((course) => (
-                <CourseCard key={course.id} course={course} />
-              ))}
-            </CourseGrid>
+            <PagedGrid items={courses} label="Course pages" render={(course) => <CourseCard key={course.id} course={course} />} />
           ) : (
             <EmptyState icon={BookOpen} title="No courses yet" description={`${profile.name} has not published any courses.`} />
           ))}
       </div>
+    </div>
+  );
+}
+
+/** A Tutor's videos or courses, 12 per page. */
+function PagedGrid({ items, label, render }) {
+  const { shown, pager } = usePaged(items, 12);
+  return (
+    <div data-paged className="scroll-mt-24">
+      <CourseGrid>{shown.map(render)}</CourseGrid>
+      <Pagination {...pager} label={label} className="mt-6" />
     </div>
   );
 }

@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/interactive";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/display";
+import { Pagination, usePaged } from "@/components/ui/Table";
 
 const NONE = [];
 const LABEL = { content: "Content", account: "Account", course: "Course" };
@@ -20,7 +21,8 @@ export function NotificationsList() {
   const items = useStoredValue(api.notifications.key(user.id), NONE);
   const [filter, setFilter] = useState("all");
   const unread = items.filter((n) => !n.readAt);
-  const shown = filter === "unread" ? unread : items;
+  const listed = filter === "unread" ? unread : items;
+  const { shown, pager } = usePaged(listed, 15, filter);
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -34,10 +36,11 @@ export function NotificationsList() {
       />
       <Tabs label="Filter" value={filter} onChange={setFilter} tabs={[{ id: "all", label: "All", count: items.length }, { id: "unread", label: "Unread", count: unread.length }]} className="mb-4" />
       <div role="tabpanel" aria-labelledby={`tab-${filter}`}>
-        {shown.length === 0 ? (
+        {listed.length === 0 ? (
           <EmptyState icon={Bell} title={filter === "unread" ? "You're all caught up" : "No notifications yet"} description="Updates about your content, account and courses appear here. You can choose what you receive in Settings." action={<Button href="/settings/notifications" variant="secondary">Notification settings</Button>} />
         ) : (
-          <ul className="flex flex-col gap-2">
+          <>
+          <ul data-paged className="flex scroll-mt-24 flex-col gap-2">
             {shown.map((n) => (
               <li key={n.id}>
                 <Card className={cn("flex items-start justify-between gap-3 p-4", !n.readAt && "border-primary/40 bg-primary-soft/40")}>
@@ -68,6 +71,8 @@ export function NotificationsList() {
               </li>
             ))}
           </ul>
+          <Pagination {...pager} label="Notification pages" className="mt-4" />
+          </>
         )}
       </div>
     </div>
