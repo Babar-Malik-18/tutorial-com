@@ -31,7 +31,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "eslint": "^10",
-    "globals": "^16.0.0",
+    "globals": "^17.15.0",
     "mongodb-memory-server": "^12.0.0",
     "supertest": "^7.0.0",
     "vitest": "^5.1.2",
