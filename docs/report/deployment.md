@@ -15,7 +15,7 @@
 
 Live web app: https://tutorial-com-web.onrender.com
 
-The web app talks to the API only through one adapter (`frontend/src/lib/api`), which selects the real API (`http`) or the demo data (`mock`) at build time. The API calls the language service with a shared service key; the language service is not reachable without it.
+The web app talks to the API only through one adapter (`frontend/src/lib/api`), which selects the real API (`http`) or the demo data (`mock`) at build time. In the browser, the real API is reached through the web app's own `/api/v1` relay. The API calls the language service with a shared service key; the language service is not reachable without it.
 
 ## 3.2 How it is deployed
 
@@ -28,9 +28,9 @@ The web app talks to the API only through one adapter (`frontend/src/lib/api`), 
 
 ## 3.3 Security in deployment
 
-- **Sign-in sessions** use httpOnly cookies with a CSRF token. Because the web app and the API are on different sites, the cookies are `SameSite=None; Secure; Partitioned`, and the API returns the CSRF token in a response header.
-- **Only the web app's address** may call the API with credentials (CORS).
-- **Rate limits** see each visitor's real address behind Render's proxy (`TRUST_PROXY`).
+- **One site for the browser.** The browser calls the web app's own `/api/v1`, which relays each request to the API (`frontend/src/lib/apiRelay.js`). Uploads and video stream through the relay.
+- **Sign-in sessions** use httpOnly, first-party `SameSite=Lax` cookies with a CSRF token, so every browser keeps them, Safari included.
+- **Rate limits** see each visitor's real address. The relay sends it with a key shared only by the web app and the API (`WEB_PROXY_KEY`), and the API ignores a forwarded address without that key.
 - **Security headers** (Content-Security-Policy, HSTS and others) come from helmet.
 
 ## 3.4 Limits of the free plans
@@ -41,5 +41,5 @@ The web app talks to the API only through one adapter (`frontend/src/lib/api`), 
 | No persistent disk on Render | Files kept on the server would be lost on redeploy | Solved: files are stored in Cloudinary |
 | Cloudinary free plan | Videos up to about 100 MB | A paid plan |
 | 512 MB memory for the language service | The less accurate `tiny` speech model; long videos may fail | A larger instance |
-| Web app and API on different domains | Safari blocks the cookies, so sign-in fails in Safari on the live site | A custom domain for both (for example `app.` and `api.` of one domain) |
+| Uploads and video pass through the web service as well as the API | Both free instances carry that traffic | A paid plan if traffic grows |
 | Atlas free tier | No automated backups (NFR-03, NFR-27) | A paid tier, or scheduled `mongodump` exports |
