@@ -19,10 +19,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # The frontend reaches the API through its own /api/v1 relay, so cookies are first-party there. "none" stays so a
-      # frontend still calling the API directly (before NEXT_PUBLIC_API_BASE_URL is /api/v1) keeps working; "lax" once it is.
+      # The frontend reaches the API through its own /api/v1 relay, so the browser sees one site and cookies are first-party.
       - key: COOKIE_SAMESITE
-        value: none
+        value: lax
       - key: TRUST_PROXY
         value: "1"
       - key: JWT_SECRET
