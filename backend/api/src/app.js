@@ -25,6 +25,7 @@ import { mediaRouter } from "./routes/media.js";
 import { asktutorRouter } from "./routes/asktutor.js";
 import { analyticsRouter } from "./routes/analytics.js";
 import { CSRF_COOKIE, CSRF_HEADER, allowedOrigins } from "./lib/auth.js";
+import { visitorFromProxy } from "./lib/webProxy.js";
 import { subtitlesRouter } from "./routes/subtitles.js";
 import { accountRouter } from "./routes/account.js";
 import { policyRouter } from "./routes/policy.js";
@@ -37,6 +38,7 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.disable("x-powered-by");
   app.use(helmet());
   if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);
+  if (config.WEB_PROXY_KEY) app.use(visitorFromProxy(config.WEB_PROXY_KEY)); // the web app's /api/v1 proxy names the visitor
   app.use(cors({ origin: allowedOrigins(config), credentials: true, exposedHeaders: [CSRF_HEADER] }));
   app.use("/api/v1/profile/picture", express.json({ limit: "2mb" })); // pictures are the one larger body (M2-FE-5)
   app.use(express.json({ limit: "100kb" }));
