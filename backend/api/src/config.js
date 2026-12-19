@@ -14,6 +14,8 @@ const schema = z.object({
   COOKIE_SAMESITE: z.enum(["lax", "none"]).default("lax"),
   // Reverse proxies in front of the API (1 on Render), so rate limits see each visitor's own address.
   TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  // Shared with the web app's /api/v1 proxy. Only a request carrying it may name the visitor's address (X-Forwarded-For).
+  WEB_PROXY_KEY: z.string().min(32, "WEB_PROXY_KEY must be at least 32 characters").optional(),
   // Email (D12). Leave SMTP_HOST unset to use the in-memory development mailer; nothing is then sent.
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

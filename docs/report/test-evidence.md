@@ -1,6 +1,6 @@
 # 2. Test evidence
 
-All results below are from 15–16 December 2026, on `develop` at 8c52a52 (released to `main` as 452a5bc). Every suite also runs automatically on GitHub Actions on each push to `develop` and `main`.
+Results are from 15–19 December 2026 (`develop` up to a875c95; last release to `main`: 452a5bc). Every suite also runs automatically on GitHub Actions on each push to `develop` and `main`.
 
 ## 2.1 Summary
 
@@ -10,7 +10,9 @@ All results below are from 15–16 December 2026, on `develop` at 8c52a52 (relea
 | Language service tests | pytest | Subtitle generation service: service key, health check, input checks, unreadable audio, and how words are grouped into subtitle cues (sentence ends, pauses, Chinese text) | **10 / 10** pass |
 | Web unit and component tests | Vitest, jsdom, Testing Library | Validation helpers, the API adapters, change detection, paging, UI components | **160 / 160** pass (16 files) |
 | Browser tests, demo build | Playwright | Complete user journeys for all four roles on the demo (mock) build, including accessibility (axe) and 360 px layout | **60 / 60** pass in **Chromium, Firefox and WebKit** |
-| Browser tests, real API | Playwright | The web app against the running API and database: sign-up, catalogue, learning, editing, media, policy | **23 / 23** pass (Chromium) |
+| Browser tests, real API | Playwright | The web app against the running API and database, through the `/api/v1` relay as deployed: sign-up, catalogue, learning, editing, media, policy | **23 / 23** pass in Chromium and WebKit |
+| Live sign-in check | Playwright | Signing in on the live site and staying signed in after a reload | Passes in Chromium, Firefox and WebKit (19 Dec 2026) |
+| Load test | k6 | 100 concurrent users (section 2.5) | P95 286 ms, 0 failed requests |
 | Static checks | ESLint | Code rules for the web app and the API | 0 problems |
 | Production build | Next.js | The web app builds for production | Passes |
 | Lighthouse | Chrome Lighthouse (demo build) | Performance, accessibility, best practices, SEO | 92–96, 100, 100, 100 |
@@ -72,9 +74,30 @@ An automated security review of the edit-review feature (15–16 December) repor
 - the Administrator's decision is bound to the version they opened;
 - a stale concurrent save is refused.
 
-## 2.5 Not tested
+## 2.5 Performance and load (19 December 2026)
 
-- **Load and response-time targets** (NFR-07, 09, 10, 24): no load test was run.
+**Setup.** k6 load test, run on the development PC (12 CPU cores, Docker with 8 GB of memory), through the web app's `/api/v1` relay as deployed:
+- The API ran on an in-memory MongoDB with its rate limits relaxed (test mode), so the limits did not reject the simulated traffic.
+- 100 virtual users: 30 s ramp-up, 2 minutes at 100 users, 15 s ramp-down, with 1 s of thinking time per round.
+- All users shared one demo Student account, each with its own session.
+- In each round a user listed the catalogue, searched, opened a course, enrolled, listed their courses, opened a lesson, marked it complete and requested the start of its video; 1 round in 10 also posted a comment.
+
+| Requirement | Target | Result |
+|---|---|---|
+| NFR-07 API response time, 100 concurrent users | P95 ≤ 2.5 s | **P95 286 ms** (median 110 ms, P99 385 ms, max 966 ms); 55,284 requests, **0 failed** |
+| NFR-24 Scalability: same load, no data corruption | Targets met, no corruption | Every check passed (48,363 / 48,363). **721 comments acknowledged, 721 stored, 0 duplicates** (counted in the database) |
+| NFR-09 Playback start | ≥ 99% succeed | **6,806 / 6,806 (100%)** video range requests answered (206); real playback is also checked by the real-API browser tests in Chromium and WebKit |
+| NFR-10 AI response time | P95 ≤ 10 s | **P95 2.0 s** (median 1.4 s, max 2.2 s); 20 / 20 questions answered by Gemini 2.5 Flash, including Urdu, Hindi and Chinese |
+
+**Limits of these figures:**
+- The free hosting plan is far smaller than the PC (Render free: 0.1 CPU and 512 MB per service), so the live site is slower and cannot carry this load. These figures show what the software can do, not what the free plan can do.
+- AI times depend on Google's service at the time of the test.
+
+**Finding:** a lesson's comment list returns the newest 300 comments, so older comments are not shown once a lesson has more than 300.
+
+## 2.6 Not tested
+
 - **Usability study with representative users** (NFR-04).
+- **Load on the live free plan**: not run, to stay within the free plan's limits.
 - **Backup and restore** (NFR-03, 27): there is no backup procedure.
 - **Payments** (NFR-26): payments are deferred.

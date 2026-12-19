@@ -13,12 +13,11 @@
 | 7 | Tutor application criteria | Set by the project owner on 12 Dec 2026 | Approve, then record them in the SRS |
 | 8 | Monetization (M10), six items | Card payment is a sandbox only (D13). The demo build shows labelled demo earnings and withdrawals; the real API refuses paid enrolment. | Revenue formula; view threshold and which views count; withdrawal policy; payment provider and refunds; the Administrator's user actions; the settings screen (K12) |
 | 9 | Backups (NFR-03, NFR-27) | None: the free database tier has no automated backups | Accept as a free-plan limit, or require scheduled exports |
-| 10 | Load and response-time targets (NFR-07, 09, 10, 24) and usability study (NFR-04) | Not measured | Required for the final evaluation? |
+| 10 | Usability study (NFR-04) | Not run. The load and response-time targets were measured on 19 Dec 2026 and are met (test-evidence.md, 2.5). | Required for the final evaluation? |
 
 ## 4.2 Actions for the project owner
 
 - Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Render so that Google sign-in works on the live site.
-- For Safari users on the live site, put the web app and the API under one domain (see deployment.md, 3.4).
 
 ## 4.3 Changes after Amendment v1.1, to record in the next amendment
 
@@ -39,6 +38,7 @@ These were built on 15–16 December at the project owner's request, after v1.1 
 | **Followers (M2-FE-8, extended)** | The Tutor sees followers over time and which course brought each follower; learners have a Following feed. |
 | **Playlists (M4-FE-3, extended)** | Rename and delete playlists, plus a fixed "Watch later" list and a "Save to…" dialog. |
 | **Long lists** | Notifications, courses, comments, playlists, reports and appeals are shown in pages. |
+| **Hosting (NFR-11, NFR-20)** | The browser reaches the API through the web app's own `/api/v1` relay, so sign-in cookies are first-party (`SameSite=Lax`) and Safari signs in on the live site. |
 
 ## 4.4 Planned for later (not in the current release)
 

@@ -14,6 +14,7 @@ export default defineConfig({
   use: { baseURL: "http://localhost:3100", trace: "retain-on-failure" },
   webServer: [
     { command: `node ${apiDir}/scripts/e2e-server.js`, url: "http://localhost:4000/api/v1/health", reuseExistingServer: !process.env.CI, timeout: 120_000 },
-    { command: "npm start -- -p 3100", url: "http://localhost:3100/login", reuseExistingServer: !process.env.CI, timeout: 60_000 },
+    // The web app relays /api/v1 to the API (lib/apiRelay.js) when built with NEXT_PUBLIC_API_BASE_URL=/api/v1, as on Render.
+    { command: "npm start -- -p 3100", url: "http://localhost:3100/login", reuseExistingServer: !process.env.CI, timeout: 60_000, env: { API_ORIGIN: "http://localhost:4000" } },
   ],
 });

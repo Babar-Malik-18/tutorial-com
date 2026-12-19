@@ -9,6 +9,8 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH || undefined;
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   ...(basePath && { basePath }),
+  // "route.relay.js" is the server-side /api/v1 relay (lib/apiRelay.js); the static export has no server, so it skips it.
+  pageExtensions: staticExport ? ["js", "jsx"] : ["js", "jsx", "relay.js"],
   // Next does not support Cache Components in a static export yet; the app uses no Cache Components-only APIs.
   cacheComponents: !staticExport,
   partialPrefetching: !staticExport,

@@ -178,11 +178,11 @@ Changed in v1.1 and implemented: M1-FE-2 (Google sign-in), M1-FE-6 (6-digit emai
 | NFR-04 | Usability: core task completion | — | **Not measured:** needs a study with representative users |
 | NFR-05 | Usability: feedback and errors | Browser tests check field errors in the wizards, sign-up, settings and admin forms | Met for the tested forms |
 | NFR-06 | Accessibility | axe checks with no serious or critical violations at 360 px on the tested routes; Lighthouse accessibility 100 (demo build) | Met for the tested routes |
-| NFR-07 | Performance: common requests | — | **Not measured:** no load test with 100 simulated users |
+| NFR-07 | Performance: common requests | k6 load test, 100 concurrent users through the relay (test-evidence.md, 2.5) | **Met:** P95 286 ms (target 2.5 s), 0 failed requests; measured on the development PC, not the free plan |
 | NFR-08 | Performance: initial page load | Lighthouse performance 92–96 (demo build) | Met on the demo build; the live free plan sleeps after 15 minutes idle |
-| NFR-09 | Performance: video playback start | — | Not measured |
-| NFR-10 | Performance: AI response time | — | Not measured; AI timeouts show the ERR-02 message |
-| NFR-11 | Security: authentication and sessions | httpOnly cookies, CSRF token, lockout after 5 failed sign-ins for 15 minutes, refresh-token rotation; `api/tests/auth.test.js`, `account.test.js` | Met |
+| NFR-09 | Performance: video playback start | 6,806 video range requests under the 100-user load; real playback in the real-API browser tests | **Met:** 100% succeeded (target 99%) |
+| NFR-10 | Performance: AI response time | 20 representative questions to Gemini 2.5 Flash (four languages) | **Met:** P95 2.0 s (target 10 s), 20 / 20 answered; AI timeouts show the ERR-02 message |
+| NFR-11 | Security: authentication and sessions | httpOnly, first-party SameSite=Lax cookies, CSRF token, lockout after 5 failed sign-ins for 15 minutes, refresh-token rotation; `api/tests/auth.test.js`, `account.test.js` | Met |
 | NFR-12 | Security: credential protection | Passwords hashed with scrypt and a random salt (`api/src/lib/security.js`) | Met |
 | NFR-13 | Security: role authorization | Every role check enforced by the API; role tests in each API test file | Met |
 | NFR-14 | Security: input validation | Request bodies validated with zod schemas; invalid input returns 400 with field errors | Met |
@@ -191,11 +191,11 @@ Changed in v1.1 and implemented: M1-FE-2 (Google sign-in), M1-FE-6 (6-digit emai
 | NFR-17 | Maintainability: modularity | Separate web, API and language services; one API adapter in the web app | Met |
 | NFR-18 | Maintainability: documentation | OpenAPI 3.1 file `docs/api/openapi.yaml` (112 paths); READMEs per service | Met |
 | NFR-19 | Maintainability: testing | Automated tests run in CI on every push (see test-evidence.md) | Met |
-| NFR-20 | Compatibility | Browser tests pass in Chromium (Chrome, Edge), Firefox and WebKit (Safari) on the demo build | Met, except signing in with **Safari on the live site**: Safari blocks the API's cross-site cookies; one domain for the web app and API (a custom domain) fixes it |
+| NFR-20 | Compatibility | Browser tests pass in Chromium (Chrome, Edge), Firefox and WebKit (Safari) on the demo build | Met: since 19 Dec 2026 the browser reaches the API through the web app's own `/api/v1` relay, and signing in on the live site was verified in Chromium, Firefox and WebKit |
 | NFR-21 | Portability | `docker compose up` runs all three services; Render builds the same Dockerfiles | Met |
 | NFR-22 | Availability | Render free plan; services sleep when idle | **Not met** on the free plan; would need a paid plan |
 | NFR-23 | Robustness: external services | AI and automatic-subtitle failures show a clear message (ERR-02) and the rest of the app keeps working; email goes through an HTTPS relay where SMTP is blocked | Met for AI and subtitles; not tested for every service; payments not built |
-| NFR-24 | Scalability | — | **Not measured:** no 100-user load test |
+| NFR-24 | Scalability | Same 100-user load test; comments counted in the database afterwards | **Met:** NFR-07 targets held; 721 comments acknowledged, 721 stored, no duplicates |
 | NFR-25 | Localization | Five subtitle and AI-reply languages (D8); unsupported languages are refused | Met |
 | NFR-26 | Financial integrity | — | Not applicable yet: payments deferred (D13) |
 | NFR-27 | Backup integrity | — | **Not met:** no backups (see NFR-03) |

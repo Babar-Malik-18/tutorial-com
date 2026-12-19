@@ -19,9 +19,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # The frontend is a separate onrender.com service, which browsers treat as another site.
+      # The frontend reaches the API through its own /api/v1 relay, so the browser sees one site and cookies are first-party.
       - key: COOKIE_SAMESITE
-        value: none
+        value: lax
       - key: TRUST_PROXY
         value: "1"
       - key: JWT_SECRET
@@ -71,6 +71,9 @@ services:
           type: web
           name: tutorial-com-language
           envVarKey: LANGUAGE_SERVICE_KEY
+      # Shared with the frontend's /api/v1 relay: only requests carrying it may name the visitor's address.
+      - key: WEB_PROXY_KEY
+        generateValue: true
 
   # Flask language service (backend/language): automatic subtitles from speech
   - type: web
@@ -112,6 +115,15 @@ services:
     envVars:
       - key: NEXT_PUBLIC_API_MODE
         value: http
-      # The API's address plus /api/v1, e.g. https://tutorial-com-api.onrender.com/api/v1
+      # The browser calls the frontend's own /api/v1, which relays to the API (frontend/src/lib/apiRelay.js). One site for
+      # the browser means Safari keeps the sign-in cookies. Set it to /api/v1 in the dashboard too if it was entered earlier.
       - key: NEXT_PUBLIC_API_BASE_URL
-        sync: false
+        value: /api/v1
+      # Where the relay sends requests: the API's own address (no /api/v1).
+      - key: API_ORIGIN
+        value: https://tutorial-com-api.onrender.com
+      - key: WEB_PROXY_KEY
+        fromService:
+          type: web
+          name: tutorial-com-api
+          envVarKey: WEB_PROXY_KEY

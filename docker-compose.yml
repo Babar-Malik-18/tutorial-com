@@ -36,8 +36,11 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_MODE: http
-        NEXT_PUBLIC_API_BASE_URL: http://localhost:4000/api/v1
+        # The browser calls the web app's own /api/v1, relayed to the API (as on Render)
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
     container_name: tcom-web
+    environment:
+      API_ORIGIN: http://api:4000
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
