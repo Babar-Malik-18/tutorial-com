@@ -1,0 +1,330 @@
+"""Learn PHP from Scratch (free course)."""
+
+COURSE = {
+    "key": "learn-php",
+    "title": "Learn PHP from Scratch: Build Dynamic Web Pages",
+    "description": (
+        "A complete beginner course in modern PHP. Write your first scripts, work with variables, conditions, loops and arrays, "
+        "create reusable functions, handle HTML forms safely, and store data in a MySQL database with PDO prepared statements. "
+        "Every lesson is narrated with clear code examples and English captions, and focuses on secure habits from day one."
+    ),
+    "category": "php",
+    "lang": "php",
+    "level": "Beginner",
+    "priceMinor": 0,
+    "accent": "#777bb4",
+    "sections": [
+        {
+            "title": "PHP Basics",
+            "lessons": [
+                {
+                    "key": "php-1-intro",
+                    "title": "Your First PHP Script",
+                    "slides": [
+                        {"h": "Your First PHP Script", "sub": "Lesson 1 of Learn PHP from Scratch", "say": [
+                            "Welcome to Learn PHP from Scratch on Tutorial dot com.",
+                            "PHP is a server side language that powers a large share of the web, including WordPress and many online shops.",
+                            "In this lesson, you will run your first script and learn variables and basic types.",
+                        ]},
+                        {"h": "How PHP works", "bullets": [
+                            "The browser requests a page",
+                            "The server runs the PHP code",
+                            "PHP produces HTML",
+                            "The browser only sees the HTML",
+                        ], "say": [
+                            "Here is what happens when someone opens a PHP page.",
+                            "The browser sends a request to the web server.",
+                            "The server runs the PHP code inside the page.",
+                            "The PHP code produces HTML, and only that HTML is sent back. The visitor never sees your PHP source code.",
+                        ]},
+                        {"h": "Hello, world", "code": [
+                            "<?php",
+                            "// hello.php",
+                            'echo "Hello, world!";',
+                            "",
+                            "// run it with the built-in server:",
+                            "// php -S localhost:8000",
+                        ], "say": [
+                            "PHP code starts with the opening tag, less than, question mark, p h p.",
+                            "Echo prints text. Every statement ends with a semicolon.",
+                            "To try it, install PHP, open a terminal in the folder, and start the built in server on port eight thousand. Then open localhost colon eight thousand slash hello dot p h p in your browser.",
+                        ]},
+                        {"h": "Variables", "code": [
+                            "<?php",
+                            '$name = "Ayesha";',
+                            "$age = 21;",
+                            "$price = 19.99;",
+                            "$isStudent = true;",
+                            "",
+                            'echo "Hi $name, you are $age years old.";',
+                        ], "say": [
+                            "Variables in PHP always start with a dollar sign.",
+                            "You do not declare a type. PHP works it out from the value: a string, an integer, a float or a boolean.",
+                            "Inside double quotes, PHP replaces variable names with their values, so this line prints, Hi Ayesha, you are twenty one years old.",
+                        ]},
+                        {"h": "Strings and operators", "code": [
+                            "<?php",
+                            '$first = "Ali";',
+                            '$full = $first . " Khan";       // . joins strings',
+                            "$total = 3 * 4 + 2;             // 14",
+                            "echo strlen($full);             // 8",
+                            "echo strtoupper($full);         // ALI KHAN",
+                        ], "say": [
+                            "In PHP, the full stop joins strings together. This is called concatenation.",
+                            "Arithmetic works as you would expect, with multiplication before addition.",
+                            "PHP also has hundreds of built in functions. String length counts the characters, and string to upper converts text to capitals.",
+                        ]},
+                        {"h": "Mixing PHP and HTML", "code": [
+                            "<!-- greeting.php -->",
+                            '<?php $hour = (int) date("G"); ?>',
+                            "<h1>",
+                            '  <?= $hour < 12 ? "Good morning" : "Good afternoon" ?>',
+                            "</h1>",
+                        ], "say": [
+                            "PHP files can mix PHP and HTML.",
+                            "Here we read the current hour, and print a greeting inside an H1 heading.",
+                            "The short echo tag, less than, question mark, equals, prints a value directly into the page.",
+                            "In the next lesson, you will make decisions and repeat work with conditions, loops and arrays.",
+                        ]},
+                    ],
+                },
+                {
+                    "key": "php-2-control",
+                    "title": "Conditions, Loops and Arrays",
+                    "slides": [
+                        {"h": "Conditions, Loops and Arrays", "sub": "Lesson 2 of Learn PHP from Scratch", "say": [
+                            "Programs become useful when they can make decisions and work with lists of data.",
+                            "In this lesson, you will learn if statements, loops, and PHP's very flexible arrays.",
+                        ]},
+                        {"h": "If, elseif and else", "code": [
+                            "<?php",
+                            "$score = 72;",
+                            "",
+                            "if ($score >= 80) {",
+                            '    echo "Grade A";',
+                            "} elseif ($score >= 60) {",
+                            '    echo "Grade B";',
+                            "} else {",
+                            '    echo "Keep practising";',
+                            "}",
+                        ], "say": [
+                            "An if statement runs code only when a condition is true.",
+                            "Here, a score of eighty or more prints grade A. Otherwise, elseif checks for sixty or more, which prints grade B.",
+                            "If neither condition is true, the else block runs.",
+                            "With a score of seventy two, this prints grade B.",
+                        ]},
+                        {"h": "Comparing values safely", "code": [
+                            "<?php",
+                            'var_dump(5 == "5");    // true: values are equal',
+                            'var_dump(5 === "5");   // false: types differ',
+                            "",
+                            "// prefer === and !== in your code",
+                        ], "say": [
+                            "PHP has two kinds of equality.",
+                            "Double equals compares values after converting types, so the number five equals the string five.",
+                            "Triple equals also compares the type, so they are not equal.",
+                            "Prefer the strict versions, triple equals and not double equals, because they avoid surprising bugs.",
+                        ]},
+                        {"h": "Indexed arrays", "code": [
+                            "<?php",
+                            '$langs = ["PHP", "Python", "JavaScript"];',
+                            '$langs[] = "Java";          // add to the end',
+                            "",
+                            "echo $langs[0];             // PHP",
+                            "echo count($langs);         // 4",
+                        ], "say": [
+                            "An array stores many values in one variable. You create one with square brackets.",
+                            "Empty square brackets after the name add a new value to the end.",
+                            "Items are numbered from zero, so index zero is PHP.",
+                            "Count tells you how many items the array holds.",
+                        ]},
+                        {"h": "Associative arrays", "code": [
+                            "<?php",
+                            "$student = [",
+                            '    "name" => "Sara",',
+                            '    "course" => "Learn PHP",',
+                            '    "progress" => 60,',
+                            "];",
+                            'echo $student["name"];      // Sara',
+                        ], "say": [
+                            "Associative arrays use names, called keys, instead of numbers.",
+                            "The arrow connects each key to its value. Here a student has a name, a course and a progress percentage.",
+                            "You read a value by its key, which makes the code easy to understand.",
+                        ]},
+                        {"h": "Loops", "code": [
+                            "<?php",
+                            "foreach ($langs as $i => $lang) {",
+                            '    echo ($i + 1) . ". $lang<br>";',
+                            "}",
+                            "",
+                            "for ($n = 1; $n <= 3; $n++) {",
+                            '    echo "Lap $n<br>";',
+                            "}",
+                        ], "say": [
+                            "Foreach is the loop you will use most. It visits every item of an array, here with its index and its value.",
+                            "This prints a numbered list of languages.",
+                            "The classic for loop is useful when you need to count. It starts at one, runs while n is at most three, and adds one after each lap.",
+                            "In the next lesson, we will package code into functions and handle web forms.",
+                        ]},
+                    ],
+                },
+            ],
+        },
+        {
+            "title": "Building Real Pages",
+            "lessons": [
+                {
+                    "key": "php-3-forms",
+                    "title": "Functions and Handling Forms Safely",
+                    "slides": [
+                        {"h": "Functions and Handling Forms", "sub": "Lesson 3 of Learn PHP from Scratch", "say": [
+                            "In this lesson, you will write reusable functions and process an HTML form.",
+                            "You will also learn the two most important safety habits: validate input, and escape output.",
+                        ]},
+                        {"h": "Writing functions", "code": [
+                            "<?php",
+                            "declare(strict_types=1);",
+                            "",
+                            "function finalPrice(float $price, float $discount = 0): float",
+                            "{",
+                            "    return round($price * (1 - $discount), 2);",
+                            "}",
+                            "",
+                            "echo finalPrice(40, 0.25);   // 30",
+                        ], "say": [
+                            "A function packages code so you can reuse it.",
+                            "This function takes a price and an optional discount, and returns the final price rounded to two decimals.",
+                            "Modern PHP lets you declare types for parameters and the return value. Strict types makes PHP report an error when the wrong type is passed.",
+                            "Calling it with forty and a quarter discount returns thirty.",
+                        ]},
+                        {"h": "A simple form", "code": [
+                            '<form method="post" action="contact.php">',
+                            '  <label>Name <input name="name" required></label>',
+                            '  <label>Email <input name="email" type="email"></label>',
+                            "  <button>Send</button>",
+                            "</form>",
+                        ], "say": [
+                            "Here is a simple contact form.",
+                            "Method post sends the data in the body of the request, which is right for forms that change something or contain personal data.",
+                            "The name attribute of each input becomes the key we read in PHP.",
+                        ]},
+                        {"h": "Reading and validating input", "code": [
+                            "<?php",
+                            '$name = trim($_POST["name"] ?? "");',
+                            '$email = filter_var($_POST["email"] ?? "", FILTER_VALIDATE_EMAIL);',
+                            "",
+                            "$errors = [];",
+                            'if ($name === "") $errors[] = "Enter your name.";',
+                            'if ($email === false) $errors[] = "Enter a valid email.";',
+                        ], "say": [
+                            "PHP puts posted fields in the special dollar underscore POST array.",
+                            "The double question mark gives a default when a field is missing, and trim removes extra spaces.",
+                            "Filter var with the validate email filter returns false when the address is not valid.",
+                            "We collect any problems in an errors array, so we can show all of them to the user at once.",
+                        ]},
+                        {"h": "Escape output", "code": [
+                            "<?php",
+                            "function e(string $text): string",
+                            "{",
+                            '    return htmlspecialchars($text, ENT_QUOTES, "UTF-8");',
+                            "}",
+                            "",
+                            'echo "<p>Thanks, " . e($name) . "!</p>";',
+                        ], "say": [
+                            "Never print user input directly into a page.",
+                            "If someone types a script tag as their name, printing it unchanged would run that script in other people's browsers. This attack is called cross site scripting.",
+                            "HTML special chars converts characters such as less than and quotes into safe text.",
+                            "Wrapping it in a short helper called e makes it easy to escape every value you print.",
+                        ]},
+                        {"h": "Safety habits", "bullets": [
+                            "Validate every input on the server",
+                            "Escape every output with htmlspecialchars",
+                            "Use POST for changes, GET for reading",
+                        ], "say": [
+                            "Remember these habits for every page you build.",
+                            "Validate every input on the server, even if the browser already checked it.",
+                            "Escape every output. And use post for requests that change data, and get only for reading.",
+                            "In the final lesson, we will save the form data in a database.",
+                        ]},
+                    ],
+                },
+                {
+                    "key": "php-4-database",
+                    "title": "Working with a Database Using PDO",
+                    "slides": [
+                        {"h": "Working with a Database Using PDO", "sub": "Lesson 4 of Learn PHP from Scratch", "say": [
+                            "Most web applications store their data in a database.",
+                            "In this final lesson, you will connect to MySQL with PDO, insert and read rows with prepared statements, and avoid SQL injection.",
+                        ]},
+                        {"h": "Connecting with PDO", "code": [
+                            "<?php",
+                            '$pdo = new PDO(',
+                            '    "mysql:host=localhost;dbname=school;charset=utf8mb4",',
+                            '    getenv("DB_USER"),',
+                            '    getenv("DB_PASS"),',
+                            "    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],",
+                            ");",
+                        ], "say": [
+                            "PDO is PHP's built in way to talk to databases. The same code style works with MySQL, PostgreSQL and SQLite.",
+                            "The first argument describes the database: the host, the database name and the character set.",
+                            "The user name and password come from environment variables, so they are not written in the code.",
+                            "Error mode exception makes PDO throw an exception when a query fails, instead of failing silently.",
+                        ]},
+                        {"h": "The danger: SQL injection", "code": [
+                            "<?php",
+                            "// NEVER do this:",
+                            '$sql = "SELECT * FROM users WHERE email = \'$email\'";',
+                            "",
+                            "// input:  ' OR '1'='1",
+                            "// result: every user is returned",
+                        ], "say": [
+                            "Here is the most dangerous mistake in database code.",
+                            "This query pastes user input straight into the SQL text.",
+                            "If an attacker types a quote followed by, or one equals one, the condition is always true, and the query returns every user.",
+                            "This is called SQL injection, and it has caused many real data breaches.",
+                        ]},
+                        {"h": "Prepared statements", "code": [
+                            "<?php",
+                            "$stmt = $pdo->prepare(",
+                            '    "INSERT INTO messages (name, email) VALUES (:name, :email)"',
+                            ");",
+                            '$stmt->execute(["name" => $name, "email" => $email]);',
+                            "",
+                            'echo "Saved message #" . $pdo->lastInsertId();',
+                        ], "say": [
+                            "The fix is a prepared statement.",
+                            "The SQL contains placeholders, colon name and colon email, instead of the values.",
+                            "Execute sends the values separately, so the database always treats them as data, never as SQL code.",
+                            "Last insert id returns the id of the new row.",
+                        ]},
+                        {"h": "Reading rows", "code": [
+                            "<?php",
+                            '$stmt = $pdo->prepare("SELECT name, email FROM messages',
+                            '                        WHERE created_at > ? ORDER BY id DESC");',
+                            '$stmt->execute(["2026-01-01"]);',
+                            "",
+                            "foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {",
+                            '    echo e($row["name"]) . "<br>";',
+                            "}",
+                        ], "say": [
+                            "Reading works the same way. Here the placeholder is a question mark, and the value is passed in a list.",
+                            "Fetch all returns every matching row. Fetch assoc gives each row as an associative array, keyed by column name.",
+                            "Notice that we still escape the name when we print it. Data from the database can contain anything a user once typed.",
+                        ]},
+                        {"h": "Course summary", "bullets": [
+                            "Variables, strings and operators",
+                            "Conditions, loops and arrays",
+                            "Functions and safe form handling",
+                            "PDO with prepared statements",
+                        ], "say": [
+                            "Congratulations, you have completed Learn PHP from Scratch.",
+                            "You wrote scripts with variables and operators, used conditions, loops and arrays, and built reusable functions.",
+                            "You handled forms safely, and stored data with PDO and prepared statements.",
+                            "A great next project is a small guest book or to do list. Build it, and keep validating input and escaping output.",
+                        ]},
+                    ],
+                },
+            ],
+        },
+    ],
+}
