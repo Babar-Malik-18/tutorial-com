@@ -16,7 +16,13 @@ import { fileURLToPath } from "node:url";
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const envFile = join(here, ".env.seed");
-if (existsSync(envFile)) process.loadEnvFile(envFile);
+// Read KEY=value lines literally: process.loadEnvFile treats " #" as a comment, which cuts passwords that contain "#".
+if (existsSync(envFile)) {
+  for (const line of readFileSync(envFile, "utf8").split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=(.*)$/);
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+  }
+}
 const env = process.env;
 const DRY = process.argv.includes("--dry-run");
 const API = (env.SEED_API_URL ?? "http://localhost:4000/api/v1").replace(/\/$/, "");
@@ -69,6 +75,8 @@ await wake();
 const tutor = await signIn(env.SEED_TUTOR_EMAIL, pass("TUTOR"));
 const admin = await signIn(env.SEED_ADMIN_EMAIL, pass("ADMIN"));
 const checker = env.SEED_CHECKER_EMAIL ? await signIn(env.SEED_CHECKER_EMAIL, pass("CHECKER")) : null;
+const who = (a) => `“${a.user.name}” (roles: ${a.user.roles.join(", ")})`;
+if (!tutor.user.roles.includes("tutor")) console.error(`The Tutor slot signed in as ${who(tutor)}; the Admin slot as ${who(admin)}.`);
 if (!tutor.user.roles.includes("tutor")) throw new Error("SEED_TUTOR_EMAIL must be a Tutor account.");
 if (!admin.user.roles.includes("admin")) throw new Error("SEED_ADMIN_EMAIL must be an Admin account.");
 if (checker && !checker.user.roles.includes("checker")) throw new Error("SEED_CHECKER_EMAIL must be a Content Checker account.");
