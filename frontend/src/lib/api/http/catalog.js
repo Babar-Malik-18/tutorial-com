@@ -10,7 +10,30 @@ import { request } from "./remote";
 const LIST_LIMIT = 100;
 const EMPTY = Object.freeze({ ready: false, error: null, courses: [], total: 0, videos: [], details: {}, states: {} });
 
-let snapshot = EMPTY;
+/**
+ * The lists are also kept in this browser for the next visit. The free-plan API can take a minute to wake, so a returning
+ * visitor sees the last published courses at once while the fresh lists load. Public data only; a week-old copy is dropped.
+ */
+const SAVED_KEY = "tutorial-com:catalog";
+const SAVED_MAX_AGE = 7 * 24 * 3600_000;
+function savedLists() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(SAVED_KEY) ?? "null");
+    if (!saved || Date.now() - saved.savedAt > SAVED_MAX_AGE || !Array.isArray(saved.courses) || !Array.isArray(saved.videos)) return null;
+    return { ready: true, courses: saved.courses, videos: saved.videos, total: saved.total ?? saved.courses.length };
+  } catch {
+    return null;
+  }
+}
+function saveLists({ courses, videos, total }) {
+  try {
+    window.localStorage.setItem(SAVED_KEY, JSON.stringify({ savedAt: Date.now(), courses, videos, total }));
+  } catch {
+    // storage full or blocked: the catalog still works, it just is not kept for the next visit
+  }
+}
+
+let snapshot = typeof window === "undefined" ? EMPTY : { ...EMPTY, ...savedLists() };
 const listeners = new Set();
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function update(patch) {
@@ -60,7 +83,9 @@ export const httpCatalog = {
         request(`/catalog/courses?${toQuery({ limit: LIST_LIMIT })}`, { withMeta: true }),
         request(`/catalog/videos?${toQuery({ limit: LIST_LIMIT })}`, { withMeta: true }),
       ]);
-      update({ ready: true, error: null, courses: courses.data.items.map(toCourse), total: courses.meta?.total ?? courses.data.items.length, videos: videos.data.items });
+      const lists = { courses: courses.data.items.map(toCourse), total: courses.meta?.total ?? courses.data.items.length, videos: videos.data.items };
+      update({ ready: true, error: null, ...lists });
+      saveLists(lists);
     } catch (error) {
       update({ error: error instanceof ApiError ? error.message : "The catalog could not be loaded." });
     }

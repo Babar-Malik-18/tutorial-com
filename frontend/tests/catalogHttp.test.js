@@ -14,11 +14,51 @@ function route(handlers) {
   });
 }
 let catalog;
-beforeEach(async () => {
+/** A fresh page load: new modules, same browser storage. Retries while a server wakes are instant here. */
+async function freshPage() {
   vi.resetModules();
   ({ httpCatalog: catalog } = await import("@/lib/api/http/catalog"));
-});
+  (await import("@/lib/api/http/remote")).retryPolicy.delays = [];
+}
+beforeEach(freshPage);
 afterEach(() => vi.unstubAllGlobals());
+
+describe("catalog kept for the next visit (the free-plan API can take a minute to wake)", () => {
+  const lists = (ids) => ({
+    "/catalog/courses?": () => json(200, { success: true, data: { items: ids.map((id) => course(id)) }, meta: { total: ids.length } }),
+    "/catalog/videos?": () => json(200, { success: true, data: { items: [] }, meta: { total: 0 } }),
+  });
+
+  it("shows the last loaded courses at once on the next visit, then replaces them with the API's answer", async () => {
+    route(lists(["a", "b"]));
+    await catalog.load();
+    await freshPage(); // a new visit
+    expect(catalog.getSnapshot()).toMatchObject({ ready: true, error: null });
+    expect(catalog.listCourseIds()).toEqual(["a", "b"]);
+    route(lists(["c"]));
+    await catalog.load();
+    expect(catalog.listCourseIds()).toEqual(["c"]);
+  });
+
+  it("ignores a damaged or week-old saved catalog", async () => {
+    window.localStorage.setItem("tutorial-com:catalog", "{not json");
+    await freshPage();
+    expect(catalog.getSnapshot().ready).toBe(false);
+    window.localStorage.setItem("tutorial-com:catalog", JSON.stringify({ savedAt: Date.now() - 8 * 24 * 3600_000, courses: [course("old")], videos: [], total: 1 }));
+    await freshPage();
+    expect(catalog.getSnapshot().ready).toBe(false);
+  });
+
+  it("keeps the saved courses on screen if the refresh fails", async () => {
+    route(lists(["a"]));
+    await catalog.load();
+    await freshPage();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    await catalog.load();
+    expect(catalog.listCourseIds()).toEqual(["a"]);
+    expect(catalog.getSnapshot().ready).toBe(true);
+  });
+});
 
 describe("http catalog", () => {
   it("starts empty: there are no sample courses before the API answers", () => {
@@ -50,7 +90,7 @@ describe("http catalog", () => {
     expect(catalog.listCourseIds()).toEqual([]);
     vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
     await catalog.load();
-    expect(catalog.getSnapshot().error).toMatch(/Could not reach the server/);
+    expect(catalog.getSnapshot().error).toMatch(/starting up or can.t be reached/);
   });
 
   it("notifies subscribers only when the catalog actually changes", async () => {
