@@ -59,6 +59,8 @@ const sessionSchema = new Schema(
     // cannot start a new session after it. graceCount caps the duplicates a replaced token may still renew (routes/auth.js).
     familyId: { type: Schema.Types.ObjectId, default: null, index: true },
     graceCount: { type: Number, default: 0 },
+    // Set on every row of a family at sign-out, so a successor saved by a racing renewal can see the sign-in has ended.
+    familyEndedAt: { type: Date, default: null },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null },
     // Why it ended: "rotated" (replaced by a refresh; presenting it again means theft), or "ended" (sign-out, sign out

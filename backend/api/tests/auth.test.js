@@ -201,6 +201,38 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(latest, "refresh")}`).expect(401);
   });
 
+  it("a stale token from a signed-out sign-in cannot sign the owner out of their other devices", async () => {
+    await registerAndVerify();
+    const old = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const r0 = cookieValue(old, "refresh");
+    const rotated = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(200);
+    const jar = rotated.headers["set-cookie"].map((c) => c.split(";")[0]).join("; ");
+    await request(app).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", cookieValue(rotated, "csrf")).expect(200);
+    const phone = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    // Long after: the old, signed-out token is replayed (outside the grace period).
+    await Session.updateMany({ revokedAt: { $ne: null } }, { revokedAt: new Date(Date.now() - 5 * 60_000) });
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(401);
+    // The phone is still signed in.
+    await request(app).get("/api/v1/auth/me").set("Cookie", `access=${cookieValue(phone, "access")}`).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(phone, "refresh")}`).expect(200);
+  });
+
+  it("a renewal racing a sign-out never leaves the sign-in alive", async () => {
+    await registerAndVerify();
+    for (let i = 0; i < 5; i += 1) {
+      const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+      const r0 = cookieValue(login, "refresh");
+      const rotated = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(200);
+      const jar = rotated.headers["set-cookie"].map((c) => c.split(";")[0]).join("; ");
+      const [replay] = await Promise.all([
+        request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`), // grace duplicate
+        request(app).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", cookieValue(rotated, "csrf")).expect(200),
+      ]);
+      expect(await Session.countDocuments({ revokedAt: null })).toBe(0);
+      if (replay.status === 200) await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(replay, "refresh")}`).expect(401);
+    }
+  });
+
   it("does not renew a token that was ended on purpose, even within the grace period", async () => {
     await registerAndVerify();
     const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
