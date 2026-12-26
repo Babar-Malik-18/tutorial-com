@@ -20,7 +20,7 @@ The web app talks to the API only through one adapter (`frontend/src/lib/api`), 
 ## 3.2 How it is deployed
 
 - **One file describes the whole deployment:** `render.yaml` (a Render Blueprint) defines the three services, their Dockerfiles, health checks and settings.
-- **Automatic deploys:** each service redeploys when its own folder changes on `develop`. `main` holds approved releases.
+- **Automatic deploys:** each service redeploys when its own folder changes on `develop`, but only after every GitHub check on that commit has passed (`autoDeployTrigger: checksPass`, BR-17). If a check fails, the live version stays. `main` holds approved releases.
 - **Settings and secrets** are entered in Render, never committed. They are the database address, the token signing secret, the email, Cloudinary, Gemini and Google keys, and the language-service key. Only `.env.example` files are in the repository.
 - **Health checks:** `/api/v1/health` (API), `/health` (language service) and `/` (web app).
 - **Local copy:** `docker compose up` at the repository root runs all three services with the same Dockerfiles (web on port 3000, API on 4000, language service on 5001).

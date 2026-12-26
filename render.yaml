@@ -9,6 +9,8 @@ services:
     plan: free
     region: singapore
     branch: develop
+    # BR-17: deploy only after every GitHub check on the commit has passed (a failed check keeps the live version).
+    autoDeployTrigger: checksPass
     dockerfilePath: ./backend/api/Dockerfile
     dockerContext: ./backend/api
     # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
@@ -82,6 +84,7 @@ services:
     plan: free
     region: singapore
     branch: develop
+    autoDeployTrigger: checksPass
     dockerfilePath: ./backend/language/Dockerfile
     dockerContext: ./backend/language
     # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
@@ -105,6 +108,7 @@ services:
     plan: free
     region: singapore
     branch: develop
+    autoDeployTrigger: checksPass
     dockerfilePath: ./frontend/Dockerfile
     dockerContext: ./frontend
     # Redeploy only when this service changes (a redeploy also empties the free plan's local disk).
