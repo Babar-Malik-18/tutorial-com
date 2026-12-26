@@ -14,6 +14,7 @@
 | 8 | Monetization (M10), six items | Card payment is a sandbox only (D13). The demo build shows labelled demo earnings and withdrawals; the real API refuses paid enrolment. | Revenue formula; view threshold and which views count; withdrawal policy; payment provider and refunds; the Administrator's user actions; the settings screen (K12) |
 | 9 | Backups (NFR-03, NFR-27) | None: the free database tier has no automated backups | Accept as a free-plan limit, or require scheduled exports |
 | 10 | Usability study (NFR-04) | Not run. The load and response-time targets were measured on 19 Dec 2026 and are met (test-evidence.md, 2.5). | Required for the final evaluation? |
+| 11 | Quizzes and certificates | Out of scope (SRS Table 1.1). Not built. The project owner's proposed design is in 4.4. | Approve the scope change, then record it in an SRS amendment |
 
 ## 4.2 Actions for the project owner
 
@@ -44,3 +45,11 @@ These were built on 15–16 December at the project owner's request, after v1.1 
 
 - Payments in Stripe test mode, with Tutor payouts. This needs the decisions in row 8.
 - A Checker's part in categorizing content, video transcripts, and AI-generated notes. Their scope has not been defined yet.
+- **Quizzes and certificates** (proposed by the project owner, 26 Dec 2026). Built only after the supervisor approves the scope change (row 11) and after Payments, because only paid courses can be certified.
+  - **Quizzes:** any course may have a quiz for each module and a final quiz. Passing a module's quiz unlocks the next module, and passing the quizzes counts toward completing the course. Quizzes are optional in free courses and required for certification.
+  - **Question authors:** the Tutor writes questions, or Gemini drafts them only from the course's own subtitles. The Tutor must accept each drafted question before it is used.
+  - **Review:** the Content Checker reviews the Tutor-written quizzes in every paid course. Questions drafted by Gemini and quizzes in free courses are not reviewed by the Checker.
+  - **Certification:** only paid, published courses can be certified; free courses never can. The Tutor sends a separate certification request for each course. The Administrator sees every question and approves the course's certification once. Certified courses show a badge, and the course page lists what a learner must do to earn the certificate.
+  - **Certificate:** issued automatically to each learner who passes. It carries the Tutor's and Tutorial.com's signatures, the course, the date, a certificate ID and a QR code that links to a public verification page. The learner confirms or edits their name when claiming it; once issued, the name cannot change. The Administrator can revoke a certificate.
+  - **Pass marks and attempt limits:** modelled on Coursera's, checked against Coursera's published policy when the amendment is written, and adjustable by the Administrator. Grading happens on the server, and correct answers are never sent to the browser.
+  - **Build order:** (1) quizzes and module unlocking; (2) certification requests and certificates; (3) question drafting with Gemini; (4) partner companies that can offer certificates.
