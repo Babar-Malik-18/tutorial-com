@@ -177,6 +177,30 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     expect(await Session.countDocuments({ revokedReason: "reuse" })).toBe(0);
   });
 
+  it("does not let a just-replaced token outlive a sign-out (refresh, sign out, replay the old token)", async () => {
+    await registerAndVerify();
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const r0 = cookieValue(login, "refresh");
+    const rotated = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(200);
+    const jar = rotated.headers["set-cookie"].map((c) => c.split(";")[0]).join("; ");
+    await request(app).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", cookieValue(rotated, "csrf")).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(401);
+  });
+
+  it("allows only a few grace renewals per token; more counts as theft and also stops issued sign-ins", async () => {
+    await registerAndVerify();
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const r0 = cookieValue(login, "refresh");
+    const renewals = [];
+    for (let i = 0; i < 4; i += 1) renewals.push(await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`)); // the rotation plus three tabs
+    expect(renewals.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    const latest = renewals.at(-1);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(401); // one too many: theft
+    // Every session ends, and the 15-minute sign-in already handed out stops working too.
+    await request(app).get("/api/v1/auth/me").set("Cookie", `access=${cookieValue(latest, "access")}`).expect(401);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(latest, "refresh")}`).expect(401);
+  });
+
   it("does not renew a token that was ended on purpose, even within the grace period", async () => {
     await registerAndVerify();
     const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
