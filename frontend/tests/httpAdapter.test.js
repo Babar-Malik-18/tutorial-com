@@ -21,6 +21,51 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("staying signed in and riding out a sleeping server (NFR-03, NFR-11)", () => {
+  const unauth = () => json(401, { success: false, error: { code: "UNAUTHENTICATED", message: "Sign in to continue." } });
+  let remote;
+  beforeEach(async () => {
+    remote = await import("@/lib/api/http/remote");
+    remote.retryPolicy.delays = [0, 0, 0];
+  });
+
+  it("renews an expired session when /auth/me answers 401, instead of signing the user out", async () => {
+    let first = true;
+    route({
+      "GET /auth/me": () => (first ? ((first = false), unauth()) : ok({ user: { id: "u1" } })),
+      "POST /auth/refresh": () => ok({ user: { id: "u1" } }),
+    });
+    expect(await remote.request("/auth/me")).toEqual({ user: { id: "u1" } });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /auth/me", "POST /auth/refresh", "GET /auth/me"]);
+  });
+
+  it("does not try to renew a session after a failed sign-in or a failed renewal", async () => {
+    route({ "POST /auth/login": () => json(401, { success: false, error: { code: "INVALID_CREDENTIALS", message: "no" } }), "POST /auth/refresh": unauth });
+    await expect(remote.request("/auth/login", { method: "POST", body: {} })).rejects.toMatchObject({ code: "INVALID_CREDENTIALS" });
+    await expect(remote.request("/auth/refresh", { method: "POST" })).rejects.toMatchObject({ code: "UNAUTHENTICATED" });
+    expect(calls.map((c) => c.path)).toEqual(["/auth/login", "/auth/refresh"]);
+  });
+
+  it("retries a save while the server wakes up (502, then no answer, then saved)", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", (url, init = {}) => {
+      n += 1;
+      if (n === 1) return json(502, { success: false, error: { code: "SERVICE_UNAVAILABLE", message: "waking" } });
+      if (n === 2) return Promise.reject(new TypeError("Failed to fetch"));
+      return ok({ saved: init.method });
+    });
+    expect(await remote.request("/settings/preferences", { method: "PUT", body: { language: "ur" } })).toEqual({ saved: "PUT" });
+    expect(n).toBe(3);
+  });
+
+  it("never repeats a POST on its own, and explains a sleeping server plainly", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", () => ((n += 1), Promise.reject(new TypeError("Failed to fetch"))));
+    await expect(remote.request("/content", { method: "POST", body: {} })).rejects.toMatchObject({ code: "NETWORK", message: expect.stringMatching(/starting up/i) });
+    expect(n).toBe(1);
+  });
+});
+
 describe("http adapter (M1, M2, M3 wiring)", () => {
   it("sends cookies, JSON and the CSRF header on changes and returns the API's error code", async () => {
     route({ "POST /auth/login": () => json(401, { success: false, error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." } }) });

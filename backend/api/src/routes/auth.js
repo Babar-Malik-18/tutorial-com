@@ -27,6 +27,8 @@ const CODE_TTL = 15 * MINUTE; // verification code
 const RESET_TTL = 30 * MINUTE; // reset link
 const REVERT_TTL = 7 * 24 * 60 * MINUTE; // "this wasn't me" link sent to the old address after an email change
 const REFRESH_TTL = 7 * 24 * 60 * MINUTE;
+/** How long a just-rotated refresh token may be presented again without counting as theft (NFR-11; usual practice, e.g. Okta's grace period). */
+const REFRESH_GRACE = 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
 const MAX_CODES_PER_HOUR = 5; // verification emails per account per hour (caps resends and total guess volume)
@@ -236,15 +238,21 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const presented = req.cookies?.[REFRESH_COOKIE];
       const hash = presented ? sha256(presented) : null;
       const now = new Date();
-      // Atomic rotation: only one request can revoke a live session; any other presenter of the same token is reuse.
-      const session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
+      // Atomic rotation: only one request can revoke a live session.
+      let session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
       if (!session) {
         const known = hash && (await Session.findOne({ refreshHash: hash }));
-        // A rotated token shown again means it was copied: end every session of that user. A token that was ended on purpose
-        // (sign-out, sign out everywhere, password change) just gets a 401, so a signed-out device cannot sign the owner out.
-        if (known?.revokedReason === "rotated") await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
-        if (known) clearSession(res);
-        throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
+        // The same token again within the grace period is the owner's own duplicate, not a copy: two tabs whose 15-minute
+        // sign-in ran out together, or an answer lost to a reload or a network drop. It gets a fresh session of its own.
+        const duplicate = known?.revokedReason === "rotated" && known.expiresAt > now && now - known.revokedAt < REFRESH_GRACE;
+        if (duplicate) session = known;
+        else {
+          // Later, a rotated token shown again means it was copied: end every session of that user. A token that was ended on
+          // purpose (sign-out, sign out everywhere, password change) just gets a 401, so a signed-out device cannot sign the owner out.
+          if (known?.revokedReason === "rotated") await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
+          if (known) clearSession(res);
+          throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
+        }
       }
       const user = await User.findById(session.userId);
       if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");

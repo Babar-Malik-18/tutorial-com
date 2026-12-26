@@ -53,17 +53,49 @@ let refreshing = null;
 /** One refresh at a time: the rotating refresh token is single-use. */
 export const refreshSession = () => (refreshing ??= send("/auth/refresh", { method: "POST" }).finally(() => { refreshing = null; }));
 
+/**
+ * A 401 from these means wrong credentials or a dead renewal, not an expired sign-in, so they are never renewed. Every
+ * other 401 (including /auth/me) first renews the 15-minute sign-in: treating it as a sign-out logged users out whenever
+ * the access cookie ran out.
+ */
+const NO_RENEW = new Set(["/auth/login", "/auth/refresh", "/auth/register", "/auth/google"]);
+const renewable = (path) => !NO_RENEW.has(path.split("?")[0]);
+
+/**
+ * The free-plan hosting sleeps when idle and answers 502–504 (or not at all) for up to a minute while it wakes. Requests
+ * that are safe to repeat (GET, HEAD, PUT, DELETE) are retried over about a minute; a POST is never repeated on its own,
+ * so nothing is created twice. Tests shorten the delays.
+ */
+export const retryPolicy = { delays: [2000, 4000, 8000, 15000, 30000] };
+const REPEATABLE = new Set(["GET", "HEAD", "PUT", "DELETE"]);
+const WAKING = new Set([502, 503, 504]);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function sendWithRetry(path, options) {
+  const repeatable = REPEATABLE.has(options.method ?? "GET");
+  for (let attempt = 0; ; attempt += 1) {
+    const last = !repeatable || attempt >= retryPolicy.delays.length;
+    try {
+      const res = await send(path, options);
+      if (!WAKING.has(res.status) || last) return res;
+    } catch (error) {
+      if (last) throw error;
+    }
+    await wait(retryPolicy.delays[attempt]);
+  }
+}
+
 /** JSON request against the API. An expired access token is renewed once, transparently. */
 export async function request(path, options = {}) {
   let res;
   try {
-    res = await send(path, options);
-    if (res.status === 401 && (!path.startsWith("/auth/") || path === "/auth/logout")) {
+    res = await sendWithRetry(path, options);
+    if (res.status === 401 && renewable(path)) {
       const renewed = await refreshSession();
-      if (renewed.ok) res = await send(path, options);
+      if (renewed.ok) res = await sendWithRetry(path, options);
     }
   } catch {
-    throw new ApiError("NETWORK", "Could not reach the server. Check your connection and try again.");
+    throw new ApiError("NETWORK", "The server is starting up or can't be reached. Please try again in a minute.");
   }
   const payload = await res.json().catch(() => ({}));
   if (!res.ok || payload.success === false) {

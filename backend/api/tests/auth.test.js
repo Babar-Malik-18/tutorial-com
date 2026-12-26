@@ -159,8 +159,31 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     const rotated = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${oldRefresh}`).expect(200);
     const newRefresh = cookieValue(rotated, "refresh");
     expect(newRefresh).not.toBe(oldRefresh);
+    // Past the grace period, the old token shown again is treated as copied.
+    await Session.updateOne({ revokedReason: "rotated" }, { revokedAt: new Date(Date.now() - 2 * 60_000) });
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${oldRefresh}`).expect(401); // reuse detected
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${newRefresh}`).expect(401); // family revoked
+  });
+
+  it("keeps the user signed in when the same token is refreshed twice within the grace period (two tabs, a lost answer)", async () => {
+    await registerAndVerify();
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const oldRefresh = cookieValue(login, "refresh");
+    const first = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${oldRefresh}`).expect(200);
+    const second = await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${oldRefresh}`).expect(200);
+    // Both successors work: nothing was revoked.
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(first, "refresh")}`).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(second, "refresh")}`).expect(200);
+    expect(await Session.countDocuments({ revokedReason: "reuse" })).toBe(0);
+  });
+
+  it("does not renew a token that was ended on purpose, even within the grace period", async () => {
+    await registerAndVerify();
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const refresh = cookieValue(login, "refresh");
+    const jar = login.headers["set-cookie"].map((c) => c.split(";")[0]).join("; ");
+    await request(app).post("/api/v1/auth/logout").set("Cookie", jar).set("x-csrf-token", cookieValue(login, "csrf")).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${refresh}`).expect(401);
   });
 });
 
@@ -178,15 +201,16 @@ describe("abuse limits that must hold under concurrency (NFR-11/12)", () => {
     expect(mailer.outbox.filter((m) => m.kind === "verify")).toHaveLength(5);
   });
 
-  it("lets only one of two parallel refreshes win and revokes the family on reuse", async () => {
+  it("keeps both of two parallel refreshes of one token signed in (two tabs) without revoking anything", async () => {
     await registerAndVerify();
     const { agent } = await signedIn();
     const refresh = (await User.findOne({ email: "new@example.com" })) && (await Session.findOne());
     expect(refresh).toBeTruthy();
     const stale = (await agent.get("/api/v1/auth/me").expect(200), agent.jar.getCookies({ path: "/api/v1/auth", domain: "127.0.0.1", secure: false, script: false }).find((c) => c.name === "refresh")?.value);
     const [a, b] = await Promise.all([1, 2].map(() => request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${stale}`)));
-    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1);
-    expect(await Session.countDocuments({ revokedAt: null })).toBeLessThanOrEqual(1);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await Session.countDocuments({ revokedReason: "reuse" })).toBe(0);
+    expect(await Session.countDocuments({ revokedAt: null })).toBe(2); // one successor per tab
   });
 });
 
