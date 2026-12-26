@@ -217,6 +217,21 @@ describe("sign-in, session and sign-out (M1-FE-2, M1-FE-5)", () => {
     await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${cookieValue(phone, "refresh")}`).expect(200);
   });
 
+  it("someone else's sign-out does not switch off theft detection or the grace period for another sign-in", async () => {
+    await registerAndVerify();
+    await registerAndVerify("other@example.com", "Other User");
+    const other = await signedIn("other@example.com");
+    await other.agent.post("/api/v1/auth/logout").set("x-csrf-token", other.csrf).expect(200);
+    const login = await request(app).post("/api/v1/auth/login").send({ email: "new@example.com", password: PASSWORD }).expect(200);
+    const r0 = cookieValue(login, "refresh");
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(200);
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(200); // within grace: renews
+    await Session.updateMany({ revokedReason: "rotated" }, { revokedAt: new Date(Date.now() - 5 * 60_000) });
+    await request(app).post("/api/v1/auth/refresh").set("Cookie", `refresh=${r0}`).expect(401); // after grace: theft
+    expect(await Session.countDocuments({ revokedReason: "reuse" })).toBeGreaterThan(0);
+    await request(app).get("/api/v1/auth/me").set("Cookie", `access=${cookieValue(login, "access")}`).expect(401);
+  });
+
   it("a renewal racing a sign-out never leaves the sign-in alive", async () => {
     await registerAndVerify();
     for (let i = 0; i < 5; i += 1) {

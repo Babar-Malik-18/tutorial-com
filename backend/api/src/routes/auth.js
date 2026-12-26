@@ -32,6 +32,7 @@ const REFRESH_GRACE = 60 * 1000;
 const MAX_GRACE_RENEWALS = 3; // a few tabs renewing at once; more is treated as a copied token
 /** The sign-in a session belongs to (sessions from before families existed are their own family). */
 const familyOf = (s) => s.familyId ?? s._id;
+// Holds an $or: combine it with another $or through $and, never by spreading both into one object (the second would win).
 const inFamily = (family) => ({ $or: [{ familyId: family }, { _id: family }] });
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
@@ -264,7 +265,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
         const live =
           known?.revokedReason === "rotated" &&
           known.expiresAt > now &&
-          !(await Session.exists({ ...inFamily(familyOf(known)), $or: [{ familyEndedAt: { $ne: null } }, { revokedReason: { $in: ["ended", "reuse"] } }] })) &&
+          !(await Session.exists({ $and: [inFamily(familyOf(known)), { $or: [{ familyEndedAt: { $ne: null } }, { revokedReason: { $in: ["ended", "reuse"] } }] }] })) &&
           (known.sessionVersion ?? 0) === ((await User.findById(known.userId, { sessionVersion: 1 }))?.sessionVersion ?? 0);
         // The same token again within the grace period is the owner's own duplicate, not a copy: two tabs whose 15-minute
         // sign-in ran out together, or an answer lost to a reload or a network drop. It gets a fresh session of its own,
