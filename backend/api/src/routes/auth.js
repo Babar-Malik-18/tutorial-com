@@ -27,6 +27,13 @@ const CODE_TTL = 15 * MINUTE; // verification code
 const RESET_TTL = 30 * MINUTE; // reset link
 const REVERT_TTL = 7 * 24 * 60 * MINUTE; // "this wasn't me" link sent to the old address after an email change
 const REFRESH_TTL = 7 * 24 * 60 * MINUTE;
+/** How long a just-rotated refresh token may be presented again without counting as theft (NFR-11; usual practice, e.g. Okta's grace period). */
+const REFRESH_GRACE = 60 * 1000;
+const MAX_GRACE_RENEWALS = 3; // a few tabs renewing at once; more is treated as a copied token
+/** The sign-in a session belongs to (sessions from before families existed are their own family). */
+const familyOf = (s) => s.familyId ?? s._id;
+// Holds an $or: combine it with another $or through $and, never by spreading both into one object (the second would win).
+const inFamily = (family) => ({ $or: [{ familyId: family }, { _id: family }] });
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_FAILED_LOGINS = 5;
 const MAX_CODES_PER_HOUR = 5; // verification emails per account per hour (caps resends and total guess volume)
@@ -102,9 +109,18 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
   };
   const cookie = (maxAge, extra = {}) => ({ httpOnly: true, ...base, maxAge, ...extra });
 
-  async function startSession(res, user) {
+  async function startSession(res, user, familyId = null) {
     const refresh = randomToken();
-    await Session.create({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL), sessionVersion: user.sessionVersion ?? 0 });
+    const session = new Session({ userId: user._id, refreshHash: sha256(refresh), expiresAt: new Date(Date.now() + REFRESH_TTL), sessionVersion: user.sessionVersion ?? 0 });
+    session.familyId = familyId ?? session._id;
+    await session.save();
+    // A renewal racing a sign-out: if the sign-out marked the family before this row existed, end this row now.
+    // (If it ran after, its update already covered this row.)
+    if (familyId && (await Session.exists({ ...inFamily(familyId), familyEndedAt: { $ne: null } }))) {
+      await Session.updateOne({ _id: session._id }, { revokedAt: new Date(), revokedReason: "ended", familyEndedAt: new Date() });
+      clearSession(res);
+      throw new ApiError(401, "UNAUTHENTICATED", "Your session has ended. Sign in again.");
+    }
     res.cookie(ACCESS_COOKIE, await signAccessToken(config.JWT_SECRET, user), cookie(15 * MINUTE));
     res.cookie(REFRESH_COOKIE, refresh, cookie(REFRESH_TTL, { path: "/api/v1/auth" }));
     const csrf = randomToken(16);
@@ -236,15 +252,38 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const presented = req.cookies?.[REFRESH_COOKIE];
       const hash = presented ? sha256(presented) : null;
       const now = new Date();
-      // Atomic rotation: only one request can revoke a live session; any other presenter of the same token is reuse.
-      const session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
+      // Atomic rotation: only one request can revoke a live session.
+      let session = hash && (await Session.findOneAndUpdate({ refreshHash: hash, revokedAt: null, expiresAt: { $gt: now } }, { revokedAt: now, revokedReason: "rotated" }));
       if (!session) {
         const known = hash && (await Session.findOne({ refreshHash: hash }));
-        // A rotated token shown again means it was copied: end every session of that user. A token that was ended on purpose
-        // (sign-out, sign out everywhere, password change) just gets a 401, so a signed-out device cannot sign the owner out.
-        if (known?.revokedReason === "rotated") await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
-        if (known) clearSession(res);
-        throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
+        // The same token again within the grace period is the owner's own duplicate, not a copy: two tabs whose 15-minute
+        // sign-in ran out together, or an answer lost to a reload or a network drop. It gets a fresh session of its own.
+        // Never after the family was signed out, and only a few times per token (counted atomically).
+        let duplicate = null;
+        // A family that was signed out, already answered for theft, or begun before a sign-out-everywhere or password change
+        // is over: its tokens only ever get a 401, so a stale copy cannot sign the owner out of their other devices.
+        const live =
+          known?.revokedReason === "rotated" &&
+          known.expiresAt > now &&
+          !(await Session.exists({ $and: [inFamily(familyOf(known)), { $or: [{ familyEndedAt: { $ne: null } }, { revokedReason: { $in: ["ended", "reuse"] } }] }] })) &&
+          (known.sessionVersion ?? 0) === ((await User.findById(known.userId, { sessionVersion: 1 }))?.sessionVersion ?? 0);
+        // The same token again within the grace period is the owner's own duplicate, not a copy: two tabs whose 15-minute
+        // sign-in ran out together, or an answer lost to a reload or a network drop. It gets a fresh session of its own,
+        // only a few times per token (counted atomically).
+        if (live && now - known.revokedAt < REFRESH_GRACE) {
+          duplicate = await Session.findOneAndUpdate({ _id: known._id, graceCount: { $lt: MAX_GRACE_RENEWALS } }, { $inc: { graceCount: 1 } });
+        }
+        if (duplicate) session = duplicate;
+        else {
+          // Otherwise a replaced token of a live sign-in shown again means it was copied: end every session of that user and
+          // raise sessionVersion, so sign-ins already handed out stop too.
+          if (live) {
+            await Session.updateMany({ userId: known.userId, revokedAt: null }, { revokedAt: now, revokedReason: "reuse" });
+            await User.updateOne({ _id: known.userId }, { $inc: { sessionVersion: 1 } });
+          }
+          if (known) clearSession(res);
+          throw new ApiError(401, "UNAUTHENTICATED", known ? "Your session has ended. Sign in again." : "Sign in to continue.");
+        }
       }
       const user = await User.findById(session.userId);
       if (!user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
@@ -256,7 +295,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
         clearSession(res); // begun before a sign-out-everywhere or password change
         throw new ApiError(401, "UNAUTHENTICATED", "Your session has ended. Sign in again.");
       }
-      await startSession(res, user);
+      await startSession(res, user, familyOf(session));
       ok(res, { user: publicUser(user) });
     }),
   );
@@ -267,7 +306,14 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     requireCsrf,
     handler(async (req, res) => {
       const presented = req.cookies?.[REFRESH_COOKIE];
-      if (presented) await Session.updateOne({ refreshHash: sha256(presented), userId: req.user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
+      // End the whole sign-in (this token and any it replaced or that replaced it), so no recently replaced token can renew it.
+      const current = presented ? await Session.findOne({ refreshHash: sha256(presented), userId: req.user._id }) : null;
+      if (current) {
+        const family = inFamily(familyOf(current));
+        const at = new Date();
+        await Session.updateMany(family, { familyEndedAt: at }); // every row, replaced ones too: see startSession
+        await Session.updateMany({ ...family, revokedAt: null }, { revokedAt: at, revokedReason: "ended" });
+      }
       clearSession(res);
       ok(res);
     }),

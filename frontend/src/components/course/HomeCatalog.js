@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BookOpen } from "lucide-react";
 import { api } from "@/lib/api";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCatalog, useEnrolledCourses, useStoredValue, useSubmissions } from "@/lib/hooks";
 import { useSession } from "@/lib/session/SessionProvider";
 import { recommendCourses } from "@/lib/recommend";
@@ -63,6 +63,21 @@ function LatestVideos({ videos }) {
   );
 }
 
+/** After a few seconds of loading, says why: the free hosting sleeps when idle and takes up to a minute to wake. */
+function WakingNote() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!slow) return null;
+  return (
+    <p role="status" className="mb-4 text-body-md text-muted">
+      Starting the server… The free hosting pauses when nobody is using it, so the first visit can take up to a minute.
+    </p>
+  );
+}
+
 /** Home page rows (B01): continue learning, trending, recommended and the latest videos (M8-FE-2, M8-FE-3, M8-FE-7). */
 export function HomeCatalog() {
   const { ready, error } = useCatalog();
@@ -76,6 +91,7 @@ export function HomeCatalog() {
     if (error) return <Alert tone="danger" className="mt-10" title="The course catalog could not be loaded">{error} It will retry automatically.</Alert>;
     return (
       <div className="mt-10" aria-busy="true">
+        <WakingNote />
         <Skeleton className="h-6 w-40" />
         <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
           {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="aspect-video rounded-thumb" />)}
