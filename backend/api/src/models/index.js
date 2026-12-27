@@ -24,6 +24,7 @@ const userSchema = new Schema(
     salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to Admins only
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
+    captionQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // new caption tracks this viewer caused today
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
     // Profile (M2-FE-1/2/5) and settings (M2-FE-3/4/6, M9-FE-6)
     headline: { type: String, default: "", maxlength: 100 },
@@ -303,12 +304,17 @@ const captionSchema = new Schema(
     language: { type: String, required: true },
     sourceUploadId: { type: String, required: true }, // a new reviewed track makes new captions
     sourceLanguage: { type: String, required: true },
-    cues: { type: [Schema.Types.Mixed], default: [] },
+    cues: { type: [Schema.Types.Mixed], default: [] }, // empty while no attempt has succeeded
+    failures: { type: Number, default: 0 },
+    failedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
 captionSchema.index({ contentId: 1, lessonId: 1, language: 1, sourceUploadId: 1 }, { unique: true });
 export const Caption = mongoose.models.Caption ?? mongoose.model("Caption", captionSchema);
+/** AI calls spent on automatic captions, one record per quota day. */
+const captionBudgetSchema = new Schema({ _id: { type: String, required: true }, calls: { type: Number, default: 0 } });
+export const CaptionBudget = mongoose.models.CaptionBudget ?? mongoose.model("CaptionBudget", captionBudgetSchema);
 export const ViewMark = mongoose.models.ViewMark ?? mongoose.model("ViewMark", viewMarkSchema);
 export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
 export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);

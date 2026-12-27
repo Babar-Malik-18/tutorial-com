@@ -66,7 +66,7 @@ export function requestedLanguage(text) {
 /**
  * The real player: streams the uploaded video, with the Tutor's subtitle files (M4-FE-1, M7-FE-1/5). When a lesson has any
  * subtitles, every platform language is offered: languages without a Tutor track use automatic captions, translated once on the
- * server from the reviewed track (owner's request, 2026-12-28). They load in the background, so switching is immediate.
+ * server from the reviewed track (owner's request, 2026-12-28). Saved ones load with the page, so switching is immediate.
  */
 function LiveWatch({ userId, lesson, ...rest }) {
   const languages = api.subtitles.listLanguages();
@@ -103,31 +103,35 @@ function LiveWatch({ userId, lesson, ...rest }) {
     };
   }, [trackKey]);
 
-  // Automatic captions: the chosen language first, then the others one by one, so any choice is ready when it is picked.
+  // Automatic captions that are ready load at once, so picking one of them is immediate. This never starts a translation.
   useEffect(() => {
     if (!missingKey) return undefined;
     let cancelled = false;
-    (async () => {
-      const order = missingKey.split(",").toSorted((a, b) => (a === language ? -1 : b === language ? 1 : 0));
-      for (const code of order) {
-        if (cancelled) return;
-        let cues = null;
-        try {
-          cues = await api.uploads.autoCaptions(contentId, lesson.id, code);
-        } catch {
-          // not available right now: the player says so for this language
-        }
-        if (!cancelled) setAuto((s) => ({ ...s, [code]: cues }));
-      }
-    })();
+    for (const code of missingKey.split(",")) {
+      api.uploads
+        .autoCaptions(contentId, lesson.id, code, { savedOnly: true })
+        .then((cues) => cues && !cancelled && setAuto((s) => ({ ...s, [code]: cues })))
+        .catch(() => {}); // asked again when the viewer picks the language
+    }
     return () => {
       cancelled = true;
     };
-    // The chosen language only sets the order, so it does not restart the loading.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey, contentId, lesson.id]);
+  // One that is not ready is made when a viewer picks it, then saved for everyone.
+  const wanted = missing.includes(language) && !(language in auto) ? language : null;
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let cancelled = false;
+    api.uploads.autoCaptions(contentId, lesson.id, wanted).then(
+      (cues) => !cancelled && setAuto((s) => ({ ...s, [wanted]: s[wanted] ?? cues })),
+      () => !cancelled && setAuto((s) => ({ ...s, [wanted]: s[wanted] ?? null })),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, contentId, lesson.id]);
   const cuesFor = (code) => loaded[code] ?? auto[code] ?? null;
-  const preparing = language !== "off" && missing.includes(language) && !(language in auto);
+  const preparing = Boolean(wanted);
   const failed = language !== "off" && missing.includes(language) && language in auto && !auto[language];
 
   return (

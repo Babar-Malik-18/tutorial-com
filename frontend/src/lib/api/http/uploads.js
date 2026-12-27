@@ -112,10 +112,10 @@ export const httpUploads = {
   },
   /**
    * A published item's subtitles in any platform language (M7-FE-1, M7-FE-3): the server translates the reviewed track once and
-   * saves it, so this is quick for every later viewer. `lessonId` is ignored for a standalone video.
+   * saves it, so this is quick for every later viewer. With `savedOnly` nothing is translated: null means not ready yet.
    */
-  async autoCaptions(contentId, lessonId, language) {
-    const query = new URLSearchParams({ language, ...(lessonId ? { lessonId } : {}) });
+  async autoCaptions(contentId, lessonId, language, { savedOnly = false } = {}) {
+    const query = new URLSearchParams({ language, ...(lessonId ? { lessonId } : {}), ...(savedOnly ? { saved: "1" } : {}) });
     const { cues } = await request(`/captions/${encodeURIComponent(contentId)}?${query}`);
     return cues?.map((c, n) => ({ id: `c${n}`, ...c })) ?? null; // the player finds the current line by its id
   },

@@ -36,7 +36,7 @@ import { profileRouter } from "./routes/profile.js";
 export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console } = {}) {
   const app = express();
   const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
-  const captions = createCaptionService({ storage, aiTutor, logger, background: config.NODE_ENV !== "test" });
+  const captions = createCaptionService({ config, storage, aiTutor, logger, background: config.NODE_ENV !== "test" });
   app.disable("x-powered-by");
   app.use(helmet());
   if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);

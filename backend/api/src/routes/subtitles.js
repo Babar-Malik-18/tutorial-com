@@ -31,7 +31,7 @@ const body = z.object({ language: z.enum(Object.keys(LANGUAGES), "Choose a suppo
 const generateBody = z.object({ language: z.enum([...SPOKEN_LANGUAGES, "auto"], "Choose the spoken language, or automatic detection.").default("auto") });
 const isId = (v) => /^[a-f0-9]{24}$/.test(String(v));
 
-const captionQuery = z.object({ language: z.enum(SPOKEN_LANGUAGES, "Choose a supported caption language."), lessonId: z.string().max(100).optional() });
+const captionQuery = z.object({ language: z.enum(SPOKEN_LANGUAGES, "Choose a supported caption language."), lessonId: z.string().max(100).optional(), saved: z.enum(["1"]).optional() });
 
 export function subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker, captions }) {
   const router = Router();
@@ -171,7 +171,7 @@ export function subtitlesRouter({ config, storage, aiTutor, languageService, sub
   /*
    * Automatic captions for viewers (owner's request, 2026-12-28): a published item's reviewed subtitles in any platform
    * language. Anyone who may read the reviewed track may read its captions. Saved captions return at once; a missing one is
-   * translated once and then saved for everyone.
+   * translated once and then saved for everyone, within a daily limit per viewer and for the platform (lib/captions.js).
    */
   const perMinute = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id) });
   router.get(
@@ -179,7 +179,7 @@ export function subtitlesRouter({ config, storage, aiTutor, languageService, sub
     authenticate(config),
     perMinute,
     handler(async (req, res) => {
-      const { language, lessonId } = parse(captionQuery, req.query);
+      const { language, lessonId, saved } = parse(captionQuery, req.query);
       const content = isId(req.params.contentId) ? await Content.findOne({ _id: req.params.contentId, status: "Published" }) : null;
       const tracks = content && tracksFor(content, lessonId);
       const source = tracks && sourceTrack(tracks);
@@ -188,7 +188,10 @@ export function subtitlesRouter({ config, storage, aiTutor, languageService, sub
       await requireAccess(req.user, upload);
       const own = tracks.find((t) => t.language === language);
       if (own) return ok(res, { language, uploadId: String(own.uploadId), cues: null });
-      const caption = await captions.get(content, lessonId, language);
+      const ready = await captions.saved(content, lessonId, language);
+      if (!ready && saved) return ok(res, { language, cues: null }); // the player asks only for what is ready until a viewer picks the language
+      const admit = () => takeQuota(req.user._id, "captionQuota", config.CAPTIONS_PER_USER_PER_DAY, 24 * 60 * 60_000);
+      const caption = ready ?? (await captions.get(content, lessonId, language, { admit }));
       ok(res, { language, sourceLanguage: caption.sourceLanguage, machineTranslated: true, cues: caption.cues.map(({ start, end, text }) => ({ start, end, text })) });
     }),
   );

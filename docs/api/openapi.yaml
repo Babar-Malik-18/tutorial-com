@@ -324,6 +324,7 @@ paths:
         - { $ref: "#/components/parameters/id" }
         - { name: language, in: query, required: true, schema: { type: string, enum: [en, ur, hi, bn, zh] } }
         - { name: lessonId, in: query, schema: { type: string } }
+        - { name: saved, in: query, description: "1 = only return captions that are ready (cues is null otherwise)", schema: { type: string, enum: ["1"] } }
       responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } }
   /tutor-applications/{id}/decision:
     post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }

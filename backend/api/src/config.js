@@ -50,6 +50,9 @@ const schema = z.object({
   ASKTUTOR_PER_DAY: z.coerce.number().int().positive().default(100),
   TRANSLATE_PER_DAY: z.coerce.number().int().positive().default(20),
   TRANSLATE_CUES_PER_DAY: z.coerce.number().int().positive().default(3000),
+  // Automatic captions share the AI quota with AskTutor: calls per day for the whole platform (0 = make none), and new ones per viewer.
+  CAPTION_CALLS_PER_DAY: z.coerce.number().int().min(0).default(150),
+  CAPTIONS_PER_USER_PER_DAY: z.coerce.number().int().positive().default(12),
   // Language service (CON-4, D10, M7-FE-4): the Flask app in backend/language that turns speech into subtitles. Unset = not available.
   LANGUAGE_SERVICE_URL: z.string().url().optional(),
   LANGUAGE_SERVICE_KEY: z.string().min(16, "LANGUAGE_SERVICE_KEY must be at least 16 characters").optional(),

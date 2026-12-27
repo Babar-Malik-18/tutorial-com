@@ -23,5 +23,7 @@ describe("automatic captions from the API (M7-FE-1)", () => {
     const cues = await httpUploads.autoCaptions("c1", "l1", "ur");
     expect(String(fetchMock.mock.calls[0][0])).toMatch(/\/captions\/c1\?language=ur&lessonId=l1$/);
     expect(cues.map((c) => c.id)).toEqual(["c0", "c1"]);
+    await httpUploads.autoCaptions("c1", "l1", "ur", { savedOnly: true });
+    expect(String(fetchMock.mock.calls[1][0])).toMatch(/&saved=1$/); // loading a page never starts a translation
   });
 });
