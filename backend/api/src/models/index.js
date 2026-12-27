@@ -295,6 +295,20 @@ export const WatchProgress = mongoose.models.WatchProgress ?? mongoose.model("Wa
 const translationRunSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, cues: { type: Number, required: true, min: 0 }, createdAt: { type: Date, default: Date.now } });
 translationRunSchema.index({ userId: 1, createdAt: -1 });
 export const TranslationRun = mongoose.models.TranslationRun ?? mongoose.model("TranslationRun", translationRunSchema);
+/** Automatic captions: one machine translation of a published item's reviewed subtitles into another platform language, shared by all viewers. */
+const captionSchema = new Schema(
+  {
+    contentId: { type: Schema.Types.ObjectId, required: true },
+    lessonId: { type: String, default: null }, // null for a standalone video
+    language: { type: String, required: true },
+    sourceUploadId: { type: String, required: true }, // a new reviewed track makes new captions
+    sourceLanguage: { type: String, required: true },
+    cues: { type: [Schema.Types.Mixed], default: [] },
+  },
+  { timestamps: true },
+);
+captionSchema.index({ contentId: 1, lessonId: 1, language: 1, sourceUploadId: 1 }, { unique: true });
+export const Caption = mongoose.models.Caption ?? mongoose.model("Caption", captionSchema);
 export const ViewMark = mongoose.models.ViewMark ?? mongoose.model("ViewMark", viewMarkSchema);
 export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
 export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);

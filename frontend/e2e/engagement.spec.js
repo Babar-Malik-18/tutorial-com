@@ -100,7 +100,12 @@ test("AskTutor replies in the chosen language and recommends resources; dashboar
   await page.goto(LESSON);
   await page.getByRole("tab", { name: "AskTutor" }).click();
   await expect(page.getByRole("region", { name: "Recommended resources" })).toBeVisible();
+  // Replies follow the subtitle language until the student picks another one in the chat.
+  await page.getByLabel("Subtitles").selectOption("hi");
+  await expect(page.getByLabel("Reply in")).toHaveValue("hi");
   await page.getByLabel("Reply in").selectOption("ur");
+  await page.getByLabel("Subtitles").selectOption("zh");
+  await expect(page.getByLabel("Reply in")).toHaveValue("ur");
   await page.getByLabel("Your question").fill("Explain this please");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.getByText(/Sample reply language/)).toBeVisible();

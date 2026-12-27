@@ -110,6 +110,15 @@ export const httpUploads = {
     const text = await res.text();
     return { text, cues: parseVtt(text) };
   },
+  /**
+   * A published item's subtitles in any platform language (M7-FE-1, M7-FE-3): the server translates the reviewed track once and
+   * saves it, so this is quick for every later viewer. `lessonId` is ignored for a standalone video.
+   */
+  async autoCaptions(contentId, lessonId, language) {
+    const query = new URLSearchParams({ language, ...(lessonId ? { lessonId } : {}) });
+    const { cues } = await request(`/captions/${encodeURIComponent(contentId)}?${query}`);
+    return cues?.map((c, n) => ({ id: `c${n}`, ...c })) ?? null; // the player finds the current line by its id
+  },
   /** The Tutor's study notes as a file (M4-FE-5). Fetched, not linked, so the sign-in cookie is sent the same way as for videos. */
   async readNotes(uploadId) {
     let res;

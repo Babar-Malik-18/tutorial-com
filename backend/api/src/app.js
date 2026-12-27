@@ -8,6 +8,7 @@ import { createDevMailer } from "./lib/mailer.js";
 import { setNotificationMailer } from "./lib/notify.js";
 import { createLanguageService } from "./lib/language.js";
 import { createSubtitleWorker } from "./lib/subtitleJobs.js";
+import { createCaptionService } from "./lib/captions.js";
 import { createStorage } from "./lib/storage.js";
 import { createAiTutor } from "./lib/ai.js";
 import { adminRouter } from "./routes/admin.js";
@@ -35,6 +36,7 @@ import { profileRouter } from "./routes/profile.js";
 export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console } = {}) {
   const app = express();
   const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
+  const captions = createCaptionService({ storage, aiTutor, logger, background: config.NODE_ENV !== "test" });
   app.disable("x-powered-by");
   app.use(helmet());
   if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);
@@ -77,11 +79,12 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1/auth", limiter, authRouter({ config, mailer, google }));
   app.use("/api/v1/admin/staff", staffRouter({ config }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker, captions }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));
   app.locals.mailer = mailer;
   app.locals.subtitleWorker = subtitleWorker;
+  app.locals.captions = captions;
   return app;
 }

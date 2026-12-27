@@ -48,7 +48,7 @@ const looksLikeNotes = (mime, head) => (mime === "application/pdf" ? head.subarr
 export const uploadView = (u) => ({ uploadId: String(u._id), kind: u.kind, name: u.name, mimeType: u.mimeType, sizeBytes: u.sizeBytes, durationSec: u.durationSec, language: u.language, storage: "local" });
 
 /** Who may fetch this upload. Returns true or throws 403/404. */
-async function requireAccess(user, upload) {
+export async function requireAccess(user, upload) {
   if (String(upload.ownerId) === String(user._id) || user.roles.includes("admin")) return;
   const id = String(upload._id);
   // A file can be used by a live item and by its revision under review (M3-FE-8): access is granted if any holder allows it.
