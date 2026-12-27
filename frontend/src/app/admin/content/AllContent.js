@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
@@ -76,7 +77,11 @@ export function AllContent() {
         columns={[
           { key: "title", header: "Title", render: (s) => <SubmissionTitle submission={s} /> },
           { key: "type", header: "Type" },
-          { key: "tutor", header: "Tutor", render: (s) => api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName },
+          { key: "tutor", header: "Tutor", render: (s) => (
+              <Link href={`/admin/users?open=${encodeURIComponent(s.tutorId)}`} className="font-medium text-primary hover:underline">
+                {api.catalog.getTutor(s.tutorId)?.name ?? s.tutorName}
+              </Link>
+            ) },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
           { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
           {

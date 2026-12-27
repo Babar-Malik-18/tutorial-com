@@ -120,3 +120,37 @@ test.describe("learning and engagement use the real API", () => {
     expect(notes.some((n) => /replied to your comment/.test(n.title))).toBe(true);
   });
 });
+
+test("the Admin removes a Tutor's account; the Tutor appeals from sign-in, and accepting it brings the content back", async ({ page, request }) => {
+  const id = await publishContent(courseBody("Account Removal Python"));
+  const isPublic = async () => (await request.get(`http://localhost:4000/api/v1/catalog/courses/${id}`)).ok();
+  expect(await isPublic()).toBe(true);
+  await signIn(page, "admin");
+  await page.goto("/admin/content");
+  await page.getByLabel("Search content").fill("Account Removal Python");
+  await page.getByRole("row", { name: /Account Removal Python/ }).getByRole("link").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Account Removal Python" })).toContainText("Published");
+  await dialog.getByLabel(/^Reason/).fill("Repeated copyright problems");
+  await dialog.getByRole("button", { name: "Remove account" }).click();
+  await expect(page.getByText(/the account is closed and their content is down/)).toBeVisible();
+  expect(await isPublic()).toBe(false);
+  await signOut(page);
+
+  await page.getByLabel("Email address").fill("tutor@demo.tutorial.com");
+  await page.getByLabel(/^Password/).fill("Demo#Pass123");
+  await page.getByRole("button", { name: /^sign in$/i }).click();
+  await expect(page.getByText("Repeated copyright problems")).toBeVisible();
+  await page.getByLabel(/Why should your account come back/).fill("The lessons are my own work, here is proof.");
+  await page.getByRole("button", { name: "Send appeal" }).click();
+  await expect(page.getByText(/An administrator will decide/)).toBeVisible();
+
+  await signIn(page, "admin");
+  await page.goto("/admin/appeals");
+  await page.getByLabel("Reason for your decision").fill("The proof is convincing.");
+  await page.getByRole("button", { name: "Restore account and content" }).click();
+  await expect(page.getByText(/account and content are back/)).toBeVisible();
+  expect(await isPublic()).toBe(true);
+  await signOut(page);
+  await signIn(page, "tutor");
+});

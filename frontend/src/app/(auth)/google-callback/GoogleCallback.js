@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession, homePathFor } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { safeRedirectPath } from "@/lib/validation";
+import { AccountRemoved } from "@/components/auth/AccountRemoved";
 import { GOOGLE_FLOW_KEY } from "@/components/auth/GoogleButton";
 import { Alert, Card } from "@/components/ui/display";
 import { Button } from "@/components/ui/Button";
@@ -15,6 +16,7 @@ export function GoogleCallback() {
   const params = useSearchParams();
   const { signIn } = useSession();
   const [error, setError] = useState(null);
+  const [removal, setRemoval] = useState(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -32,9 +34,10 @@ export function GoogleCallback() {
         signIn(user);
         router.replace(safeRedirectPath(flow.next, window.location.origin) ?? homePathFor(user));
       })
-      .catch((e) => setError(e.message || "Google sign-in did not complete. Please try again."));
+      .catch((e) => (e.code === "ACCOUNT_REMOVED" && e.details ? setRemoval(e.details) : setError(e.message || "Google sign-in did not complete. Please try again.")));
   }, [params, router, signIn]);
 
+  if (removal) return <AccountRemoved removal={removal} onBack={() => router.replace("/login")} />;
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Signing in with Google</h1>

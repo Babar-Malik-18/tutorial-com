@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import {
+  AccountAppeal,
   Activity,
   AuthToken,
   Caption,
@@ -84,6 +85,7 @@ export function accountRouter({ config, storage }) {
         ViewMark.deleteMany(mine),
         WatchProgress.deleteMany(mine),
         TranslationRun.deleteMany(mine),
+        AccountAppeal.deleteMany(mine),
         // Captions hold a translation of the Tutor's subtitles.
         Caption.deleteMany({ $or: [{ contentId: { $in: owned.map((c) => c._id) } }, { sourceUploadId: { $in: uploads.map((u) => String(u._id)) } }] }),
         Content.deleteMany({ ownerId: user._id, status: { $in: DISPOSABLE } }),

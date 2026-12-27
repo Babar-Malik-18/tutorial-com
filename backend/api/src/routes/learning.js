@@ -263,7 +263,7 @@ export function learningRouter({ config }) {
     "/engage/follows",
     handler(async (req, res) => {
       const rows = await Follow.find({ userId: req.user._id }).sort({ createdAt: -1 });
-      const people = await User.find({ tutorId: { $in: rows.map((r) => r.tutorId) }, roles: "tutor" }).select("name tutorId");
+      const people = await User.find({ tutorId: { $in: rows.map((r) => r.tutorId) }, roles: "tutor", accountRemovedAt: null }).select("name tutorId");
       const names = new Map(people.map((u) => [u.tutorId, u.name]));
       ok(res, { items: rows.filter((r) => names.has(r.tutorId)).map((r) => ({ tutorId: r.tutorId, name: names.get(r.tutorId), at: r.createdAt.toISOString() })) });
     }),
@@ -321,7 +321,7 @@ export function learningRouter({ config }) {
     requireCsrf,
     handler(async (req, res) => {
       const { following, from } = parse(z.object({ following: z.boolean(), from: z.string().max(100).nullish() }), req.body);
-      const tutor = await User.findOne({ tutorId: String(req.params.tutorId).slice(0, 100), roles: "tutor" }).select("_id tutorId name");
+      const tutor = await User.findOne({ tutorId: String(req.params.tutorId).slice(0, 100), roles: "tutor", accountRemovedAt: null }).select("_id tutorId name");
       if (!tutor) throw new ApiError(404, "NOT_FOUND", "That tutor could not be found.");
       if (String(tutor._id) === String(req.user._id)) throw new ApiError(400, "VALIDATION_ERROR", "You can't follow yourself.");
       const key = { userId: req.user._id, tutorId: tutor.tutorId };

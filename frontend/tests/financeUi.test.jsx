@@ -8,6 +8,7 @@ HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); 
 
 const session = { user: null };
 vi.mock("@/lib/session/SessionProvider", () => ({ useSession: () => session }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {} }), useSearchParams: () => new URLSearchParams() }));
 
 import { WithdrawalQueue } from "@/app/admin/withdrawals/WithdrawalQueue";
 import { PaymentsList } from "@/app/admin/payments/PaymentsList";

@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Appeal, Content, ModerationCase, REPORT_REASONS, Report, User } from "../models/index.js";
+import { AccountAppeal, Appeal, Content, ModerationCase, REPORT_REASONS, Report, User } from "../models/index.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
+import { restoreAccount } from "../lib/accounts.js";
+import { MAX_APPEALS, nextAppeal } from "../lib/appeals.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
@@ -27,9 +29,6 @@ export const SEVERITY = [
 const LEVELS = ["warning", "critical", "serious"];
 const LEVEL_LABEL = { warning: "Warning", critical: "Critical", serious: "Serious" };
 const OPINIONS = ["allow", "warn", "remove"];
-const DAY = 24 * 60 * 60 * 1000;
-export const APPEAL_WINDOW = 30 * DAY;
-const MAX_APPEALS = 2;
 
 const iso = (d) => (d ? d.toISOString() : null);
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown item.") });
@@ -54,16 +53,7 @@ export function appealState(content, appeals) {
   const removedByAdmin = content.status === "Removed" && content.removedBy && String(content.removedBy) !== String(content.ownerId);
   if (!removedByAdmin) return { canAppeal: false, why: "Only content an administrator removed can be appealed.", nextAppealAt: null };
   const forThis = appeals.filter((a) => a.removedAt?.getTime() === content.removedAt?.getTime());
-  if (forThis.some((a) => a.status === "Pending")) return { canAppeal: false, why: "Your appeal is waiting for a decision.", nextAppealAt: null };
-  if (forThis.length >= MAX_APPEALS) return { canAppeal: false, why: "You have used both appeals for this removal.", nextAppealAt: null };
-  const now = Date.now();
-  if (forThis.length === 0) {
-    const closes = content.removedAt.getTime() + APPEAL_WINDOW;
-    return now <= closes ? { canAppeal: true, why: null, nextAppealAt: null, closesAt: new Date(closes).toISOString() } : { canAppeal: false, why: "The 30-day appeal window has closed.", nextAppealAt: null };
-  }
-  const first = forThis[0];
-  const opens = first.decidedAt.getTime() + APPEAL_WINDOW;
-  return now >= opens ? { canAppeal: true, why: null, nextAppealAt: null } : { canAppeal: false, why: "You can appeal once more, 30 days after the first appeal was decided.", nextAppealAt: new Date(opens).toISOString() };
+  return nextAppeal(content.removedAt, forThis);
 }
 
 export function moderationRouter({ config }) {
@@ -320,12 +310,34 @@ export function moderationRouter({ config }) {
     }),
   );
 
+  /** An appeal for a removed account, in the same list as the content appeals (owner's request, 2026-12-28). */
+  const accountAppealView = (a, u, contentCount) => ({
+    id: String(a._id),
+    kind: "account",
+    title: u?.name ?? "Deleted account",
+    tutorName: u?.name ?? "",
+    email: u?.email ?? "",
+    contentCount,
+    number: a.number,
+    message: a.message,
+    status: a.status,
+    createdAt: iso(a.createdAt),
+    removedAt: iso(a.removedAt),
+    removalReason: u?.suspendReason || null,
+    decisionReason: a.decisionReason ?? null,
+    decidedAt: iso(a.decidedAt),
+  });
+
   router.get(
     "/moderation/appeals",
     handler(async (_req, res) => {
       const rows = await Appeal.find({ status: "Pending" }).sort({ createdAt: 1 });
+      const accounts = await AccountAppeal.find({ status: "Pending" }).sort({ createdAt: 1 });
+      const people = new Map((await User.find({ _id: { $in: accounts.map((a) => a.userId) } })).map((u) => [String(u._id), u]));
+      const down = await Promise.all(accounts.map((a) => Content.countDocuments({ ownerId: a.userId, removedWithAccount: true, status: "Removed" })));
       const contents = new Map((await Content.find({ _id: { $in: rows.map((a) => a.contentId) } })).map((c) => [String(c._id), c]));
-      ok(res, { items: rows.map((a) => appealView(a, contents.get(String(a.contentId)))) });
+      const items = [...accounts.map((a, n) => accountAppealView(a, people.get(String(a.userId)), down[n])), ...rows.map((a) => appealView(a, contents.get(String(a.contentId))))];
+      ok(res, { items: items.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)) });
     }),
   );
 
@@ -355,6 +367,25 @@ export function moderationRouter({ config }) {
       await notify(a.ownerId, { category: "content", title: restored ? `Your appeal was accepted: “${title}” is back` : `Your appeal for “${title}” was rejected`, body: `${input.reason}${second}`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the appeal for “${title}”: ${input.reason}`);
       ok(res, { appeal: appealView(claimed, c) });
+    }),
+  );
+
+  /** Accept: the account opens again with the content that came down with it. Reject: it stays closed. */
+  router.post(
+    "/moderation/account-appeals/:id/decide",
+    requireCsrf,
+    handler(async (req, res) => {
+      const input = parse(decideBody, req.body);
+      const { id } = parse(idParam, req.params);
+      const restored = input.decision === "Restore";
+      const claimed = await AccountAppeal.findOneAndUpdate({ _id: id, status: "Pending" }, { status: restored ? "Restored" : "Rejected", decisionReason: input.reason, decidedBy: req.user._id, decidedAt: new Date() }, { returnDocument: "after" });
+      if (!claimed) throw (await AccountAppeal.exists({ _id: id })) ? new ApiError(409, "INVALID_STATE", "This appeal was already decided.") : new ApiError(404, "NOT_FOUND", "This appeal could not be found.");
+      const contentCount = await Content.countDocuments({ ownerId: claimed.userId, removedWithAccount: true, status: "Removed" });
+      const user = restored ? await restoreAccount(claimed.userId, req.user._id) : await User.findById(claimed.userId);
+      const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days: sign in to see the form." : "";
+      await notify(claimed.userId, { category: "account", title: restored ? "Your appeal was accepted: your account and content are back" : "Your appeal for your account was rejected", body: `${input.reason}${second}`, href: "/login", email: true });
+      await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the account appeal of ${user?.name ?? "a Tutor"}: ${input.reason}`);
+      ok(res, { appeal: accountAppealView(claimed, user, contentCount) });
     }),
   );
 

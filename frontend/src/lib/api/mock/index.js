@@ -242,10 +242,12 @@ export const auth = {
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
     if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+    if (suspensions()[user.id]?.accountRemovedAt) throw new ApiError("ACCOUNT_REMOVED", "Your account was removed by an administrator.", { token: user.id, ...governance.accounts.removalOf(user.id) });
     if (suspensions()[user.id]) throw new ApiError("ACCOUNT_SUSPENDED", "This account is suspended. Contact the administrator if you think this is a mistake.");
     account.activity.record(user.id, "Signed in");
     return user;
   },
+  appealRemoval: (body) => governance.accounts.appealRemoval(body),
   async signup({ name, email }) {
     await wait();
     if (findByEmail(email)) throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
@@ -921,6 +923,8 @@ export const analytics = {
 /** Staff management for the Admin (Content Checker accounts). */
 const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
 export const { team, moderation, courseReviews } = governance;
+/** Removing a Tutor's account takes their content down too, so it lives with the appeals. */
+const userAdmin = { ...users, remove: governance.accounts.remove, reactivate: async (userId) => (suspensions()[userId]?.accountRemovedAt ? governance.accounts.restore(userId) : users.reactivate(userId)) };
 /** Rankings by weighted rating (IMDb formula, m = 5): the demo uses this browser's ratings. Mirrors GET /admin/rankings. */
 const RANK_MIN_VOTES = 5;
 export const rankings = {
@@ -950,4 +954,4 @@ export const staff = {
   ...governance.staffExtras,
 };
 
-export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users: userAdmin, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

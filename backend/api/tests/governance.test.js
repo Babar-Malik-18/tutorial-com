@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
-import { Appeal, AuthToken, Content, Enrollment, ModerationCase, Notification, Report, User } from "../src/models/index.js";
+import { AccountAppeal, Appeal, AuthToken, Content, Enrollment, ModerationCase, Notification, Report, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR } from "./helpers.js";
 import { createDevMailer } from "../src/lib/mailer.js";
 
@@ -301,5 +301,87 @@ describe("course ratings", () => {
     await la.get("/admin/rankings").expect(403);
     const users = (await admin.get("/admin/users").expect(200)).body.data.users;
     expect(users.find((u) => u.email === "tutor@example.com")).toMatchObject({ learners: 3, courses: 1 });
+  });
+});
+
+describe("removing a Tutor's account (owner's request, 2026-12-28)", () => {
+  const login = (email) => request(app).post("/api/v1/auth/login").send({ email, password: PASSWORD });
+  const appeal = (body) => request(app).post("/api/v1/auth/account-appeal").send(body);
+  async function removedTutor() {
+    const adminUser = await makeUser("admin@example.com", ["admin"]);
+    const checkerUser = await makeUser("checker@example.com", ["checker"]);
+    const tutorUser = await makeUser("tutor@example.com", ["student", "tutor"], { tutorId: "t-one" });
+    const make = (title, extra) => course(tutorUser, { title, ...extra });
+    await make("Live course");
+    await make("With a checker", { status: "WithChecker", checkerId: checkerUser._id });
+    await make("Waiting for the Admin", { status: "AwaitingAdmin", recommendation: "Approve" });
+    await make("My draft", { status: "Draft" });
+    await make("Removed before", { status: "Removed", previousStatus: "Published", removedAt: new Date(Date.now() - DAY), removedBy: adminUser._id, removalReason: "Copied from elsewhere" });
+    const tutor = await signIn("tutor@example.com");
+    const admin = await signIn("admin@example.com");
+    const statuses = async () => Object.fromEntries((await Content.find()).map((c) => [c.title, c.status]));
+    return { admin, tutor, tutorUser, statuses, id: String(tutorUser._id) };
+  }
+
+  it("closes the account, takes the content down, and an accepted appeal brings both back", async () => {
+    const { admin, tutor, tutorUser, statuses, id } = await removedTutor();
+    await tutor.post(`/admin/users/${id}/remove`, { reason: "Trying my luck" }).expect(403);
+    await admin.post(`/admin/users/${id}/remove`, { reason: "no" }).expect(400);
+    const student = await makeUser("student@example.com", ["student"]);
+    await admin.post(`/admin/users/${student._id}/remove`, { reason: "Not a Tutor account" }).expect(409);
+    const done = (await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(200)).body.data.user;
+    expect(done.accountRemovedAt).toBeTruthy();
+    await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(409);
+    expect(await statuses()).toEqual({ "Live course": "Removed", "With a checker": "Removed", "Waiting for the Admin": "Removed", "My draft": "Draft", "Removed before": "Removed" });
+    expect((await request(app).get("/api/v1/catalog/courses")).body.data.items).toHaveLength(0);
+    await request(app).get("/api/v1/catalog/tutors/t-one").expect(404);
+    await tutor.get("/content").expect(401); // signed out everywhere
+
+    // A wrong password learns nothing; the right one gets the reason and the appeal form.
+    expect((await request(app).post("/api/v1/auth/login").send({ email: "tutor@example.com", password: "Wrong#Pass123" }).expect(401)).body.error.details).toBeUndefined();
+    const refused = await login("tutor@example.com").expect(403);
+    expect(cookieValue(refused, "access")).toBeUndefined();
+    expect(refused.body.error).toMatchObject({ code: "ACCOUNT_REMOVED", details: { reason: "Repeated copyright problems", canAppeal: true, items: [] } });
+    const { token } = refused.body.error.details;
+    await appeal({ token, message: "Too short" }).expect(400);
+    await appeal({ token: "made-up", message: "Please give my account back to me." }).expect(400);
+    const sent = (await appeal({ token, message: "The lessons are my own work, here is proof." }).expect(201)).body.data;
+    expect(sent).toMatchObject({ canAppeal: false, items: [{ number: 1, status: "Pending" }] });
+    await appeal({ token, message: "The lessons are my own work, here is proof." }).expect(400); // works once
+    const again = (await login("tutor@example.com").expect(403)).body.error.details;
+    await appeal({ token: again.token, message: "The lessons are my own work, here is proof." }).expect(409); // still waiting
+
+    const [item] = (await admin.get("/moderation/appeals").expect(200)).body.data.items;
+    expect(item).toMatchObject({ kind: "account", title: "tutor", contentCount: 3, number: 1, removalReason: "Repeated copyright problems" });
+    await admin.post(`/moderation/account-appeals/${item.id}/decide`, { decision: "Restore", reason: "The proof is convincing." }).expect(200);
+    await admin.post(`/moderation/account-appeals/${item.id}/decide`, { decision: "Reject", reason: "Changed my mind on it." }).expect(409);
+    // Everything is as it was: a review that was in progress waits to be forwarded again, and the older removal stands.
+    expect(await statuses()).toEqual({ "Live course": "Published", "With a checker": "Submitted", "Waiting for the Admin": "AwaitingAdmin", "My draft": "Draft", "Removed before": "Removed" });
+    await login("tutor@example.com").expect(200);
+    await request(app).get("/api/v1/catalog/tutors/t-one").expect(200);
+    expect(await Notification.exists({ userId: tutorUser._id, title: /your account and content are back/ })).toBeTruthy();
+  });
+
+  it("allows a second appeal 30 days after a rejection, never a third, and the Admin can always reopen", async () => {
+    const { admin, statuses, id } = await removedTutor();
+    await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(200);
+    const details = async () => (await login("tutor@example.com").expect(403)).body.error.details;
+    const send = async () => appeal({ token: (await details()).token, message: "Please look at this again, it is my own work." });
+    const reject = async () => {
+      const [item] = (await admin.get("/moderation/appeals").expect(200)).body.data.items;
+      await admin.post(`/moderation/account-appeals/${item.id}/decide`, { decision: "Reject", reason: "The copied parts are still there." }).expect(200);
+    };
+    expect((await send()).status).toBe(201);
+    await reject();
+    expect(await details()).toMatchObject({ canAppeal: false, items: [{ status: "Rejected", decisionReason: "The copied parts are still there." }] });
+    expect((await send()).status).toBe(409);
+    await AccountAppeal.updateMany({}, { decidedAt: new Date(Date.now() - 31 * DAY) });
+    expect((await send()).status).toBe(201);
+    await reject();
+    await AccountAppeal.updateMany({}, { decidedAt: new Date(Date.now() - 60 * DAY) });
+    expect(await details()).toMatchObject({ canAppeal: false, why: "You have used both appeals for this removal." });
+    await admin.post(`/admin/users/${id}/reactivate`).expect(200);
+    expect((await statuses())["Live course"]).toBe("Published");
+    await login("tutor@example.com").expect(200);
   });
 });

@@ -18,6 +18,7 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
+    accountRemovedAt: { type: Date, default: null }, // a Tutor's account removed by an Admin: suspended, content down, may be appealed (lib/accounts.js)
     warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
     // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
@@ -40,7 +41,7 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset", "email", "revert", "password"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email", "revert", "password", "appeal"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
@@ -123,6 +124,7 @@ const contentSchema = new Schema(
     removedAt: { type: Date, default: null },
     removedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     removalReason: { type: String, default: null },
+    removedWithAccount: { type: Boolean, default: false }, // came down with its Tutor's account, and comes back with it
     // Course ratings (owner's request, 2026-12-13): the public average out of 5 and how many learners rated it.
     ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
@@ -434,6 +436,23 @@ const appealSchema = new Schema(
   { timestamps: true },
 );
 export const Appeal = mongoose.models.Appeal ?? mongoose.model("Appeal", appealSchema);
+
+/** A Tutor's appeal against the removal of their account, under the same rule (owner's request, 2026-12-28). */
+const accountAppealSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    removedAt: { type: Date, required: true }, // ties the appeal to one removal
+    number: { type: Number, enum: [1, 2], required: true },
+    message: { type: String, required: true, maxlength: 2000 },
+    status: { type: String, enum: ["Pending", "Restored", "Rejected"], default: "Pending", index: true },
+    decisionReason: { type: String, default: null, maxlength: 2000 },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+accountAppealSchema.index({ userId: 1, removedAt: 1, number: 1 }, { unique: true });
+export const AccountAppeal = mongoose.models.AccountAppeal ?? mongoose.model("AccountAppeal", accountAppealSchema);
 
 /** A learner's rating (1 to 5) and private comment on a course they finished. The average is public; comments are for the Tutor and Admins. */
 const courseReviewSchema = new Schema(
