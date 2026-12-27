@@ -64,11 +64,13 @@ const renewable = (path) => !NO_RENEW.has(path.split("?")[0]);
 /**
  * The free-plan hosting sleeps when idle and answers 502–504 (or not at all) for up to a minute while it wakes. Requests
  * that are safe to repeat (GET, HEAD, PUT, DELETE) are retried over about a minute; a POST is never repeated on its own,
- * so nothing is created twice. Tests shorten the delays.
+ * so nothing is created twice. An answer from the AI features (AI_…) is final: the server is awake, so waiting would only
+ * delay the message. Tests shorten the delays.
  */
 export const retryPolicy = { delays: [2000, 4000, 8000, 15000, 30000] };
 const REPEATABLE = new Set(["GET", "HEAD", "PUT", "DELETE"]);
 const WAKING = new Set([502, 503, 504]);
+const isFinal = async (res) => /^AI_/.test((await res.clone().json().catch(() => null))?.error?.code ?? "");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function sendWithRetry(path, options) {
@@ -77,7 +79,7 @@ async function sendWithRetry(path, options) {
     const last = !repeatable || attempt >= retryPolicy.delays.length;
     try {
       const res = await send(path, options);
-      if (!WAKING.has(res.status) || last) return res;
+      if (!WAKING.has(res.status) || last || (await isFinal(res))) return res;
     } catch (error) {
       if (last) throw error;
     }

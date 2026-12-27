@@ -78,9 +78,14 @@ const wired = {
       await request(`/admin/users/${encodeURIComponent(userId)}/suspend`, { method: "POST", body: { reason } });
       await refresh.adminUsers();
     },
+    /** Remove a Tutor's account: it closes and their content comes down; reactivating brings both back. */
+    remove: async (_actor, userId, reason) => {
+      await request(`/admin/users/${encodeURIComponent(userId)}/remove`, { method: "POST", body: { reason } });
+      await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
+    },
     reactivate: async (userId) => {
       await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST" });
-      await refresh.adminUsers();
+      await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
     },
   },
   /** Content Checker accounts, managed by the Admin. The API refuses everyone else. */
@@ -141,8 +146,10 @@ const wired = {
     contentAppeals: async (_actor, contentId) => request(`/content/${encodeURIComponent(contentId)}/appeals`),
     appeal: async (_actor, contentId, message) => (await request(`/content/${encodeURIComponent(contentId)}/appeals`, { method: "POST", body: { message } })).appeal,
     appeals: async () => (await request("/moderation/appeals")).items,
-    decideAppeal: async (_actor, id, body) => {
-      await request(`/moderation/appeals/${encodeURIComponent(id)}/decide`, { method: "POST", body });
+    /** kind "account" answers the appeal of a removed account; otherwise it is about one piece of content. */
+    decideAppeal: async (_actor, id, { kind, ...body }) => {
+      await request(`/moderation/${kind === "account" ? "account-appeals" : "appeals"}/${encodeURIComponent(id)}/decide`, { method: "POST", body });
+      if (kind === "account") await refresh.adminUsers();
       await refresh.content();
       await httpCatalog.load();
     },
@@ -166,6 +173,8 @@ const wired = {
     signsInOnVerify: false,
     listDemoUsers: () => [],
     login: async (credentials) => (await request("/auth/login", { method: "POST", body: credentials })).user,
+    /** Appeal a removed account with the token from the ACCOUNT_REMOVED answer. Returns the removal with its appeals. */
+    appealRemoval: (body) => request("/auth/account-appeal", { method: "POST", body }),
     /** Sign in with Google: whether it is set up, then the one-time code and PKCE verifier from /google-callback. */
     googleConfig: () => request("/auth/google/config").catch(() => ({ enabled: false })),
     signInWithGoogle: async ({ code, verifier }) => (await request("/auth/google", { method: "POST", body: { code, verifier } })).user,
@@ -246,6 +255,10 @@ const wired = {
       await request(`/tutor-applications/${id}/decision`, { method: "POST", body: { decision, note, criteriaMet } });
       await refresh.applications();
       await refresh.adminUsers(); // an approval adds the Tutor role
+    },
+    async remove(id) {
+      await request(`/tutor-applications/${encodeURIComponent(id)}`, { method: "DELETE", body: {} });
+      await refresh.applications();
     },
   },
   review: {

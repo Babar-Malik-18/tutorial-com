@@ -58,6 +58,13 @@ describe("staying signed in and riding out a sleeping server (NFR-03, NFR-11)", 
     expect(n).toBe(3);
   });
 
+  it("takes an AI limitation as the answer instead of waiting for a server that is awake", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", () => ((n += 1), json(502, { success: false, error: { code: "AI_LIMITATION", message: "busy" } })));
+    await expect(remote.request("/captions/c1?language=bn")).rejects.toMatchObject({ code: "AI_LIMITATION", message: "busy" });
+    expect(n).toBe(1);
+  });
+
   it("never repeats a POST on its own, and explains a sleeping server plainly", async () => {
     let n = 0;
     vi.stubGlobal("fetch", () => ((n += 1), Promise.reject(new TypeError("Failed to fetch"))));

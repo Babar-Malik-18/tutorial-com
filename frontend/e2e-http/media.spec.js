@@ -52,6 +52,11 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
 
   await approve(id);
   await signIn(page, "student");
+  // No AI key on the test server, so the captions the server would have made are supplied here.
+  await page.route("**/api/v1/captions/**", (route) => {
+    const language = new URL(route.request().url()).searchParams.get("language");
+    return language === "hi" ? route.fulfill({ json: { success: true, data: { language, cues: [{ start: 0, end: 60, text: "पाठ में स्वागत है" }, { start: 60, end: 90, text: "दूसरी पंक्ति" }] } } }) : route.continue();
+  });
   await page.goto(`/videos/${id}`);
   await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   await loaded(page);
@@ -66,6 +71,14 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(transcript.getByText("سبق میں خوش آمدید")).toBeVisible();
   await expect(transcript.getByText("This line was typed by the tutor")).toHaveCount(0);
   await expect(page.getByTestId("subtitle")).toHaveText(/سبق میں خوش آمدید/); // drawn over the video too
+  // A language the Tutor did not provide is offered as auto captions, and only its current line is highlighted (M7-FE-1).
+  await page.getByLabel("Subtitles").selectOption({ label: "हिन्दी (Hindi) (auto captions)" });
+  await expect(transcript.getByText("पाठ में स्वागत है")).toBeVisible();
+  await expect(page.getByTestId("subtitle")).toHaveText(/पाठ में स्वागत है/);
+  await expect(transcript.locator('[aria-current="true"]')).toHaveCount(1);
+  // One that can't be made right now says so.
+  await page.getByLabel("Subtitles").selectOption("bn");
+  await expect(page.getByText("These captions could not be made right now.")).toBeVisible();
   // The home page lists it with its thumbnail, served publicly (a signed-out visitor sees it too).
   const guest = await browser.newPage();
   await guest.goto("/");

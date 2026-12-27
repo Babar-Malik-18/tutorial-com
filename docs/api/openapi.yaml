@@ -314,6 +314,18 @@ paths:
   /tutor-applications:
     get: { tags: [Admin], summary: "Own applications, or all for an Admin", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post: { tags: [Admin], summary: Apply to become a Tutor (D4), responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /tutor-applications/{id}:
+    delete: { tags: [Admin], summary: "Delete an application record; a Tutor role already granted stays (Admin; M1-FE-4)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /captions/{id}:
+    get:
+      tags: [Media]
+      summary: Automatic captions of a published video or lesson in any platform language, translated once from its reviewed subtitles and saved (M7-FE-1, M7-FE-3)
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: language, in: query, required: true, schema: { type: string, enum: [en, ur, hi, bn, zh] } }
+        - { name: lessonId, in: query, schema: { type: string } }
+        - { name: saved, in: query, description: "1 = only return captions that are ready (cues is null otherwise)", schema: { type: string, enum: ["1"] } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } }
   /tutor-applications/{id}/decision:
     post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /admin/users:
@@ -378,9 +390,13 @@ paths:
     get: { tags: [Content], summary: "Appeals for removed content and whether the owner may appeal now (owner or Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post: { tags: [Content], summary: "Appeal a removal { message }: within 30 days, then once more 30 days after a rejection; at most two (owner). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "201": { $ref: "#/components/responses/Ok" }, "409": { description: Cannot appeal now } } }
   /moderation/appeals:
-    get: { tags: [Admin], summary: "Appeals waiting for a decision (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    get: { tags: [Admin], summary: "Appeals waiting for a decision, for content and (kind: account) removed Tutor accounts (Admin)", responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /moderation/appeals/{id}/decide:
     post: { tags: [Admin], summary: "Restore the content or keep it removed { decision: Restore|Reject, reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Already decided } } }
+  /moderation/account-appeals/{id}/decide:
+    post: { tags: [Admin], summary: "Reopen a removed account with its content, or keep it removed { decision: Restore|Reject, reason } (Admin). CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { description: Not found }, "409": { description: Already decided } } }
+  /auth/account-appeal:
+    post: { tags: [Auth], summary: "Appeal the removal of an account { token, message }. The token comes with the 403 ACCOUNT_REMOVED answer to a correct sign-in, works once and expires after an hour.", responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" }, "409": { description: Not allowed now, or the account is open again } } }
   /course-reviews/{id}:
     get: { tags: [Learning], summary: "A course's ratings with comments and the 1–5 distribution (the course's Tutor or an Admin)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /course-reviews/{id}/comments/{reviewId}:
@@ -388,5 +404,7 @@ paths:
   /course-reviews/{id}/mine:
     get: { tags: [Learning], summary: "The signed-in learner's rating and whether they may rate (every lesson completed)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     put: { tags: [Learning], summary: "Rate a finished course { rating 1–5, comment? }; the public average updates. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "201": { $ref: "#/components/responses/Ok" }, "403": { description: Not finished or own course } } }
+  /admin/users/{id}/remove:
+    post: { tags: [Admin], summary: "Remove a Tutor's account with a reason: closed like a suspension, and their published and submitted content comes down with it. The Tutor may appeal; nothing is deleted. CSRF.", parameters: [{ $ref: "#/components/parameters/id" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 5, maxLength: 300 } } } } } }, responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" }, "409": { description: Already removed or not a Tutor } } }
   /admin/users/{id}/reactivate:
-    post: { tags: [Admin], summary: "Reactivate a suspended account (K07). CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not suspended } } }
+    post: { tags: [Admin], summary: "Reactivate a suspended account (K07). A removed account comes back with the content that came down with it. CSRF.", parameters: [{ name: id, in: path, required: true, schema: { type: string } }], responses: { "200": { $ref: "#/components/responses/Ok" }, "409": { description: Not suspended } } }

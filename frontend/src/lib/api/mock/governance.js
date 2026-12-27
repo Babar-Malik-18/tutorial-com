@@ -12,6 +12,8 @@ const REQUESTS_KEY = "tutorial-com:mock-staff-requests";
 const REPORTS_KEY = "tutorial-com:mock-reports";
 const CASES_KEY = "tutorial-com:mock-moderation";
 const APPEALS_KEY = "tutorial-com:mock-appeals";
+const ACCOUNT_APPEALS_KEY = "tutorial-com:mock-account-appeals";
+const UP = ["Submitted", "WithChecker", "AwaitingAdmin", "Published"];
 const RATINGS_KEY = "tutorial-com:mock-course-ratings";
 const EMPTY = Object.freeze([]);
 const NONE = Object.freeze({});
@@ -332,12 +334,16 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     appealState(submission, list) {
       const byAdmin = submission?.status === "Removed" && submission.removedBy && userById(submission.removedBy)?.roles?.includes("admin") && userById(submission.removedBy)?.tutorId !== submission.tutorId;
       if (!byAdmin) return { canAppeal: false, why: "Only content an administrator removed can be appealed.", nextAppealAt: null };
-      const forThis = list.filter((a) => a.removedAt === submission.removedAt);
+      return moderation.nextAppeal(submission.removedAt, list);
+    },
+    /** The rule for any removal: the first appeal within 30 days, a second 30 days after a rejection, never more than two. */
+    nextAppeal(removedAt, list) {
+      const forThis = list.filter((a) => a.removedAt === removedAt);
       if (forThis.some((a) => a.status === "Pending")) return { canAppeal: false, why: "Your appeal is waiting for a decision.", nextAppealAt: null };
       if (forThis.length >= 2) return { canAppeal: false, why: "You have used both appeals for this removal.", nextAppealAt: null };
       const t = Date.now();
       if (!forThis.length) {
-        const closes = new Date(submission.removedAt).getTime() + APPEAL_WINDOW_DAYS * DAY;
+        const closes = new Date(removedAt).getTime() + APPEAL_WINDOW_DAYS * DAY;
         return t <= closes ? { canAppeal: true, why: null, nextAppealAt: null, closesAt: new Date(closes).toISOString() } : { canAppeal: false, why: "The 30-day appeal window has closed.", nextAppealAt: null };
       }
       const opens = new Date(forThis[0].decidedAt).getTime() + APPEAL_WINDOW_DAYS * DAY;
@@ -365,12 +371,14 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     },
     async appeals(actor) {
       requireAdmin(actor);
-      return readKey(APPEALS_KEY, EMPTY).filter((a) => a.status === "Pending");
+      const ofAccounts = readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => ({ ...a, contentCount: accounts.takenDown(a.userId).length }));
+      return [...ofAccounts, ...readKey(APPEALS_KEY, EMPTY)].filter((a) => a.status === "Pending").toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
-    async decideAppeal(actor, id, { decision, reason }) {
+    async decideAppeal(actor, id, { decision, reason, kind }) {
       requireAdmin(actor);
       const why = needReason(reason);
       await wait();
+      if (kind === "account") return accounts.decide(actor, id, decision === "Restore", why);
       const all = readKey(APPEALS_KEY, EMPTY);
       const found = all.find((a) => a.id === id);
       if (!found || found.status !== "Pending") fail("INVALID_STATE", "This appeal was already decided.");
@@ -381,6 +389,60 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const owner = users().find((u) => u.tutorId && u.tutorId === sub?.tutorId);
       if (owner) notify(owner.id, { category: "content", title: restored ? `Your appeal was accepted: “${found.title}” is back` : `Your appeal for “${found.title}” was rejected`, body: why, href: "/studio/content" });
       activity.record(actor.id, `${restored ? "Accepted" : "Rejected"} the appeal for “${found.title}”: ${why}`);
+    },
+  };
+
+  /* ---------- Removed Tutor accounts (mirrors backend/api lib/accounts.js; owner's request, 2026-12-28) ---------- */
+  const accounts = {
+    takenDown: (userId) => review.listSubmissions().filter((s) => s.status === "Removed" && s.removedWithAccount === userId),
+    removalOf(userId) {
+      const held = suspensions()[userId];
+      const items = readKey(ACCOUNT_APPEALS_KEY, EMPTY).filter((a) => a.userId === userId && a.removedAt === held.accountRemovedAt);
+      return { reason: held.suspendReason, removedAt: held.accountRemovedAt, ...moderation.nextAppeal(held.accountRemovedAt, items), items };
+    },
+    async remove(actor, userId, reason) {
+      requireAdmin(actor);
+      const why = needReason(reason, "reason", 5);
+      await wait();
+      const user = userById(userId);
+      if (!user) fail("NOT_FOUND", "This account no longer exists.");
+      if (!user.roles.includes("tutor") || user.roles.includes("admin")) fail("INVALID_STATE", "Only a Tutor's account can be removed. Suspend other accounts instead.");
+      if (suspensions()[userId]?.accountRemovedAt) fail("CONFLICT", "This account is already removed.");
+      const at = now();
+      for (const s of review.listSubmissions().filter((x) => x.tutorId === user.tutorId && UP.includes(x.status))) {
+        const inReview = s.status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
+        patchSubmission(s.id, { ...inReview, status: "Removed", previousStatus: s.status === "WithChecker" ? "Submitted" : s.status, removedAt: at, removedBy: actor.id, removalReason: why, removedWithAccount: userId });
+      }
+      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: at, suspendReason: why, accountRemovedAt: at } });
+      activity.record(actor.id, `Removed the account of ${user.name}: ${why}`);
+    },
+    restore(userId) {
+      for (const s of accounts.takenDown(userId)) patchSubmission(s.id, { status: s.previousStatus, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: null });
+      const { [userId]: _open, ...rest } = suspensions();
+      writeKey(SUSPENSIONS_KEY, rest);
+      writeKey(ACCOUNT_APPEALS_KEY, readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => (a.userId === userId && a.status === "Pending" ? { ...a, status: "Restored", decisionReason: "The administrator reopened the account.", decidedAt: now() } : a)));
+    },
+    /** In the demo the token is the account id; the real server gives a random one that works once. */
+    async appealRemoval({ token, message }) {
+      await wait();
+      const text = needReason(message, "message", 20);
+      const user = userById(token);
+      if (!user || !suspensions()[token]?.accountRemovedAt) fail("CONFLICT", "Your account is open again. Sign in to continue.");
+      const state = accounts.removalOf(token);
+      if (!state.canAppeal) fail("CANNOT_APPEAL", state.why);
+      const number = state.items.length + 1;
+      writeKey(ACCOUNT_APPEALS_KEY, [...readKey(ACCOUNT_APPEALS_KEY, EMPTY), { id: newId("aa"), kind: "account", userId: token, title: user.name, tutorName: user.name, email: user.email, number, message: text, status: "Pending", createdAt: now(), removedAt: state.removedAt, removalReason: state.reason, decisionReason: null, decidedAt: null }]);
+      notify(adminIds(), { category: "account", title: `Account appeal ${number} of 2: ${user.name}`, body: text, href: "/admin/appeals" });
+      return accounts.removalOf(token);
+    },
+    decide(actor, id, restored, why) {
+      const all = readKey(ACCOUNT_APPEALS_KEY, EMPTY);
+      const found = all.find((a) => a.id === id);
+      if (!found || found.status !== "Pending") fail("INVALID_STATE", "This appeal was already decided.");
+      writeKey(ACCOUNT_APPEALS_KEY, all.map((a) => (a.id === id ? { ...a, status: restored ? "Restored" : "Rejected", decisionReason: why, decidedAt: now() } : a)));
+      if (restored) accounts.restore(found.userId);
+      notify(found.userId, { category: "account", title: restored ? "Your appeal was accepted: your account and content are back" : "Your appeal for your account was rejected", body: why, href: "/login" });
+      activity.record(actor.id, `${restored ? "Accepted" : "Rejected"} the account appeal of ${found.title}: ${why}`);
     },
   };
 
@@ -440,5 +502,5 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     },
   };
 
-  return { team, staffExtras, moderation, courseReviews };
+  return { team, staffExtras, moderation, courseReviews, accounts };
 }

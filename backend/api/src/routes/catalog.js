@@ -35,7 +35,7 @@ const searchQuery = z.object({
 
 /** Tutors by their tutorId, respecting the privacy setting: a private profile shows the name only (M2-FE-6). */
 async function tutorsFor(tutorIds) {
-  const users = await User.find({ tutorId: { $in: [...new Set(tutorIds)] }, roles: "tutor" }).select("name headline bio tutorId privacy");
+  const users = await User.find({ tutorId: { $in: [...new Set(tutorIds)] }, roles: "tutor", accountRemovedAt: null }).select("name headline bio tutorId privacy");
   return new Map(users.map((u) => [u.tutorId, { id: u.tutorId, name: u.name, headline: u.privacy?.profileVisible === false ? "" : u.headline, bio: u.privacy?.profileVisible === false ? "" : u.bio }]));
 }
 const tutorOf = (tutors, c) => tutors.get(c.tutorId) ?? { id: c.tutorId, name: c.tutorName || "Tutor", headline: "", bio: "" };

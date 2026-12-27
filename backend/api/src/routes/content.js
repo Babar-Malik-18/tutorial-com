@@ -571,6 +571,7 @@ export function contentRouter({ config }) {
         await releaseChecker(c, stage);
       }
       if (input.decision === "Publish") {
+        req.app.locals.captions?.kick(); // prepare the other caption languages in the background
         await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
         // Followers hear about new content from the Tutors they follow (owner's request, 2026-12-14).
         const followers = (await Follow.find({ tutorId: c.tutorId }).select("userId")).map((f) => f.userId).filter((id) => String(id) !== String(c.ownerId));

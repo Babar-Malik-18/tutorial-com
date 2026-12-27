@@ -2,8 +2,10 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import {
+  AccountAppeal,
   Activity,
   AuthToken,
+  Caption,
   ChatMessage,
   ChatThread,
   Comment,
@@ -65,6 +67,7 @@ export function accountRouter({ config, storage }) {
         if (deletedCount) await Content.updateOne({ _id: e.courseId, enrolledCount: { $gt: 0 } }, { $inc: { enrolledCount: -1 } });
       }
       const uploads = await Upload.find({ ownerId: user._id }).select("storageKey").lean();
+      const owned = await Content.find({ ownerId: user._id }).select("_id").lean();
       const mine = { userId: user._id };
       await Promise.all([
         Session.deleteMany(mine),
@@ -82,6 +85,9 @@ export function accountRouter({ config, storage }) {
         ViewMark.deleteMany(mine),
         WatchProgress.deleteMany(mine),
         TranslationRun.deleteMany(mine),
+        AccountAppeal.deleteMany(mine),
+        // Captions hold a translation of the Tutor's subtitles.
+        Caption.deleteMany({ $or: [{ contentId: { $in: owned.map((c) => c._id) } }, { sourceUploadId: { $in: uploads.map((u) => String(u._id)) } }] }),
         Content.deleteMany({ ownerId: user._id, status: { $in: DISPOSABLE } }),
         Upload.deleteMany({ ownerId: user._id }),
       ]);

@@ -186,3 +186,46 @@ test("a learner who finished a course rates it; everyone sees the average; the c
   await expect(page.getByRole("row").nth(1)).toContainText("#1");
   expect(errors).toEqual([]);
 });
+
+test("the Admin removes a Tutor's account with its content; the Tutor appeals from sign-in and gets both back", async ({ page }) => {
+  const errors = watchErrors(page);
+  await signIn(page, "admin");
+  // Clicking the Tutor in All content opens their account with everything they made.
+  await page.goto("/admin/content");
+  const row = page.getByRole("row", { name: /Python for Data Analysis with Pandas/ });
+  await row.getByRole("link", { name: "Dr. Alan Smith" }).click();
+  const dialog = page.getByRole("dialog", { name: "Dr. Alan Smith" });
+  const content = dialog.getByRole("region", { name: /Content by/ });
+  const live = content.getByRole("listitem").filter({ hasText: "Python for Data Analysis with Pandas" });
+  await expect(live).toContainText("Published");
+  await dialog.getByRole("button", { name: "Remove account" }).click();
+  await expect(dialog.getByText(/at least 5 characters/)).toBeVisible();
+  await dialog.getByLabel(/^Reason/).fill("Repeated copyright problems");
+  await dialog.getByRole("button", { name: "Remove account" }).click();
+  await expect(page.getByText(/was removed: the account is closed and their content is down/)).toBeVisible();
+  await page.getByRole("button", { name: "Dr. Alan Smith", exact: true }).click();
+  await expect(live).toContainText("Removed");
+  await signOut(page);
+
+  await page.getByLabel("Email address").fill("tutor@demo.tutorial.com");
+  await page.getByLabel(/^Password/).fill("Demo#Pass123");
+  await page.getByRole("button", { name: /^sign in$/i }).click();
+  await expect(page.getByRole("heading", { name: "Your account was removed" })).toBeVisible();
+  await expect(page.getByText("Repeated copyright problems")).toBeVisible();
+  await page.getByLabel(/Why should your account come back/).fill("The lessons are my own work, here is proof.");
+  await page.getByRole("button", { name: "Send appeal" }).click();
+  await expect(page.getByText(/An administrator will decide/)).toBeVisible();
+
+  await signIn(page, "admin");
+  await page.goto("/admin/appeals");
+  await expect(page.getByText("Tutor account", { exact: true })).toBeVisible();
+  await page.getByLabel("Reason for your decision").fill("The proof is convincing.");
+  await page.getByRole("button", { name: "Restore account and content" }).click();
+  await expect(page.getByText(/account and content are back/)).toBeVisible();
+  await page.goto("/admin/users");
+  await page.getByRole("button", { name: "Dr. Alan Smith", exact: true }).click();
+  await expect(live).toContainText("Published");
+  await signOut(page);
+  await signIn(page, "tutor"); // the account is open again
+  expect(errors).toEqual([]);
+});

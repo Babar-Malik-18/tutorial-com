@@ -13,7 +13,8 @@ const limitation = (error) => {
   // Only safe fields are logged: provider messages can echo request details, so they never reach the log.
   const code = String(error?.code ?? "").replace(/[^A-Za-z0-9_.-]/g, "").slice(0, 40);
   console.error(`AskTutor AI call failed: status=${Number(error?.status) || "-"} kind=${error?.name ?? "Error"}${code ? ` code=${code}` : ""}`);
-  return new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE);
+  // providerStatus lets background work tell a busy or refused service (429, 5xx, 401) from one bad request; it is never sent to clients.
+  return Object.assign(new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE), { providerStatus: Number(error?.status) || null });
 };
 
 /** Google Gemini through its REST API (generateContent). No SDK needed. */

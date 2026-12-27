@@ -18,8 +18,8 @@ const TABS = [
 ];
 
 /**
- * Tutors' appeals against an Admin's removal (owner's decisions, 2026-12-13; no super admin). The Admin decides: restore
- * the content or keep it removed, with a reason the Tutor reads. A Tutor appeals at most twice per removal: within 30 days,
+ * Tutors' appeals against an Admin's removal of content or of their account (owner's decisions, 2026-12-13 and 2026-12-28; no
+ * super admin). The Admin decides: restore it (an account comes back with its content) or keep it removed, with a reason the Tutor reads. A Tutor appeals at most twice per removal: within 30 days,
  * then once more 30 days after a rejection.
  */
 export function AppealsManager() {
@@ -51,7 +51,7 @@ export function AppealsManager() {
   const { shown, pager } = usePaged(listed, 5, tab);
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Appeals" description="Tutors asking for removed content to come back: a 1st appeal within 30 days of the removal, and a 2nd (last) one 30 days after a rejection. Read the removal reason and the appeal, then decide with a reason." />
+      <PageHeader title="Appeals" description="Tutors asking for removed content, or their removed account, to come back: a 1st appeal within 30 days of the removal, and a 2nd (last) one 30 days after a rejection. Read the removal reason and the appeal, then decide with a reason." />
       {notice && (
         <Alert tone="success" className="mb-4">
           {notice}
@@ -96,6 +96,7 @@ function AppealCard({ appeal, actor, onDone }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
+  const ofAccount = appeal.kind === "account";
   const act = async (kind, run, text) => {
     setBusy(kind);
     setError(null);
@@ -107,16 +108,17 @@ function AppealCard({ appeal, actor, onDone }) {
       setBusy(null);
     }
   };
-  const decide = (decision) => (reason.trim().length < 10 ? setError("Give a reason of at least 10 characters.") : act(decision, () => api.moderation.decideAppeal(actor, appeal.id, { decision, reason: reason.trim() }), decision === "Restore" ? `“${appeal.title}” is back. The Tutor was told.` : "The appeal was rejected. The Tutor was told the reason."));
+  const decide = (decision) => (reason.trim().length < 10 ? setError("Give a reason of at least 10 characters.") : act(decision, () => api.moderation.decideAppeal(actor, appeal.id, { kind: appeal.kind, decision, reason: reason.trim() }), decision === "Restore" ? (ofAccount ? `${appeal.title}’s account and content are back. The Tutor was told.` : `“${appeal.title}” is back. The Tutor was told.`) : "The appeal was rejected. The Tutor was told the reason."));
 
   return (
     <Card className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="font-semibold text-ink">{appeal.title}</p>
+        {ofAccount && <Badge tone="danger">Tutor account</Badge>}
         <Badge tone="neutral">Appeal {appeal.number} of 2</Badge>
       </div>
       <p className="text-caption-md text-muted">
-        By {appeal.tutorName || "a Tutor"} · sent {formatTimeAgo(appeal.createdAt)} · removed on {formatDate(appeal.removedAt)}
+        {ofAccount ? `${appeal.email} · ${appeal.contentCount} ${appeal.contentCount === 1 ? "item" : "items"} taken down with the account` : `By ${appeal.tutorName || "a Tutor"}`} · sent {formatTimeAgo(appeal.createdAt)} · removed on {formatDate(appeal.removedAt)}
       </p>
       <div className="rounded-control border border-line bg-neutral-bg/50 p-3 text-body-md">
         <p className="text-caption-md font-semibold text-muted">Why it was removed</p>
@@ -129,7 +131,7 @@ function AppealCard({ appeal, actor, onDone }) {
           <TextAreaField label="Reason for your decision" required rows={2} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="The Tutor reads this reason." />
           <div className="flex flex-wrap gap-2">
             <Button loading={busy === "Restore"} onClick={() => decide("Restore")}>
-              Restore content
+              {ofAccount ? "Restore account and content" : "Restore content"}
             </Button>
             <Button variant="danger" loading={busy === "Reject"} onClick={() => decide("Reject")}>
               Keep removed

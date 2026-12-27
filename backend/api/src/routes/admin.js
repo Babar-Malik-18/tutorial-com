@@ -2,12 +2,13 @@ import { Router } from "express";
 import { z } from "zod";
 import { Content, Enrollment, Session, User, Follow } from "../models/index.js";
 import { authenticate, publicUser, requireCsrf, requireRole } from "../lib/auth.js";
+import { removeAccount, restoreAccount } from "../lib/accounts.js";
 import { ApiError } from "../lib/errors.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 
 /** What an Admin sees about an account: the public fields plus when it joined and whether it is suspended (K05, K06). */
-const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOString?.() ?? null, suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null, suspendReason: u.suspendReason || "" });
+const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOString?.() ?? null, suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null, suspendReason: u.suspendReason || "", accountRemovedAt: u.accountRemovedAt ? u.accountRemovedAt.toISOString() : null });
 
 const suspendBody = z.object({ reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(300, "Keep the reason under 300 characters.") });
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
@@ -107,13 +108,30 @@ export function adminRouter({ config }) {
     }),
   );
 
+  /** Remove a Tutor's account: it closes, their content comes down, and they may appeal from the sign-in page (lib/accounts.js). */
+  router.post(
+    "/users/:id/remove",
+    requireCsrf,
+    handler(async (req, res) => {
+      const { reason } = parse(suspendBody, req.body);
+      const user = await target(req);
+      if (!user.roles.includes("tutor")) throw new ApiError(409, "INVALID_STATE", "Only a Tutor's account can be removed. Suspend other accounts instead.");
+      if (user.accountRemovedAt) throw new ApiError(409, "CONFLICT", "This account is already removed.");
+      const updated = await removeAccount(user, req.user._id, reason);
+      await recordActivity(user._id, "Account removed by an administrator");
+      await recordActivity(req.user._id, `Removed the account of ${user.name}: ${reason}`);
+      await notify(user._id, { category: "account", title: "Your Tutorial.com account was removed", body: `${reason} Your videos and courses are no longer public. You can appeal within 30 days: sign in to see the form.`, href: "/login", email: true });
+      ok(res, { user: adminView(updated) });
+    }),
+  );
+
   router.post(
     "/users/:id/reactivate",
     requireCsrf,
     handler(async (req, res) => {
       const user = await target(req);
       if (!user.suspendedAt) throw new ApiError(409, "CONFLICT", "This account is not suspended.");
-      const updated = await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
+      const updated = user.accountRemovedAt ? await restoreAccount(user._id, req.user._id) : await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
       await recordActivity(user._id, "Account reactivated by an administrator");
       await notify(user._id, { category: "account", title: "Your Tutorial.com account was reactivated", body: "You can sign in again.", href: "/login", email: true });
       ok(res, { user: adminView(updated) });

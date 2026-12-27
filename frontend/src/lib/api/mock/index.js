@@ -242,10 +242,12 @@ export const auth = {
     // Generic message so the response does not reveal which accounts exist (M1-FE-2).
     if (!user) throw new ApiError("INVALID_CREDENTIALS", "Invalid email or password.");
     if (user.emailVerified === false) throw new ApiError("EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+    if (suspensions()[user.id]?.accountRemovedAt) throw new ApiError("ACCOUNT_REMOVED", "Your account was removed by an administrator.", { token: user.id, ...governance.accounts.removalOf(user.id) });
     if (suspensions()[user.id]) throw new ApiError("ACCOUNT_SUSPENDED", "This account is suspended. Contact the administrator if you think this is a mistake.");
     account.activity.record(user.id, "Signed in");
     return user;
   },
+  appealRemoval: (body) => governance.accounts.appealRemoval(body),
   async signup({ name, email }) {
     await wait();
     if (findByEmail(email)) throw new ApiError("EMAIL_TAKEN", "An account with this email already exists.");
@@ -380,6 +382,13 @@ export const tutorApplications = {
     notify(adminIds(), { category: "account", title: `New Tutor application from ${user.name}`, href: "/admin/applications" });
     return application;
   },
+  /** Admin deletes an application record (owner's request, 2026-12-28). A Tutor role already granted stays. */
+  async remove(applicationId) {
+    await wait();
+    const apps = readKey(APPS_KEY, EMPTY_LIST);
+    if (!apps.some((a) => a.id === applicationId)) throw new ApiError("NOT_FOUND", "The application could not be found.");
+    writeKey(APPS_KEY, apps.filter((a) => a.id !== applicationId));
+  },
   /** Admin approves (adds the Tutor role beside Student) or rejects with a reason (K05). */
   async decide(applicationId, { decision, note, criteriaMet = [] }) {
     await wait();
@@ -389,7 +398,7 @@ export const tutorApplications = {
     if (app.status !== "Pending") throw new ApiError("INVALID_STATE", "This application has already been decided.");
     if (decision !== "Approve" && decision !== "Reject") throw new ApiError("VALIDATION_ERROR", "Choose a decision.");
     const met = [...new Set(criteriaMet)].filter((id) => TUTOR_CRITERIA_IDS.includes(id));
-    if (decision === "Approve" && met.length < TUTOR_CRITERIA_IDS.length) throw new ApiError("VALIDATION_ERROR", "Confirm every approval criterion before approving.", { criteriaMet: "Confirm every approval criterion before approving." });
+    // The checklist is optional (owner's request, 2026-12-28): any criteria, or none, may be recorded on approval.
     const reason = note?.trim() ?? "";
     if (decision === "Reject" && reason.length < 10) throw new ApiError("VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
     const decidedAt = new Date().toISOString();
@@ -505,6 +514,10 @@ let merged = { overrides: null, created: null, list: submissions };
 /** Mock upload adapter. It records file METADATA only; no bytes are stored (video storage is TBD-04). */
 export const uploads = {
   mock: true,
+  /** Automatic captions come from the server (M7-FE-1). The demo player already has sample subtitles in every language. */
+  async autoCaptions() {
+    return null;
+  },
   async upload(file) {
     await wait(400);
     const errors = validateVideoFile(file);
@@ -910,6 +923,8 @@ export const analytics = {
 /** Staff management for the Admin (Content Checker accounts). */
 const governance = createGovernanceApi({ allUsers, notify, activity: account.activity, review, catalog, learning, patchSubmission, contentCheckers });
 export const { team, moderation, courseReviews } = governance;
+/** Removing a Tutor's account takes their content down too, so it lives with the appeals. */
+const userAdmin = { ...users, remove: governance.accounts.remove, reactivate: async (userId) => (suspensions()[userId]?.accountRemovedAt ? governance.accounts.restore(userId) : users.reactivate(userId)) };
 /** Rankings by weighted rating (IMDb formula, m = 5): the demo uses this browser's ratings. Mirrors GET /admin/rankings. */
 const RANK_MIN_VOTES = 5;
 export const rankings = {
@@ -939,4 +954,4 @@ export const staff = {
   ...governance.staffExtras,
 };
 
-export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };
+export const mockApi = { staff, team, moderation, courseReviews, rankings, analytics, policy, catalog, auth, learning, payments, withdrawals, users: userAdmin, engage, review, uploads, subtitles, preferences, askTutor, tutorApplications, ...account, subscribe };

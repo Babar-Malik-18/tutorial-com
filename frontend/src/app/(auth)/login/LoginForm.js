@@ -9,6 +9,7 @@ import { validateLogin, safeRedirectPath } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Alert, Card } from "@/components/ui/display";
+import { AccountRemoved } from "@/components/auth/AccountRemoved";
 import { GoogleButton } from "@/components/auth/GoogleButton";
 
 /** Only allow same-origin relative redirects after sign-in. */
@@ -22,6 +23,7 @@ export function LoginForm() {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [removal, setRemoval] = useState(null); // a removed Tutor account: the reason, and the appeal form
   const next = safeNext(params.get("next"));
 
   const finish = (user) => {
@@ -43,7 +45,8 @@ export function LoginForm() {
         router.push(`/verify-email?email=${encodeURIComponent(values.email.trim())}`);
         return;
       }
-      setFormError(e.message);
+      if (e.code === "ACCOUNT_REMOVED" && e.details) setRemoval(e.details);
+      else setFormError(e.message);
       setBusy(false);
     }
   };
@@ -53,6 +56,7 @@ export function LoginForm() {
     if (errors[field]) setErrors((e) => ({ ...e, [field]: undefined }));
   };
 
+  if (removal) return <AccountRemoved removal={removal} onBack={() => setRemoval(null)} />;
   return (
     <Card className="p-6 sm:p-8">
       <h1 className="text-headline-lg">Welcome back</h1>

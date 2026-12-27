@@ -18,12 +18,14 @@ const userSchema = new Schema(
     lockedUntil: { type: Date, default: null },
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
+    accountRemovedAt: { type: Date, default: null }, // a Tutor's account removed by an Admin: suspended, content down, may be appealed (lib/accounts.js)
     warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
     // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
     salaryMinor: { type: Number, default: null, min: 0 }, // monthly salary in US cents (D5), visible to Admins only
     sessionVersion: { type: Number, default: 0 }, // raised to end every session at once (sign out everywhere, password change)
     codeQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // email-change codes sent in the current hour
+    captionQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // new caption tracks this viewer caused today
     generateQuota: { since: { type: Date, default: null }, count: { type: Number, default: 0 } }, // automatic-subtitle jobs started today
     // Profile (M2-FE-1/2/5) and settings (M2-FE-3/4/6, M9-FE-6)
     headline: { type: String, default: "", maxlength: 100 },
@@ -39,7 +41,7 @@ const userSchema = new Schema(
 /** Single-use, expiring, hashed verification codes and reset tokens (M1-FE-3, M1-FE-6). */
 const authTokenSchema = new Schema(
   {
-    type: { type: String, enum: ["verify", "reset", "email", "revert", "password"], required: true },
+    type: { type: String, enum: ["verify", "reset", "email", "revert", "password", "appeal"], required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     hash: { type: String, required: true, index: true },
     expiresAt: { type: Date, required: true },
@@ -122,6 +124,7 @@ const contentSchema = new Schema(
     removedAt: { type: Date, default: null },
     removedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     removalReason: { type: String, default: null },
+    removedWithAccount: { type: Boolean, default: false }, // came down with its Tutor's account, and comes back with it
     // Course ratings (owner's request, 2026-12-13): the public average out of 5 and how many learners rated it.
     ratingAverage: { type: Number, default: 0, min: 0, max: 5 },
     ratingCount: { type: Number, default: 0, min: 0 },
@@ -295,6 +298,25 @@ export const WatchProgress = mongoose.models.WatchProgress ?? mongoose.model("Wa
 const translationRunSchema = new Schema({ userId: { type: Schema.Types.ObjectId, required: true }, cues: { type: Number, required: true, min: 0 }, createdAt: { type: Date, default: Date.now } });
 translationRunSchema.index({ userId: 1, createdAt: -1 });
 export const TranslationRun = mongoose.models.TranslationRun ?? mongoose.model("TranslationRun", translationRunSchema);
+/** Automatic captions: one machine translation of a published item's reviewed subtitles into another platform language, shared by all viewers. */
+const captionSchema = new Schema(
+  {
+    contentId: { type: Schema.Types.ObjectId, required: true },
+    lessonId: { type: String, default: null }, // null for a standalone video
+    language: { type: String, required: true },
+    sourceUploadId: { type: String, required: true }, // a new reviewed track makes new captions
+    sourceLanguage: { type: String, required: true },
+    cues: { type: [Schema.Types.Mixed], default: [] }, // empty while no attempt has succeeded
+    failures: { type: Number, default: 0 },
+    failedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+captionSchema.index({ contentId: 1, lessonId: 1, language: 1, sourceUploadId: 1 }, { unique: true });
+export const Caption = mongoose.models.Caption ?? mongoose.model("Caption", captionSchema);
+/** AI calls spent on automatic captions, one record per quota day. */
+const captionBudgetSchema = new Schema({ _id: { type: String, required: true }, calls: { type: Number, default: 0 } });
+export const CaptionBudget = mongoose.models.CaptionBudget ?? mongoose.model("CaptionBudget", captionBudgetSchema);
 export const ViewMark = mongoose.models.ViewMark ?? mongoose.model("ViewMark", viewMarkSchema);
 export const History = mongoose.models.History ?? mongoose.model("History", historySchema);
 export const Like = mongoose.models.Like ?? mongoose.model("Like", likeSchema);
@@ -414,6 +436,23 @@ const appealSchema = new Schema(
   { timestamps: true },
 );
 export const Appeal = mongoose.models.Appeal ?? mongoose.model("Appeal", appealSchema);
+
+/** A Tutor's appeal against the removal of their account, under the same rule (owner's request, 2026-12-28). */
+const accountAppealSchema = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    removedAt: { type: Date, required: true }, // ties the appeal to one removal
+    number: { type: Number, enum: [1, 2], required: true },
+    message: { type: String, required: true, maxlength: 2000 },
+    status: { type: String, enum: ["Pending", "Restored", "Rejected"], default: "Pending", index: true },
+    decisionReason: { type: String, default: null, maxlength: 2000 },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+accountAppealSchema.index({ userId: 1, removedAt: 1, number: 1 }, { unique: true });
+export const AccountAppeal = mongoose.models.AccountAppeal ?? mongoose.model("AccountAppeal", accountAppealSchema);
 
 /** A learner's rating (1 to 5) and private comment on a course they finished. The average is public; comments are for the Tutor and Admins. */
 const courseReviewSchema = new Schema(

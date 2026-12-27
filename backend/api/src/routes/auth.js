@@ -1,15 +1,16 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { AuthToken, Session, User } from "../models/index.js";
+import { AccountAppeal, AuthToken, Session, User } from "../models/index.js";
+import { removalOf, removedError } from "../lib/accounts.js";
 import { ApiError, badRequest } from "../lib/errors.js";
 import { handler, ok, parse } from "../lib/http.js";
-import { recordActivity } from "../lib/notify.js";
+import { notify, recordActivity } from "../lib/notify.js";
 import { hashPassword, randomCode, randomToken, sha256, signAccessToken, verifyPassword } from "../lib/security.js";
 import { confirmPassword } from "../lib/lockout.js";
 import { takeQuota } from "../lib/quota.js";
 import { passwordIssues } from "../lib/password.js";
-import { isManagedStaff, refuseManagedStaff } from "../lib/staff.js";
+import { adminIdList, isManagedStaff, refuseManagedStaff } from "../lib/staff.js";
 import { ACCESS_COOKIE, CSRF_COOKIE, CSRF_HEADER, REFRESH_COOKIE, authenticate, clearSessionCookies, cookieBase, publicUser, requireAllowedOrigin, requireCsrf, suspendedError } from "../lib/auth.js";
 
 /** Content Checkers ask the Admin to change their password or email (owner's decision, 2026-12-13). */
@@ -54,6 +55,7 @@ const resetBody = z.object({ token: z.string().min(10), password });
 const changePasswordBody = z.object({ currentPassword: z.string().min(1, "Enter your current password."), newPassword: password, code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email.") });
 const passwordCodeBody = z.object({ currentPassword: z.string().min(1, "Enter your current password.") });
 const changeEmailBody = z.object({ newEmail: email, password: z.string().min(1, "Enter your password.").max(200) });
+const accountAppealBody = z.object({ token: z.string().min(1).max(200), message: z.string().trim().min(20, "Explain why the account should come back (at least 20 characters).").max(2000, "Keep the appeal under 2000 characters.") });
 const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code.") });
 
 function tokenProblem(token, now = new Date()) {
@@ -134,6 +136,11 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
     return user;
   }
   const clearSession = (res) => clearSessionCookies(res, config);
+  const removed = async (user) => {
+    const token = randomToken();
+    await issueToken("appeal", user, token, 60 * MINUTE);
+    return removedError(user, token);
+  };
 
   router.post(
     "/register",
@@ -193,12 +200,40 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
         throw generic;
       }
       if (!user.emailVerified) throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Verify your email address before signing in.", { email: user.email });
+      if (user.accountRemovedAt) throw await removed(user);
       if (user.suspendedAt) throw suspendedError(); // only after the right password, so it reveals nothing to a guesser
       user.failedLogins = 0;
       user.lockedUntil = null;
       await user.save();
       await startSession(res, user);
       ok(res, { user: publicUser(user) });
+    }),
+  );
+
+  /**
+   * A removed Tutor appeals from the sign-in page (owner's request, 2026-12-28). They have no session, so the token given
+   * after a correct sign-in stands for them. It works once, for an hour, and for nothing else.
+   */
+  router.post(
+    "/account-appeal",
+    handler(async (req, res) => {
+      const { token, message } = parse(accountAppealBody, req.body);
+      const found = await AuthToken.findOne({ type: "appeal", hash: sha256(`appeal:${token}`), usedAt: null, expiresAt: { $gt: new Date() } });
+      if (!found) throw new ApiError(400, "TOKEN_INVALID", "This form has expired. Sign in again to open a new one.");
+      const user = await User.findById(found.userId);
+      if (!user?.accountRemovedAt) throw new ApiError(409, "CONFLICT", "Your account is open again. Sign in to continue.");
+      const state = await removalOf(user);
+      if (!state.canAppeal) throw new ApiError(409, "CANNOT_APPEAL", state.why);
+      const number = state.items.length + 1;
+      try {
+        await AccountAppeal.create({ userId: user._id, removedAt: user.accountRemovedAt, number, message });
+      } catch (error) {
+        throw error?.code === 11000 ? new ApiError(409, "CANNOT_APPEAL", "Your appeal is waiting for a decision.") : error;
+      }
+      await AuthToken.updateOne({ _id: found._id }, { usedAt: new Date() });
+      await notify(await adminIdList(), { category: "account", title: `Account appeal ${number} of 2: ${user.name}`, body: message, href: "/admin/appeals" });
+      await recordActivity(user._id, "Appealed the removal of the account");
+      ok(res, await removalOf(user), 201);
     }),
   );
 
@@ -220,6 +255,7 @@ export function authRouter({ config, mailer, google = { enabled: false } }) {
       const created = !user;
       if (user?.googleId && user.googleId !== profile.googleId) throw new ApiError(409, "GOOGLE_MISMATCH", "This account is linked to a different Google account. Sign in with your password instead.");
       if (user?.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(429, "TOO_MANY_ATTEMPTS", "Too many failed sign-in attempts. Try again in 15 minutes.");
+      if (user?.accountRemovedAt) throw await removed(user);
       if (user?.suspendedAt) throw suspendedError();
       if (user) {
         const linking = !user.googleId;
