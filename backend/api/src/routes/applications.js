@@ -40,7 +40,8 @@ const view = (a, user, { admin = false } = {}) => ({
   submittedAt: a.createdAt.toISOString(),
   decidedAt: a.decidedAt ? a.decidedAt.toISOString() : null,
   note: a.note ?? null,
-  ...(admin && { criteriaMet: [...(a.criteriaMet ?? [])] }),
+  // accountDeleted: the applicant has since deleted their account, so there is no name to show.
+  ...(admin && { criteriaMet: [...(a.criteriaMet ?? [])], accountDeleted: !user }),
 });
 
 /** Tutor applications (D4, M1-FE-4): anyone signed in may apply; only an Admin decides. */
@@ -79,7 +80,7 @@ export function applicationsRouter({ config }) {
     handler(async (req, res) => {
       const { decision, note = "", criteriaMet } = parse(decisionBody, req.body);
       const met = [...new Set(criteriaMet)];
-      if (decision === "Approve" && met.length < TUTOR_CRITERIA_IDS.length) throw new ApiError(400, "VALIDATION_ERROR", "Confirm every approval criterion before approving.", { criteriaMet: "Confirm every approval criterion before approving." });
+      // The checklist is optional (owner's request, 2026-12-28): the Admin records the criteria met, any or none, and may approve directly.
       if (decision === "Reject" && note.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Give the applicant a reason (at least 10 characters).", { note: "Give the applicant a reason (at least 10 characters)." });
       const found = /^[a-f0-9]{24}$/.test(req.params.id)
         ? await TutorApplication.findOneAndUpdate({ _id: req.params.id, status: "Pending" }, { status: decision === "Approve" ? "Approved" : "Rejected", decidedAt: new Date(), note: note || null, criteriaMet: met }, { returnDocument: "after" })
@@ -103,6 +104,18 @@ export function applicationsRouter({ config }) {
       });
       await recordActivity(found.userId, decision === "Approve" ? "Tutor application approved" : "Tutor application rejected");
       ok(res, view(found, applicant, { admin: true }));
+    }),
+  );
+
+  /** The Admin may delete any application record (owner's request, 2026-12-28). A Tutor role already granted stays, because the record is only the history of the request. */
+  router.delete(
+    "/tutor-applications/:id",
+    requireRole("admin"),
+    requireCsrf,
+    handler(async (req, res) => {
+      const found = /^[a-f0-9]{24}$/.test(req.params.id) ? await TutorApplication.findByIdAndDelete(req.params.id) : null;
+      if (!found) throw new ApiError(404, "NOT_FOUND", "The application could not be found.");
+      ok(res, { id: String(found._id), deleted: true });
     }),
   );
 

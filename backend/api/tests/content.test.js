@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
-import { Content, Notification, User } from "../src/models/index.js";
+import { Content, Notification, TutorApplication, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
@@ -260,19 +260,49 @@ describe("tutor applications (M1-FE-4, D4)", () => {
     expect((await w.tutor2.get("/tutor-applications")).body.data.items).toHaveLength(0); // only your own
     await w.student.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(403);
     await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Reject", note: "short" }).expect(400);
-    // The Admin must confirm every approval criterion (D4); the applicant never sees the checklist.
+    // The checklist is optional (owner's request, 2026-12-28): the Admin ticks any criteria, or none; the applicant never sees it.
     const ALL = ["identity", "expertise", "experience", "sample", "communication", "conduct"];
-    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(400);
-    await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL.slice(1) }).expect(400);
     await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: [...ALL, "made-up"] }).expect(400);
-    const decided = (await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL }).expect(200)).body.data;
-    expect(decided.criteriaMet).toEqual(ALL);
+    const decided = (await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL.slice(1) }).expect(200)).body.data;
+    expect(decided.criteriaMet).toEqual(ALL.slice(1));
     expect((await w.student.get("/tutor-applications")).body.data.items[0]).not.toHaveProperty("criteriaMet");
     await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve", criteriaMet: ALL }).expect(409); // already decided
     const user = await User.findOne({ email: "student@example.com" });
     expect(user.roles).toEqual(expect.arrayContaining(["student", "tutor"]));
     expect(user.tutorId).toBe(`t-${user._id}`);
-    expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student", criteriaMet: ALL });
+    expect((await w.admin.get("/tutor-applications")).body.data.items[0]).toMatchObject({ status: "Approved", applicantName: "student", criteriaMet: ALL.slice(1) });
+  });
+
+  it("lets the admin approve directly, with no criteria ticked", async () => {
+    const w = await world();
+    const created = (await w.student.post("/tutor-applications", application).expect(201)).body.data;
+    expect((await w.admin.post(`/tutor-applications/${created.id}/decision`, { decision: "Approve" }).expect(200)).body.data).toMatchObject({ status: "Approved", criteriaMet: [] });
+    expect((await User.findOne({ email: "student@example.com" })).roles).toContain("tutor");
+  });
+
+  it("lets only an admin delete an application; the Tutor role stays and the applicant may apply again", async () => {
+    const w = await world();
+    const pending = (await w.student.post("/tutor-applications", application).expect(201)).body.data;
+    await w.student.del(`/tutor-applications/${pending.id}`).expect(403);
+    await w.admin.del("/tutor-applications/not-an-id").expect(404);
+    await w.admin.del(`/tutor-applications/${new mongoose.Types.ObjectId()}`).expect(404);
+    await request(app).delete(`/api/v1/tutor-applications/${pending.id}`).expect(401);
+    expect((await w.admin.del(`/tutor-applications/${pending.id}`).expect(200)).body.data).toEqual({ id: pending.id, deleted: true });
+    await w.admin.del(`/tutor-applications/${pending.id}`).expect(404);
+    expect((await w.admin.get("/tutor-applications")).body.data.items).toHaveLength(0);
+    // With the pending application gone, the student can apply again; deleting an approved one keeps the Tutor role.
+    const again = (await w.student.post("/tutor-applications", application).expect(201)).body.data;
+    await w.admin.post(`/tutor-applications/${again.id}/decision`, { decision: "Approve" }).expect(200);
+    await w.admin.del(`/tutor-applications/${again.id}`).expect(200);
+    expect((await User.findOne({ email: "student@example.com" })).roles).toContain("tutor");
+  });
+
+  it("marks an application whose applicant account no longer exists", async () => {
+    const w = await world();
+    await TutorApplication.create({ userId: new mongoose.Types.ObjectId(), bio: application.bio, languages: application.languages, qualifications: application.qualifications });
+    const [orphan] = (await w.admin.get("/tutor-applications")).body.data.items;
+    expect(orphan).toMatchObject({ applicantName: "", email: "", accountDeleted: true });
+    await w.admin.del(`/tutor-applications/${orphan.id}`).expect(200);
   });
 });
 

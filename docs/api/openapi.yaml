@@ -314,6 +314,17 @@ paths:
   /tutor-applications:
     get: { tags: [Admin], summary: "Own applications, or all for an Admin", parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
     post: { tags: [Admin], summary: Apply to become a Tutor (D4), responses: { "201": { $ref: "#/components/responses/Ok" }, "400": { $ref: "#/components/responses/Invalid" } } }
+  /tutor-applications/{id}:
+    delete: { tags: [Admin], summary: "Delete an application record; a Tutor role already granted stays (Admin; M1-FE-4)", parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
+  /captions/{id}:
+    get:
+      tags: [Media]
+      summary: Automatic captions of a published video or lesson in any platform language, translated once from its reviewed subtitles and saved (M7-FE-1, M7-FE-3)
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: language, in: query, required: true, schema: { type: string, enum: [en, ur, hi, bn, zh] } }
+        - { name: lessonId, in: query, schema: { type: string } }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } }
   /tutor-applications/{id}/decision:
     post: { tags: [Admin], summary: Approve (adds the Tutor role) or Reject (Admin), parameters: [{ $ref: "#/components/parameters/id" }], responses: { "200": { $ref: "#/components/responses/Ok" }, "403": { $ref: "#/components/responses/Forbidden" } } }
   /admin/users:

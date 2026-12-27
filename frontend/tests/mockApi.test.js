@@ -256,10 +256,9 @@ describe("mock Tutor application workflow (D4)", () => {
 
   it("grants the Tutor role beside Student on approval", async () => {
     const app = await tutorApplications.submit(student, input);
-    // Approval needs every Admin criterion confirmed (D4).
-    await expect(tutorApplications.decide(app.id, { decision: "Approve" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    await expect(tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: TUTOR_CRITERIA_IDS.slice(1) })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    await tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: TUTOR_CRITERIA_IDS });
+    // The Admin's checklist is optional (owner's request, 2026-12-28): some, all or no criteria may be ticked.
+    await tutorApplications.decide(app.id, { decision: "Approve", criteriaMet: [...TUTOR_CRITERIA_IDS.slice(1), "made-up"] });
+    expect(tutorApplications.getMine("u-student")).toMatchObject({ status: "Approved", criteriaMet: TUTOR_CRITERIA_IDS.slice(1) });
     expect(auth.findUser("u-student")).toMatchObject({ roles: ["student", "tutor"], tutorId: "t-u-student" });
     await expect(tutorApplications.decide(app.id, { decision: "Reject", note: "Changed my mind later." })).rejects.toMatchObject({ code: "INVALID_STATE" });
   });
@@ -271,6 +270,15 @@ describe("mock Tutor application workflow (D4)", () => {
     expect(auth.findUser("u-student").roles).toEqual(["student"]);
     expect(tutorApplications.getMine("u-student")).toMatchObject({ status: "Rejected", note: "Please add teaching samples." });
     await expect(tutorApplications.submit(student, input)).resolves.toMatchObject({ status: "Pending" });
+  });
+
+  it("lets the admin delete an application without removing the Tutor role", async () => {
+    const app = await tutorApplications.submit(student, input);
+    await tutorApplications.decide(app.id, { decision: "Approve" });
+    await tutorApplications.remove(app.id);
+    expect(tutorApplications.listAll()).toHaveLength(0);
+    expect(auth.findUser("u-student").roles).toContain("tutor");
+    await expect(tutorApplications.remove(app.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });
 

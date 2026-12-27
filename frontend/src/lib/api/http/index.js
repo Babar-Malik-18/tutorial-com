@@ -247,6 +247,10 @@ const wired = {
       await refresh.applications();
       await refresh.adminUsers(); // an approval adds the Tutor role
     },
+    async remove(id) {
+      await request(`/tutor-applications/${encodeURIComponent(id)}`, { method: "DELETE", body: {} });
+      await refresh.applications();
+    },
   },
   review: {
     listCheckers: () => readKey(cacheKey("checkers"), EMPTY_LIST),
