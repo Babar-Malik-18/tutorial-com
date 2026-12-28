@@ -44,11 +44,11 @@ test("an upload reaches the Admin, and an approved one reaches the Checker, the 
   // Published: on the learner's open home page within seconds, on the visitor's at the next refresh, and the Tutor is told.
   await adminApi.post(`/reviews/${sub.id}/decision`, { decision: "Publish" });
   await expect(alertIn(tutorPage.page).getByRole("link", { name: `“${title}” was published` })).toHaveAttribute("href", `/videos/${sub.id}`, SOON);
+  await alertIn(tutorPage.page).getByRole("link", { name: `“${title}” was published` }).click(); // at once: an alert stays for 8 seconds
   await expect(student.page.getByRole("article").filter({ hasText: title })).toBeVisible(SOON);
   await expect(visitor.page.getByRole("article").filter({ hasText: title })).toBeVisible({ timeout: 40_000 });
 
-  // The Tutor's alert opens the public page. There are no notes, so the transcript is the download.
-  await alertIn(tutorPage.page).getByRole("link", { name: `“${title}” was published` }).click();
+  // The alert opened the public page. There are no notes, so the transcript is the download.
   await expect(tutorPage.page.getByRole("heading", { name: title, level: 1 })).toBeVisible(SOON);
   await expect(tutorPage.page.getByRole("button", { name: "Notes" })).toHaveCount(0);
   for (const button of [tutorPage.page.getByRole("button", { name: "Transcript", exact: true }), tutorPage.page.getByRole("button", { name: "Download the transcript" })]) {
