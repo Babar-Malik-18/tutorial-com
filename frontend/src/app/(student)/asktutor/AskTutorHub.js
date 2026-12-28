@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useCatalog, useStoredValue } from "@/lib/hooks";
 import { getCourseLessons } from "@/lib/progress";
+import { requestedLanguage } from "@/lib/replyLanguage";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Alert, Skeleton } from "@/components/ui/display";
@@ -216,7 +217,9 @@ function Composer({ onSend, busy, disabled, placeholder }) {
   const submit = async (event) => {
     event.preventDefault();
     if (!question.trim() || busy) return;
-    if (await onSend({ question, language })) setQuestion("");
+    const requested = requestedLanguage(question); // "reply in Hindi" switches the chat to Hindi (M6-FE-9)
+    if (requested) setLanguage(requested);
+    if (await onSend({ question, language: requested ?? language })) setQuestion("");
   };
   return (
     <form onSubmit={submit} className="shrink-0 border-t border-line p-3 sm:px-8">

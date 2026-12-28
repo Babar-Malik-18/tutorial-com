@@ -6,6 +6,8 @@ import { Download, MessageSquareText, Search, SendHorizontal, ThumbsDown, Thumbs
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
+import { requestedLanguage } from "@/lib/replyLanguage";
+import { trimPhrase } from "@/lib/subtitleWords";
 import { saveTranscript } from "@/lib/transcript";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
@@ -47,21 +49,6 @@ function DemoWatch({ userId, lesson, ...rest }) {
       note="Sample subtitles in five languages show how switching works. Real subtitles come from the Tutor's files. Your choice is remembered."
     />
   );
-}
-
-const LANGUAGE_WORDS = { en: "english|angrezi", ur: "urdu", hi: "hindi", bn: "bengali|bangla|bangali", zh: "chinese|mandarin" };
-/**
- * The reply language a question asks for ("reply in Hindi", "Urdu mein batao"), or null. A question that only mentions a
- * language ("How do I print Urdu text in Python?") does not count.
- */
-export function requestedLanguage(text) {
-  const asked = Object.entries(LANGUAGE_WORDS).filter(([, words]) =>
-    new RegExp(
-      `\\b(?:reply|replies|answer|respond|explain|speak|talk|tell me|continue|switch|change)\\b[^.?!]{0,40}\\b(?:in|to|into)\\s+(?:${words})\\b|^\\s*in\\s+(?:${words})\\b|\\b(?:${words})\\s+(?:mein|main|mai|me)\\b`,
-      "i",
-    ).test(String(text ?? "")),
-  );
-  return asked.length === 1 ? asked[0][0] : null;
 }
 
 /**
@@ -171,14 +158,14 @@ function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguag
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
   const [time, setTime] = useState(0);
-  const [phrase, setPhrase] = useState(null);
+  const [phrase, setPhrase] = useState(null); // { text, at }: words chosen for AskTutor, and the moment they are said
   const transcriptLanguage = language !== "off" ? language : offered[0]?.code;
   const cues = (transcriptLanguage && cuesFor(transcriptLanguage)) || [];
   const [tab, setTab] = useState(sideTabs[0]?.id ?? (offered.length ? "transcript" : "asktutor"));
   const dir = offered.find((l) => l.code === transcriptLanguage)?.dir ?? "ltr";
 
-  const askAbout = (text) => {
-    setPhrase(text);
+  const askAbout = (text, at) => {
+    setPhrase({ text, at });
     setTab("asktutor");
     controller.current?.pause();
   };
@@ -207,7 +194,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguag
     {
       id: "asktutor",
       label: "AskTutor",
-      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={replyLanguage} phrase={phrase} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => controller.current?.getTime()} />,
+      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={replyLanguage} phrase={phrase?.text ?? null} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => phrase?.at ?? controller.current?.getTime()} />,
     },
     ...endTabs,
   ];
@@ -287,7 +274,7 @@ function StudyPanel({ tabs, tab, onTab, fixed = false }) {
 function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(null); // { text, at }
   const listRef = useRef(null);
   const activeIndex = cues.findIndex((c) => time >= c.start && time < c.end);
   const q = query.trim().toLowerCase();
@@ -304,9 +291,15 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
   }, [activeIndex, follow, q]);
 
   const readSelection = () => {
-    const sel = window.getSelection();
-    const text = sel?.toString().trim() ?? "";
-    setSelection(text && listRef.current?.contains(sel.anchorNode) ? text.slice(0, 200) : "");
+    // A moment later: a click on an old selection clears it only after the mouse button is up.
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const text = trimPhrase(sel?.toString().replace(/\s+/g, " ").slice(0, 500) ?? "");
+      if (!text || !listRef.current?.contains(sel.anchorNode)) return setSelection(null);
+      const start = sel.getRangeAt(0).startContainer;
+      const line = (start.nodeType === Node.TEXT_NODE ? start.parentElement : start).closest("li");
+      setSelection({ text, at: Number(line?.dataset.at ?? time) });
+    });
   };
 
   return (
@@ -331,20 +324,27 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
           <Download className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words, or use “Ask”, to ask AskTutor.</p>
+      <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words with the mouse, or use “Ask”, to ask AskTutor.</p>
       {q && shown.length === 0 && <p className="px-3 py-4 text-body-md text-muted">No line contains “{query.trim()}”.</p>}
       <ol ref={listRef} onMouseUp={readSelection} onKeyUp={readSelection} dir={dir} lang={lang} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {shown.map((cue) => {
           const current = cues[activeIndex]?.id === cue.id;
           return (
-            <li key={cue.id} aria-current={current ? "true" : undefined} className={cn("group flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", current ? "bg-primary-soft text-ink" : "hover:bg-neutral-bg")}>
-              <button type="button" onClick={() => onSeek(cue.start)} className="text-start" aria-label={`Jump to ${formatDuration(cue.start)}`}>
-                <span className={cn("me-2 text-caption-md font-medium tabular-nums", current ? "text-primary" : "text-muted")} dir="ltr">
-                  {formatDuration(cue.start)}
-                </span>
-                {cue.text}
+            <li key={cue.id} data-at={cue.start} aria-current={current ? "true" : undefined} className={cn("group flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", current ? "bg-primary-soft text-ink" : "hover:bg-neutral-bg")}>
+              <button
+                type="button"
+                onClick={() => onSeek(cue.start)}
+                aria-label={`Jump to ${formatDuration(cue.start)}`}
+                className={cn("shrink-0 rounded-sm text-caption-md leading-6 font-medium tabular-nums select-none hover:underline", current ? "text-primary" : "text-muted")}
+                dir="ltr"
+              >
+                {formatDuration(cue.start)}
               </button>
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => onAsk(cue.text)} aria-label={`Ask AskTutor about: ${cue.text}`}>
+              {/* Plain text, so words can be selected; a click without a selection jumps like the time beside it. */}
+              <span className="min-w-0 flex-1 cursor-pointer" onClick={() => window.getSelection()?.isCollapsed !== false && onSeek(cue.start)}>
+                {cue.text}
+              </span>
+              <Button size="sm" variant="ghost" className="shrink-0 select-none" onClick={() => onAsk(cue.text, cue.start)} aria-label={`Ask AskTutor about: ${cue.text}`}>
                 Ask
               </Button>
             </li>
@@ -353,8 +353,8 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
       </ol>
       {selection && (
         <div className="shrink-0 border-t border-line p-2">
-          <Button size="sm" variant="ai" onClick={() => onAsk(selection)}>
-            <MessageSquareText className="size-4" aria-hidden="true" /> Ask about “{selection.length > 40 ? `${selection.slice(0, 40)}…` : selection}”
+          <Button size="sm" variant="ai" onClick={() => onAsk(selection.text, selection.at)}>
+            <MessageSquareText className="size-4" aria-hidden="true" /> Ask about “{selection.text.length > 40 ? `${selection.text.slice(0, 40)}…` : selection.text}”
           </Button>
         </div>
       )}
@@ -400,14 +400,15 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
     event.preventDefault();
     setError(null);
     setBusy(true);
-    const requested = requestedLanguage(question);
+    const text = question.trim() || (phrase ? "Explain this." : ""); // chosen words need no typed question
+    const requested = requestedLanguage(text);
     if (requested) setChosenLanguage(requested);
     try {
-      await api.askTutor.ask(userId, lesson, { question, phrase, language: requested ?? replyLanguage, courseId, time: getTime?.() });
+      await api.askTutor.ask(userId, lesson, { question: text, phrase, language: requested ?? replyLanguage, courseId, time: getTime?.() });
       setQuestion("");
       onClearPhrase();
     } catch (e) {
-      setError(e.message || "AskTutor could not answer right now. Please try again.");
+      setError({ message: e.message || "AskTutor could not answer right now. Please try again.", again: e.code !== "VALIDATION_ERROR" });
     } finally {
       setBusy(false);
     }
@@ -417,7 +418,7 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
     try {
       await api.askTutor.rate(userId, lesson.id, id, rating);
     } catch (e) {
-      setError(e.message);
+      setError({ message: e.message });
     }
   };
 
@@ -485,7 +486,16 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
             </button>
           </p>
         )}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && (
+          <Alert tone="danger">
+            {error.message}{" "}
+            {error.again && (
+              <button type="submit" disabled={busy} className="font-semibold underline">
+                Try again
+              </button>
+            )}
+          </Alert>
+        )}
         <label htmlFor="asktutor-question" className="sr-only">
           Your question
         </label>
@@ -502,7 +512,7 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
               e.currentTarget.form.requestSubmit();
             }
           }}
-          placeholder={phrase ? "What would you like to know about this phrase?" : "Ask about this lesson…"}
+          placeholder={phrase ? "Press Ask to have this explained, or type a question…" : "Ask about this lesson…"}
           className="w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2">

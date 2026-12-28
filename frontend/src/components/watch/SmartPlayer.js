@@ -33,6 +33,7 @@ import {
 import { usePlayerPrefs } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { subtitleWords, trimPhrase } from "@/lib/subtitleWords";
 import { chapterAt } from "@/lib/chapters";
 import { miniPlayer } from "@/lib/miniPlayer";
 
@@ -466,8 +467,8 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const secondCode = prefs.secondLanguage !== "off" && prefs.secondLanguage !== language && language !== "off" ? prefs.secondLanguage : null;
   const secondCue = secondCode ? findCue(cuesFor(secondCode), time) : null;
   const dirOf = (code) => languages.find((l) => l.code === code)?.dir ?? "ltr";
-  const words = cue ? cue.text.split(/\s+/).filter(Boolean) : [];
-  const picked = pick && cue && pick.cueId === cue.id ? words.slice(pick.from, pick.to + 1).join(" ") : "";
+  const { words, gap } = subtitleWords(cue?.text ?? "", language);
+  const picked = pick && cue && pick.cueId === cue.id ? trimPhrase(words.slice(pick.from, pick.to + 1).join(gap)) : "";
 
   const chooseWord = (i) => {
     pause();
@@ -480,7 +481,7 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
   const ask = (text) => {
     setPick(null);
     pause();
-    onAsk(text);
+    onAsk(text, cue?.start);
   };
 
   const pct = duration ? (time / duration) * 100 : 0;
@@ -657,7 +658,8 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
                       className={cn("rounded-sm px-0.5 hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none", chosen && "bg-primary text-white hover:bg-primary")}
                     >
                       {w}
-                    </button>{" "}
+                    </button>
+                    {gap}
                   </span>
                 );
               })}
