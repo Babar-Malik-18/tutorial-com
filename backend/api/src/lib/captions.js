@@ -8,9 +8,11 @@ export const CAPTION_MAX_CUES = 2000;
 const BATCH = 60; // most lessons fit in one AI call
 const RETRY_AFTER_MS = 6 * 60 * 60_000; // times the number of failures so far
 const MAX_FAILURES = 4; // then only a new reviewed track is tried again
-const PAUSE_MS = 15 * 60_000;
+const PAUSES_MS = [1, 2, 4, 8, 15].map((m) => m * 60_000); // after each refusal in a row: a free AI service is often busy for a minute
+const BUDGET_WAIT_MS = 60 * 60_000; // how often to look whether a new day's budget has started
 const MAX_BAD_LESSONS = 3; // in a row: then something is wrong with the service, not with the lessons
 const PACE_MS = 8_000; // leaves room for AskTutor under a per-minute limit
+const FIRST = ["en", "ur"]; // every lesson gets these before any lesson gets the others
 
 /** The subtitle tracks of one playable item: a standalone video, or one lesson of a course. Null when the lesson is unknown. */
 export function tracksFor(content, lessonId) {
@@ -43,12 +45,14 @@ const isServiceWide = (error) => error.serviceWide || [401, 403, 429].includes(e
  * reviewed subtitles is offered in all five platform languages. A missing language is machine-translated once from the
  * reviewed track and saved, so every later viewer gets it at once. The player labels these "auto captions".
  *
- * They use the same AI quota as AskTutor, so spending is bounded: a daily number of calls for the platform, a pause when the
- * service refuses, and a growing wait before a track that failed is tried again.
+ * They use the same AI quota as AskTutor, so spending is bounded: a daily number of calls for the platform, a growing pause
+ * while the service refuses, and a growing wait before a track that failed is tried again. The background work goes on by
+ * itself after a pause.
  */
-export function createCaptionService({ config, storage, aiTutor, logger = console, background = true }) {
+export function createCaptionService({ config, storage, aiTutor, logger = console, background = true, pausesMs = PAUSES_MS, paceMs = PACE_MS }) {
   const inFlight = new Map(); // one translation per item and language at a time, shared by everyone waiting for it
   let pausedUntil = 0;
+  let refusals = 0; // in a row
 
   /** The key captions are saved under, or null when there is nothing to translate from. */
   function keyFor(content, lessonId, language) {
@@ -89,12 +93,16 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
       if (!cues.length || cues.length > CAPTION_MAX_CUES) throw new ApiError(422, "INVALID_FILE", "These subtitles can't be translated automatically.");
       await spend(callsFor(cues, BATCH));
       const translated = await translateCues({ aiTutor, cues, from: source.language, to: language, batch: BATCH, maxTokens: 16_384 });
+      refusals = 0;
       const done = await Caption.findOneAndUpdate(key, { sourceLanguage: source.language, cues: translated, failures: 0, failedAt: null }, { upsert: true, returnDocument: "after", lean: true });
       await Caption.deleteMany({ ...key, sourceUploadId: { $ne: key.sourceUploadId } }); // made from a track that has been replaced
       return done;
     } catch (error) {
       if (isServiceWide(error)) {
-        if (!error.serviceWide) pausedUntil = Date.now() + PAUSE_MS;
+        if (!error.serviceWide) {
+          pausedUntil = Date.now() + pausesMs[Math.min(refusals, pausesMs.length - 1)];
+          refusals += 1;
+        }
       } else {
         await Caption.updateOne(key, { $set: { sourceLanguage: source.language, failedAt: new Date() }, $inc: { failures: 1 } }, { upsert: true });
       }
@@ -120,9 +128,20 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
   }
   const canMake = () => aiTutor.configured && config.CAPTION_CALLS_PER_DAY > 0;
 
-  /** Makes the missing languages of all published content, one at a time and paced. Stops when the service or the budget does. */
+  /**
+   * Makes the missing languages of all published content, one at a time and paced. Stops when the service or the budget does,
+   * and then returns how long to wait before going on.
+   */
   async function fillAll() {
-    if (!canMake()) return;
+    if (!canMake()) return 0;
+    for (const languages of [FIRST, SPOKEN_LANGUAGES.filter((l) => !FIRST.includes(l))]) {
+      const wait = await fillLanguages(languages);
+      if (wait) return wait;
+    }
+    return 0;
+  }
+
+  async function fillLanguages(languages) {
     let badLessons = 0;
     for (const item of await Content.find({ status: "Published" }).select("type subtitles sections")) {
       const ids = item.type === "Video" ? [null] : (item.sections ?? []).flatMap((s) => s.lessons ?? []).map((l) => l.id);
@@ -131,33 +150,36 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
         if (!tracks.length) continue;
         let made = 0;
         let failed = 0;
-        for (const language of SPOKEN_LANGUAGES) {
+        for (const language of languages) {
           if (tracks.some((t) => t.language === language) || (await saved(item, lessonId, language))) continue;
           try {
             await get(item, lessonId, language);
             made += 1;
           } catch (error) {
             if (isServiceWide(error)) {
-              logger.error?.("Automatic captions paused: the AI service is busy or today's budget is used. They continue at the next publish or restart.");
-              return;
+              const wait = Math.max(pausedUntil - Date.now(), 0) || BUDGET_WAIT_MS;
+              logger.error?.(`Automatic captions paused: the AI service is busy or today's budget is used. They go on in ${Math.ceil(wait / 60_000)} min.`);
+              return wait;
             }
             if (error.skipped) continue;
             failed += 1; // this track failed on its own: the failure is recorded and the others go on
           }
-          if (background) await new Promise((resolve) => setTimeout(resolve, PACE_MS).unref());
+          if (background) await new Promise((resolve) => setTimeout(resolve, paceMs).unref());
         }
         if (made) badLessons = 0;
         else if (failed) badLessons += 1;
         if (badLessons >= MAX_BAD_LESSONS) {
           logger.error?.("Automatic captions stopped: several lessons in a row could not be translated.");
-          return;
+          return 0;
         }
       }
     }
+    return 0;
   }
 
   let running = null;
   let again = false;
+  let later = null; // the timer that goes on after a pause
   return {
     get,
     saved,
@@ -171,11 +193,14 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
         again = true;
         return running;
       }
+      clearTimeout(later);
       running = (async () => {
+        let wait;
         do {
           again = false;
-          await fillAll();
-        } while (again);
+          wait = await fillAll();
+        } while (again && !wait);
+        if (wait && background) later = setTimeout(() => this.fill(), wait + 100).unref();
       })()
         .catch(() => logger.error?.("Automatic captions stopped unexpectedly."))
         .finally(() => (running = null));

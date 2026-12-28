@@ -6,6 +6,8 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { ApiError } from "../src/lib/errors.js";
 import { LIMITATION_MESSAGE, createAiTutor } from "../src/lib/ai.js";
+import { createCaptionService } from "../src/lib/captions.js";
+import { createStorage } from "../src/lib/storage.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Caption, CaptionBudget, ChatMessage, Content, Enrollment, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
@@ -356,6 +358,25 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     fake = async () => "not json";
     await app.locals.captions.fill();
     expect(new Set((await Caption.find()).map((c) => String(c.contentId))).size).toBe(3); // nothing works: it stops instead of trying all five videos
+  });
+
+  it("goes on by itself after the AI service was busy, with Urdu for every lesson first", async () => {
+    const w = await world();
+    await videoWithSubtitles(w);
+    await videoWithSubtitles(w);
+    const good = echo("T: ");
+    const order = [];
+    let refuse = 2;
+    const generate = async (input) => {
+      if (refuse-- > 0) throw Object.assign(new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE), { providerStatus: 503 });
+      order.push(/into (\w+)/.exec(input.system)[1]);
+      return good(input);
+    };
+    const service = createCaptionService({ config: config(), storage: createStorage(config()), aiTutor: { configured: true, generate }, logger: { error: () => {} }, pausesMs: [30, 60], paceMs: 0 });
+    await service.fill();
+    expect(await Caption.countDocuments()).toBe(0);
+    await expect.poll(() => Caption.countDocuments(), { timeout: 5000 }).toBe(8);
+    expect(order.slice(0, 2)).toEqual(["Urdu", "Urdu"]);
   });
 
   it("keeps to the platform's and the viewer's daily limits", async () => {
