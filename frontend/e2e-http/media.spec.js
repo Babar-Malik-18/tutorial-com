@@ -76,9 +76,14 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(transcript.getByText("पाठ में स्वागत है")).toBeVisible();
   await expect(page.getByTestId("subtitle")).toHaveText(/पाठ में स्वागत है/);
   await expect(transcript.locator('[aria-current="true"]')).toHaveCount(1);
-  // One that can't be made right now says so.
-  await page.getByLabel("Subtitles").selectOption("bn");
-  await expect(page.getByText("These captions could not be made right now.")).toBeVisible();
+  // One that can't be made right now says so and shows the reviewed subtitles; choosing it again asks again.
+  for (let n = 0; n < 2; n += 1) {
+    const [asked] = await Promise.all([page.waitForResponse((r) => /captions\/.*language=bn/.test(r.url()) && !r.url().includes("saved=1")), page.getByLabel("Subtitles").selectOption("bn")]);
+    expect(asked.status()).toBe(503);
+    await expect(page.getByText("বাংলা (Bengali) captions are not ready yet, so English is shown.")).toBeVisible();
+    await expect(transcript.getByText("This line was typed by the tutor")).toBeVisible();
+    await expect(page.getByLabel("Subtitles")).toHaveValue("en");
+  }
   // The home page lists it with its thumbnail, served publicly (a signed-out visitor sees it too).
   const guest = await browser.newPage();
   await guest.goto("/");

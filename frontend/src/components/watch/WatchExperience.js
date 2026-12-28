@@ -134,6 +134,11 @@ function LiveWatch({ userId, lesson, ...rest }) {
   const cuesFor = (code) => loaded[code] ?? auto[code] ?? null;
   const preparing = Boolean(wanted);
   const failed = language !== "off" && missing.includes(language) && language in auto && !auto[language];
+  // Until those captions can be made, the subtitles they are made from are shown instead of nothing (the server's sourceTrack).
+  const own = tracks.filter((t) => !t.machineTranslated);
+  const source = (own.find((t) => t.language === "en") ?? own[0] ?? tracks[0])?.language;
+  const nameOf = (code) => languages.find((l) => l.code === code)?.label ?? "";
+  const tryAgain = (code) => setAuto((s) => (s[code] === null ? Object.fromEntries(Object.entries(s).filter(([c]) => c !== code)) : s));
 
   return (
     <WatchLayout
@@ -143,14 +148,16 @@ function LiveWatch({ userId, lesson, ...rest }) {
       src={lesson.videoId ? api.uploads.mediaUrl(lesson.videoId) : null}
       emptyMessage={lesson.videoId ? null : "The Tutor has not uploaded a video for this lesson yet."}
       offered={offered}
-      language={language}
+      language={failed ? source : language}
+      replyLanguage={language}
+      onPick={tryAgain}
       cuesFor={cuesFor}
       loading={(trackKey !== "" && Object.keys(loaded).length === 0) || preparing}
       note={
         preparing
-          ? `Preparing ${languages.find((l) => l.code === language)?.label ?? ""} captions… This takes a few seconds the first time only.`
+          ? `Preparing ${nameOf(language)} captions… This takes a few seconds the first time only.`
           : failed
-            ? "These captions could not be made right now. Choose another language, or try again later."
+            ? `${nameOf(language)} captions are not ready yet, so ${nameOf(source)} is shown. Choose ${nameOf(language)} again in a few minutes.`
             : offered.length > 0
               ? "Choose any of the five languages under Subtitles. Languages marked auto-generated, AI translated or auto captions were made automatically. Click words in a subtitle to ask AskTutor about them."
               : "This video has no subtitles yet."
@@ -159,7 +166,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
+function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguage = language, onPick, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
@@ -175,7 +182,10 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
     setTab("asktutor");
     controller.current?.pause();
   };
-  const setLanguage = (code) => api.preferences.setLanguage(userId, code);
+  const setLanguage = (code) => {
+    onPick?.(code);
+    api.preferences.setLanguage(userId, code);
+  };
   const download = () => saveTranscript({ title: lesson.title, language: offered.find((l) => l.code === transcriptLanguage)?.label ?? transcriptLanguage, cues }, transcriptLanguage);
 
   const chapters = lesson.chapters ?? [];
@@ -197,7 +207,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
     {
       id: "asktutor",
       label: "AskTutor",
-      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={language} phrase={phrase} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => controller.current?.getTime()} />,
+      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={replyLanguage} phrase={phrase} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => controller.current?.getTime()} />,
     },
     ...endTabs,
   ];
