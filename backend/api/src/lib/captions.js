@@ -6,7 +6,7 @@ import { parseVtt } from "./vtt.js";
 
 export const CAPTION_MAX_CUES = 2000;
 const BATCH = 60; // most lessons fit in one AI call
-const RETRY_AFTER_MS = 6 * 60 * 60_000; // times the number of failures so far
+const RETRY_AFTER_MS = 60 * 60_000; // times the number of failures so far
 const MAX_FAILURES = 4; // then only a new reviewed track is tried again
 const PAUSES_MS = [1, 2, 4, 8, 15].map((m) => m * 60_000); // after each refusal in a row: a free AI service is often busy for a minute
 const BUDGET_WAIT_MS = 60 * 60_000; // how often to look whether a new day's budget has started

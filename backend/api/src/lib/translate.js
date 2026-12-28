@@ -51,7 +51,8 @@ const instructions = (from, to) =>
 
 /**
  * Translates subtitle cues with the AI adapter (M7-FE-3), `batch` lines per call, keeping every cue's timing. Each batch must
- * come back line for line, or nothing is returned. Lines with broken words are asked for once more, if `mayRepair` agrees.
+ * come back line for line, or nothing is returned. A batch with a missing line, and lines with broken words, are asked for
+ * once more, if `mayRepair` agrees.
  * Resolves to the translated cues, or null when `stopped()` turns true.
  */
 export async function translateCues({ aiTutor, cues, from, to, deadlineMs = 5 * 60_000, stopped = () => false, batch = BATCH, maxTokens = 8192, mayRepair = async () => true }) {
@@ -62,10 +63,18 @@ export async function translateCues({ aiTutor, cues, from, to, deadlineMs = 5 * 
     if (stopped()) return null;
     if (Date.now() > deadline) throw new ApiError(502, "AI_LIMITATION", "The translation took too long, so nothing was saved. Please try again later.");
     const lines = cues.slice(i, i + batch).map((c) => c.text);
-    const raw = await aiTutor.generate({ system, messages: [{ role: "user", content: JSON.stringify(lines) }], maxTokens, timeoutMs: 60_000, json: true });
-    try {
-      translated.push(...parseBatch(raw, lines.length));
-    } catch {
+    const ask = (note = "") => aiTutor.generate({ system: system + note, messages: [{ role: "user", content: JSON.stringify(lines) }], maxTokens, timeoutMs: 60_000, json: true });
+    const read = (raw) => {
+      try {
+        return parseBatch(raw, lines.length);
+      } catch {
+        return null;
+      }
+    };
+    let done = read(await ask());
+    if (!done && !stopped() && (await mayRepair())) done = read(await ask(`\nThis array has ${lines.length} lines: return exactly ${lines.length} strings. Never join or split lines.`));
+    if (done) translated.push(...done);
+    else {
       throw new ApiError(502, "AI_LIMITATION", "The translation came back incomplete, so nothing was saved. Please try again.");
     }
   }

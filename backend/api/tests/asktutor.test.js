@@ -418,7 +418,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     };
     expect((await w.ann.get(`/captions/${id}?language=hi`).expect(502)).body.error.code).toBe("AI_LIMITATION");
     await w.bob.get(`/captions/${id}?language=hi`).expect(502);
-    expect(asked).toBe(1); // a track that just failed is not sent to the AI service again straight away
+    expect(asked).toBe(2); // tried twice; a track that just failed is not sent to the AI service again straight away
   });
 
   it("only reports what is ready when asked for saved captions", async () => {
@@ -453,6 +453,17 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     const after = await Caption.findOne({ contentId: id, language: "ur" });
     expect(after.cues.map((c) => c.text)).toEqual(Object.values(good));
     expect(after.repairs).toBe(1);
+  });
+
+  it("asks once more when a line is missing from the translation", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const good = echo("HI: ");
+    fake = async (input) => (calls.length ? good(input) : (calls.push(input), JSON.stringify(["both lines joined"])));
+    const { cues } = (await w.ann.get(`/captions/${id}?language=hi`).expect(200)).body.data;
+    expect(cues).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].system).toMatch(/return exactly 2 strings/);
   });
 
   it("tells broken words from normal ones", () => {
