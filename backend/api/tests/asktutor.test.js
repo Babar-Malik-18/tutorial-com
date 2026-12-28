@@ -9,10 +9,10 @@ import { LIMITATION_MESSAGE, createAiTutor } from "../src/lib/ai.js";
 import { createCaptionService } from "../src/lib/captions.js";
 import { inLanguage } from "../src/lib/replyLanguage.js";
 import { createStorage } from "../src/lib/storage.js";
-import { brokenWords } from "../src/lib/translate.js";
+import { brokenWords, inOwnScript, repairCues } from "../src/lib/translate.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Caption, CaptionBudget, ChatMessage, Content, Enrollment, User } from "../src/models/index.js";
-import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
+import { TEST_UPLOAD_DIR, fill, translated } from "./helpers.js";
 
 const PASSWORD = "Strong#Pass123";
 const VTT = "WEBVTT\n\n00:00.000 --> 00:05.000\nA closure keeps its variables alive\n\n00:50.000 --> 00:55.000\nThis line is far away\n";
@@ -257,7 +257,7 @@ describe("subtitle translation (M7-FE-3)", () => {
     const en = (await w.tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").set("x-file-name", "closures.vtt").send(VTT).expect(201)).body.data;
     fake = async (input) => {
       calls.push(input);
-      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `UR: ${line} --> \n\n injected`));
+      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `اردو میں ترجمہ: ${line} --> \n\n injected`));
     };
     const res = (await translateTo(w.tutor, en.uploadId, "ur").expect(201)).body.data;
     expect(res).toMatchObject({ kind: "subtitle", language: "ur", name: "closures.ur.vtt", translatedFrom: "en", cues: 2 });
@@ -268,7 +268,7 @@ describe("subtitle translation (M7-FE-3)", () => {
     // The new track can be used in a submission like an uploaded one, and its text is safe WebVTT.
     const id = await publish(w, { ...(await fill(w.tutor, { type: "Video", title: "Closures in JavaScript", description: "How closures capture variables, with examples.", categoryId: "javascript" })), subtitles: { mode: "upload", tracks: [{ uploadId: en.uploadId }, { uploadId: res.uploadId }] } });
     const vtt = (await w.ann.get(`/media/${res.uploadId}`).buffer(true).parse((r, cb) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => cb(null, d)); }).expect(200)).body;
-    expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nUR: A closure keeps its variables alive →\ninjected\n\n00:00:50.000 --> 00:00:55.000\nUR: This line is far away →\ninjected\n");
+    expect(vtt).toBe("WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nاردو میں ترجمہ: A closure keeps its variables alive →\ninjected\n\n00:00:50.000 --> 00:00:55.000\nاردو میں ترجمہ: This line is far away →\ninjected\n");
     expect(id).toBeTruthy();
   });
 
@@ -294,7 +294,7 @@ describe("subtitle translation (M7-FE-3)", () => {
     const en = (await tutor.put("/uploads/subtitle?language=en").set("Content-Type", "text/vtt").send(VTT).expect(201)).body.data;
     fake = async (input) => {
       calls.push(input);
-      return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `T: ${line}`));
+      return JSON.stringify(translated(input));
     };
     const first = (await translateTo(tutor, en.uploadId, "ur").expect(201)).body.data;
     const again = (await translateTo(tutor, en.uploadId, "ur").expect(200)).body.data;
@@ -353,18 +353,18 @@ describe("AskTutor general chats and platform recommendations (M6-FE-5, M6-FE-8)
 });
 
 describe("automatic captions (owner's request, 2026-12-28)", () => {
-  const echo = (prefix) => async (input) => {
+  const echo = async (input) => {
     calls.push(input);
-    return JSON.stringify(JSON.parse(input.messages[0].content).map((line) => `${prefix}${line}`));
+    return JSON.stringify(translated(input));
   };
 
   it("translates a published video's subtitles once into a missing language and serves them to every viewer", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    fake = echo("UR: ");
+    fake = echo;
     const first = (await w.ann.get(`/captions/${id}?language=ur`).expect(200)).body.data;
     expect(first).toMatchObject({ language: "ur", sourceLanguage: "en", machineTranslated: true });
-    expect(first.cues.map((c) => c.text)).toEqual(["UR: A closure keeps its variables alive", "UR: This line is far away"]);
+    expect(first.cues.map((c) => c.text)).toEqual(["اردو میں ترجمہ: A closure keeps its variables alive", "اردو میں ترجمہ: This line is far away"]);
     expect(calls[0].system).toMatch(/from English into Urdu/);
     const made = calls.length;
     expect((await w.bob.get(`/captions/${id}?language=ur`).expect(200)).body.data.cues).toEqual(first.cues);
@@ -378,7 +378,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
   it("fills every missing language for published content in one background pass", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    fake = echo("T: ");
+    fake = echo;
     await app.locals.captions.fill();
     expect((await Caption.find({ contentId: id })).map((c) => c.language).sort()).toEqual(["bn", "hi", "ur", "zh"]);
     const made = calls.length;
@@ -395,7 +395,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     }
     const id = await publish(w, filled);
     const [preview, locked] = (await Content.findById(id)).sections[0].lessons;
-    fake = echo("UR: ");
+    fake = echo;
     await w.ann.get(`/captions/${id}?language=ur&lessonId=${preview.id}`).expect(200);
     await w.ann.get(`/captions/${id}?language=ur&lessonId=${locked.id}`).expect(403);
     await w.ann.get(`/captions/${id}?language=ur&lessonId=unknown`).expect(404);
@@ -424,7 +424,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
   it("only reports what is ready when asked for saved captions", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    fake = echo("UR: ");
+    fake = echo;
     expect((await w.ann.get(`/captions/${id}?language=ur&saved=1`).expect(200)).body.data).toEqual({ language: "ur", cues: null });
     expect(calls).toHaveLength(0);
     await w.ann.get(`/captions/${id}?language=ur`).expect(200);
@@ -455,15 +455,39 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(after.repairs).toBe(1);
   });
 
-  it("asks once more when a line is missing from the translation", async () => {
+  it("asks once more when a line is missing from the translation or it is in Roman letters", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    const good = echo("HI: ");
+    const good = echo;
     fake = async (input) => (calls.length ? good(input) : (calls.push(input), JSON.stringify(["both lines joined"])));
     const { cues } = (await w.ann.get(`/captions/${id}?language=hi`).expect(200)).body.data;
     expect(cues).toHaveLength(2);
     expect(calls).toHaveLength(2);
     expect(calls[1].system).toMatch(/return exactly 2 strings/);
+
+    // A line repaired for broken words may not come back in Roman letters either.
+    const kept = [{ text: "اگਲے لائن دیکھیں" }, { text: "یہ لائن دور ہے" }];
+    expect(await repairCues({ aiTutor: { generate: async () => JSON.stringify(["Agli line dekhein"]) }, cues: kept, translated: kept, from: "en", to: "ur" })).toEqual(kept);
+
+    // Spelled out in Roman letters: the same, and it never reaches a viewer (found while recording the demo, 2026-12-28).
+    calls.length = 0;
+    const roman = ["Ek closure apne variables ko zinda rakhta hai", "Yeh line bohat door hai"];
+    const urdu = ["ایک closure اپنے variables کو زندہ رکھتا ہے", "یہ لائن بہت دور ہے"];
+    fake = async (input) => JSON.stringify(calls.push(input) === 1 ? roman : urdu);
+    expect((await w.ann.get(`/captions/${id}?language=ur`).expect(200)).body.data.cues.map((c) => c.text)).toEqual(urdu);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].system).toMatch(/never in Latin letters/);
+
+    // Saved before the check existed: not served as ready, and made again.
+    await Caption.updateOne({ contentId: id, language: "ur" }, { $set: { "cues.0.text": roman[0], "cues.1.text": roman[1] } });
+    expect((await w.bob.get(`/captions/${id}?language=ur&saved=1`).expect(200)).body.data.cues).toBeNull();
+    await app.locals.captions.fill();
+    expect((await Caption.findOne({ contentId: id, language: "ur" })).cues.map((c) => c.text)).toEqual(urdu);
+
+    // Roman letters twice: nothing is saved.
+    fake = async () => JSON.stringify(["Yeh do lines ka tarjuma hai jo Roman mein hai", "Yeh line bohat door hai"]);
+    await Caption.deleteMany({ contentId: id });
+    expect((await w.ann.get(`/captions/${id}?language=hi`).expect(502)).body.error.message).toMatch(/wrong script/);
   });
 
   it("tells broken words from normal ones", () => {
@@ -473,12 +497,18 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(brokenWords("使用Python编写代码", "zh")).toEqual([]);
     expect(brokenWords("使用пример", "zh")).toHaveLength(1);
     expect(brokenWords("Any text", "en")).toEqual([]);
+    // A whole track in the wrong script, checked in one pass whatever the text holds.
+    expect(inOwnScript([{ text: "Yeh ek poori line Roman mein hai" }], "ur")).toBe(false);
+    expect(inOwnScript([{ text: "PHP میں for لوپ دہراتا ہے" }], "ur")).toBe(true);
+    const started = performance.now();
+    expect(inOwnScript([{ text: "](a".repeat(60_000) }], "hi")).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("goes on after one bad track, but stops when the AI service itself refuses", async () => {
     const w = await world();
     await videoWithSubtitles(w);
-    const good = echo("T: ");
+    const good = echo;
     fake = async (input) => (/into Urdu/.test(input.system) ? "not json" : good(input));
     await app.locals.captions.fill();
     expect((await Caption.find({ "cues.0": { $exists: true } })).map((c) => c.language).sort()).toEqual(["bn", "hi", "zh"]);
@@ -505,7 +535,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     const w = await world();
     await videoWithSubtitles(w);
     await videoWithSubtitles(w);
-    const good = echo("T: ");
+    const good = echo;
     const order = [];
     let refuse = 2;
     const generate = async (input) => {
@@ -523,7 +553,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
   it("keeps to the platform's and the viewer's daily limits", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    fake = echo("T: ");
+    fake = echo;
     const ai = { configured: true, answer: (i) => fake(i), generate: (i) => fake(i) };
     const capped = createApp({ config: config({ CAPTION_CALLS_PER_DAY: "2" }), aiTutor: ai, logger: { error: () => {} } });
     await capped.locals.captions.fill();
@@ -544,7 +574,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
   it("deletes a Tutor's captions with the account", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
-    fake = echo("T: ");
+    fake = echo;
     await w.ann.get(`/captions/${id}?language=ur`).expect(200);
     await w.admin.del(`/content/${id}`).expect(400); // an Admin's removal needs a reason
     await Content.updateOne({ _id: id }, { status: "Removed" });

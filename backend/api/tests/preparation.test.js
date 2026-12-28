@@ -6,7 +6,7 @@ import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Caption, Content, Notification, User } from "../src/models/index.js";
-import { TEST_UPLOAD_DIR, VTT, uploadVideo } from "./helpers.js";
+import { TEST_UPLOAD_DIR, VTT, uploadVideo, translated as inOwnScript } from "./helpers.js";
 
 /**
  * A submission reaches the Admin when its subtitles are ready (owner's request, 2026-12-28; M3-FE-2, M7-FE-1, M7-FE-4): made
@@ -23,7 +23,7 @@ let admin;
 
 const config = () => loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40), UPLOAD_DIR: TEST_UPLOAD_DIR });
 /** Answers a caption request the way the AI does: every numbered line back, marked as translated. */
-const translated = async ({ messages }) => JSON.stringify(JSON.parse(messages[0].content).map((line) => `t ${line}`));
+const translated = async (input) => JSON.stringify(inOwnScript(input));
 
 beforeAll(async () => {
   mongod = await MongoMemoryServer.create();

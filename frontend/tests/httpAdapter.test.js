@@ -127,6 +127,9 @@ describe("http adapter (M1, M2, M3 wiring)", () => {
     expect(window.localStorage.getItem(cacheKey("settings", "u1"))).toContain("profileVisible");
     vi.stubGlobal("fetch", () => Promise.reject(new TypeError("fetch failed")));
     await expect(httpApi.auth.requestPasswordReset("a@b.co")).rejects.toMatchObject({ code: "NETWORK" });
+    // An answer cut off on the way is a failure too, never an empty success (found in WebKit, 2026-12-28).
+    vi.stubGlobal("fetch", async () => new Response('{"success":true,"data":{"elig', { status: 200 }));
+    await expect(httpApi.courseReviews.mine({ id: "u1" }, "c1")).rejects.toMatchObject({ code: "NETWORK" });
   });
 
   it("sign-out removes every mirrored key, including the per-user ones", async () => {

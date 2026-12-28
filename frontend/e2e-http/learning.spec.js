@@ -22,7 +22,9 @@ test.describe("learning and engagement use the real API", () => {
 
     await page.getByRole("link", { name: "Start course" }).click();
     await expect(page).toHaveURL(/\/learn\//);
+    const firstLesson = page.url();
     await page.getByRole("button", { name: "Mark as completed and continue" }).click();
+    await expect(page).not.toHaveURL(firstLesson); // saved, and the next lesson opened
     await page.goBack();
 
     // Like, comment and save to the default playlist on the first lesson.

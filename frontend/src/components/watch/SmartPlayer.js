@@ -9,7 +9,6 @@ import {
   ChevronRight,
   Gauge,
   Keyboard,
-  Languages,
   Repeat,
   SlidersHorizontal,
   Type,
@@ -111,7 +110,7 @@ export function useDemoClock(duration, startAt = 0, autoPlay = false) {
  * The lesson video player (M4-FE-1) with smart subtitles (M7-FE-1/5, M6-FE-4):
  * - custom controls: play, ±10 s, volume, seek with buffered range and hover time, speed, picture-in-picture, theatre, full screen;
  * - keyboard shortcuts while the player has focus (K or Space, J/L, arrows, M, F, C, T);
- * - subtitles drawn over the video, in a chosen size, optionally with a second language underneath;
+ * - subtitles drawn over the video, in a chosen size;
  * - click words in a subtitle to pick a phrase and ask AskTutor about it, or ask about the whole line;
  * - the real player resumes where the learner stopped last time.
  * Without `src` it runs as the demo player (mock mode), which is labeled as such.
@@ -464,8 +463,6 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
 
   const primary = language !== "off" ? cuesFor(language) : null;
   const cue = findCue(primary, time);
-  const secondCode = prefs.secondLanguage !== "off" && prefs.secondLanguage !== language && language !== "off" ? prefs.secondLanguage : null;
-  const secondCue = secondCode ? findCue(cuesFor(secondCode), time) : null;
   const dirOf = (code) => languages.find((l) => l.code === code)?.dir ?? "ltr";
   const { words, gap } = subtitleWords(cue?.text ?? "", language);
   const picked = pick && cue && pick.cueId === cue.id ? trimPhrase(words.slice(pick.from, pick.to + 1).join(gap)) : "";
@@ -674,11 +671,6 @@ export function SmartPlayer({ title, src, poster, mediaId, durationHint = 600, l
               <MessageSquareText className="size-4" aria-hidden="true" />
             </button>
           </div>
-          {secondCue && (
-            <p dir={dirOf(secondCode)} lang={secondCode} className="rounded-control bg-black/60 px-3 py-1 text-center text-body-md text-white/90">
-              {secondCue.text}
-            </p>
-          )}
         </div>
       )}
 
@@ -891,12 +883,10 @@ function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, language, on
     return () => document.removeEventListener("mousedown", onDown);
   }, [onClose]);
   const labelOf = (code) => (code === "off" ? "Off" : (languages.find((l) => l.code === code)?.label ?? code));
-  const subtitlesOn = language !== "off";
   const sizes = { s: "Small", m: "Medium", l: "Large" };
   const qualityLabel = quality ? `Auto (${quality}p)` : "Auto";
   const pages = {
     subtitles: { title: "Subtitles/CC", options: [["off", "Off"], ...languages.map((l) => [l.code, l.label])], value: language, pick: onLanguage },
-    second: { title: "Second subtitles", options: [["off", "None"], ...languages.filter((l) => l.code !== language).map((l) => [l.code, l.label])], value: prefs.secondLanguage, pick: (v) => setPrefs({ secondLanguage: v }) },
     size: { title: "Subtitle size", options: Object.entries(sizes), value: prefs.captionSize, pick: (v) => setPrefs({ captionSize: v }) },
     speed: { title: "Playback speed", options: SPEEDS.map((sp) => [sp, speedLabel(sp)]), value: rate, pick: onRate },
     quality: { title: "Quality", options: [["auto", qualityLabel]], value: "auto", pick: () => {}, note: "The video plays at the quality it was uploaded in, adjusted to your connection by your browser." },
@@ -933,7 +923,6 @@ function PlayerSettings({ rate, onRate, prefs, setPrefs, languages, language, on
       ) : (
         <>
           {languages.length > 0 && <SettingRow icon={Captions} label="Subtitles/CC" value={labelOf(language)} onClick={() => setPage("subtitles")} className={row} />}
-          {languages.length > 1 && subtitlesOn && <SettingRow icon={Languages} label="Second subtitles" value={labelOf(prefs.secondLanguage === language ? "off" : prefs.secondLanguage).replace(/^Off$/, "None")} onClick={() => setPage("second")} className={row} />}
           {languages.length > 0 && <SettingRow icon={Type} label="Subtitle size" value={sizes[prefs.captionSize]} onClick={() => setPage("size")} className={row} />}
           <SettingRow icon={Gauge} label="Playback speed" value={speedLabel(rate)} onClick={() => setPage("speed")} className={row} />
           {quality !== undefined && <SettingRow icon={SlidersHorizontal} label="Quality" value={qualityLabel} onClick={() => setPage("quality")} className={row} />}

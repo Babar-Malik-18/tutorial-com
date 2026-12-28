@@ -27,3 +27,10 @@ import os from "node:os";
 import path from "node:path";
 /** Where tests keep uploaded files (outside the repository). */
 export const TEST_UPLOAD_DIR = path.join(os.tmpdir(), `tcom-test-uploads-${process.pid}`);
+
+const OWN = { Urdu: "اردو میں ترجمہ: ", Hindi: "हिंदी में अनुवाद: ", Bengali: "বাংলায় অনুবাদ করা: ", "Simplified Chinese": "这是这一行字幕的简体中文翻译内容：" };
+/** A stand-in translation: each line after a few words in the language the system prompt asks for. */
+export const translated = ({ system, messages }) => {
+  const [, language] = /into ([A-Z][A-Za-z ]+)\./.exec(system);
+  return JSON.parse(messages[0].content).map((line) => `${OWN[language]}${line}`);
+};
