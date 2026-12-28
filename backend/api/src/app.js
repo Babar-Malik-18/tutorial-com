@@ -62,7 +62,12 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.get("/api/v1/health", (_req, res) => ok(res, { status: "ok" }));
 
   // Brute-force protection on the credential endpoints (NFR-11/12). Account lockout adds to this.
-  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 10_000 : 200, standardHeaders: true, legacyHeaders: false });
+  // Every open tab asks "who am I?" and renews its sign-in, and a classroom shares one address: those two get their own,
+  // larger limit, so they never use up the attempts that people need to sign in.
+  const SESSION_CHECKS = new Set(["/api/v1/auth/me", "/api/v1/auth/refresh"]);
+  const isSessionCheck = (req) => SESSION_CHECKS.has(`${req.baseUrl}${req.path}`);
+  const limiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 10_000 : 200, standardHeaders: true, legacyHeaders: false, skip: isSessionCheck });
+  const sessionLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 100_000 : 3000, standardHeaders: true, legacyHeaders: false, skip: (req) => !isSessionCheck(req) });
   // Development mailbox: lets a local developer read the code or link that would have been emailed. It is opt-in
   // (DEV_MAILBOX=true), only in development or test, only without an email service, and only for requests from the
   // same machine. Anyone who could read it could verify or take over accounts, so it is never reachable otherwise.
@@ -75,10 +80,10 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
     });
   }
   // Public catalog (no sign-in): its own, more generous limit, because every page view reads it.
-  const publicLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 100_000 : 1500, standardHeaders: true, legacyHeaders: false });
+  const publicLimiter = rateLimit({ windowMs: 15 * 60_000, limit: config.NODE_ENV === "test" ? 100_000 : 3000, standardHeaders: true, legacyHeaders: false });
   app.use("/api/v1/catalog", publicLimiter);
   app.use("/api/v1", catalogRouter());
-  app.use("/api/v1/auth", limiter, authRouter({ config, mailer, google }));
+  app.use("/api/v1/auth", limiter, sessionLimiter, authRouter({ config, mailer, google }));
   app.use("/api/v1/admin/staff", staffRouter({ config }));
   app.use("/api/v1/admin", adminRouter({ config }));
   app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker, captions }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
