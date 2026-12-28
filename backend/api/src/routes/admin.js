@@ -10,6 +10,8 @@ import { notify, recordActivity } from "../lib/notify.js";
 /** What an Admin sees about an account: the public fields plus when it joined and whether it is suspended (K05, K06). */
 const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOString?.() ?? null, suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null, suspendReason: u.suspendReason || "", accountRemovedAt: u.accountRemovedAt ? u.accountRemovedAt.toISOString() : null, suspendedBefore: Boolean(u.accountRemovedAt && u.suspendedBefore?.at) });
 
+/** What the Admin saw when they pressed the button: restoring a removed account and lifting a suspension are two decisions. */
+const reactivateBody = z.object({ removed: z.boolean().default(false) });
 const suspendBody = z.object({ reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(300, "Keep the reason under 300 characters.") });
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
 const RANK_MIN_VOTES = 5;
@@ -100,7 +102,8 @@ export function adminRouter({ config }) {
       const { reason } = parse(suspendBody, req.body);
       const user = await target(req);
       if (user.suspendedAt) throw new ApiError(409, "CONFLICT", "This account is already suspended.");
-      const updated = await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: new Date(), suspendReason: reason, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+      const updated = await User.findOneAndUpdate({ _id: user._id, suspendedAt: null }, { suspendedAt: new Date(), suspendReason: reason, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+      if (!updated) throw new ApiError(409, "CONFLICT", "This account is already suspended.");
       await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: new Date(), revokedReason: "ended" });
       await recordActivity(user._id, "Account suspended by an administrator");
       await notify(user._id, { category: "account", title: "Your Tutorial.com account was suspended", body: reason, email: true });
@@ -129,9 +132,13 @@ export function adminRouter({ config }) {
     "/users/:id/reactivate",
     requireCsrf,
     handler(async (req, res) => {
+      const { removed } = parse(reactivateBody, req.body ?? {});
       const user = await target(req);
       if (!user.suspendedAt) throw new ApiError(409, "CONFLICT", "This account is not suspended.");
-      const updated = user.accountRemovedAt ? await restoreAccount(user._id, req.user._id) : await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
+      const changed = new ApiError(409, "CONFLICT", "This account changed since you opened it. Refresh the page and look again.");
+      if (removed !== Boolean(user.accountRemovedAt)) throw changed; // another Admin restored or removed it meanwhile
+      const updated = removed ? await restoreAccount(user._id, req.user._id, user.accountRemovedAt) : await User.findOneAndUpdate({ _id: user._id, accountRemovedAt: null, suspendedAt: user.suspendedAt }, { suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
+      if (!updated) throw changed;
       await recordActivity(user._id, "Account reactivated by an administrator");
       await notify(user._id, { category: "account", title: updated.suspendedAt ? "Your content on Tutorial.com is back" : "Your Tutorial.com account was reactivated", body: updated.suspendedAt ? `Your account is still suspended: ${updated.suspendReason}` : "You can sign in again.", href: "/login", email: true });
       ok(res, { user: adminView(updated) });

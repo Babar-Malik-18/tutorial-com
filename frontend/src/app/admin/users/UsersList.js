@@ -134,7 +134,7 @@ export function UsersList() {
     try {
       if (action === "suspend") await api.users.suspend(selected.id, reason.trim());
       else if (action === "remove") await api.users.remove(user, selected.id, reason.trim());
-      else await api.users.reactivate(selected.id);
+      else await api.users.reactivate(selected.id, { removed: Boolean(selected.accountRemovedAt) });
       setNotice(`${selected.name} was ${DONE[selected.accountRemovedAt && action === "reactivate" ? (selected.suspendedBefore ? "restoreSuspended" : "restore") : action]}.`);
       close();
     } catch (e) {

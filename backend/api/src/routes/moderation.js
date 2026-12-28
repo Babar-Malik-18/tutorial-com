@@ -382,7 +382,9 @@ export function moderationRouter({ config }) {
       const claimed = await AccountAppeal.findOneAndUpdate({ _id: id, status: "Pending" }, { status: restored ? "Restored" : "Rejected", decisionReason: input.reason, decidedBy: req.user._id, decidedAt: new Date() }, { returnDocument: "after" });
       if (!claimed) throw (await AccountAppeal.exists({ _id: id })) ? new ApiError(409, "INVALID_STATE", "This appeal was already decided.") : new ApiError(404, "NOT_FOUND", "This appeal could not be found.");
       const contentCount = await Content.countDocuments({ ownerId: claimed.userId, removedWithAccount: true, status: "Removed" });
-      const user = restored ? await restoreAccount(claimed.userId, req.user._id) : await User.findById(claimed.userId);
+      // Only the removal this appeal is about is undone; if the account was reopened or removed again meanwhile, it stays as it is.
+      const user = (restored && (await restoreAccount(claimed.userId, req.user._id, claimed.removedAt))) || (await User.findById(claimed.userId));
+      if (restored && user?.accountRemovedAt) throw new ApiError(409, "CONFLICT", "This account was removed again after this appeal. Refresh the page and look again.");
       const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days: sign in to see the form." : "";
       await notify(claimed.userId, { category: "account", title: !restored ? "Your appeal for your account was rejected" : user?.suspendedAt ? "Your appeal was accepted: your content is back" : "Your appeal was accepted: your account and content are back", body: `${input.reason}${second}${restored && user?.suspendedAt ? ` Your account is still suspended from before: ${user.suspendReason}` : ""}`, href: "/login", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the account appeal of ${user?.name ?? "a Tutor"}: ${input.reason}`);

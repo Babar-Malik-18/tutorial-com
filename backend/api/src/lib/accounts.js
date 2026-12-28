@@ -11,27 +11,59 @@ const UP = ["Submitted", "WithChecker", "AwaitingAdmin", "Published"]; // drafts
  */
 export async function removeAccount(user, adminId, reason) {
   const now = new Date();
+  // One step in the database, on the account as it is now: of two Admins only one removes it, and a suspension made a
+  // moment ago is kept. The reason is a literal, since "$" starts a field name in this kind of update.
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id, accountRemovedAt: null },
+    [
+      {
+        $set: {
+          suspendedBefore: { at: { $ifNull: ["$suspendedAt", null] }, reason: { $cond: [{ $ifNull: ["$suspendedAt", false] }, { $ifNull: ["$suspendReason", ""] }, ""] } },
+          suspendedAt: now,
+          suspendReason: { $literal: reason },
+          accountRemovedAt: now,
+          sessionVersion: { $add: [{ $ifNull: ["$sessionVersion", 0] }, 1] },
+        },
+      },
+    ],
+    { returnDocument: "after", updatePipeline: true },
+  );
+  if (!updated) throw new ApiError(409, "CONFLICT", "This account is already removed.");
+  await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: now, revokedReason: "ended" });
   for (const status of UP) {
     // A review in progress ends: the Checker's place is freed, and after a restore the item waits to be forwarded again.
     const review = status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
     await Content.updateMany({ ownerId: user._id, status }, { ...review, status: "Removed", previousStatus: status === "WithChecker" ? "Submitted" : status, removedAt: now, removedBy: adminId, removalReason: reason, removedWithAccount: true });
   }
-  const updated = await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: now, suspendReason: reason, accountRemovedAt: now, suspendedBefore: { at: user.suspendedAt, reason: user.suspendedAt ? user.suspendReason : "" }, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
-  await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: now, revokedReason: "ended" });
   return updated;
 }
 
 /**
  * Reopens a removed account with the content that came down with it. An appeal still waiting is answered by this. A
  * suspension from before the removal was a separate decision, so it is put back: only Reactivate lifts it.
+ * `removedAt` is the removal being undone: when that is no longer the current one, nothing changes and the answer is null.
  */
-export async function restoreAccount(userId, adminId) {
+export async function restoreAccount(userId, adminId, removedAt) {
+  const updated = await User.findOneAndUpdate(
+    { _id: userId, accountRemovedAt: removedAt },
+    [
+      {
+        $set: {
+          suspendedAt: { $ifNull: ["$suspendedBefore.at", null] },
+          suspendReason: { $ifNull: ["$suspendedBefore.reason", ""] },
+          accountRemovedAt: null,
+          suspendedBefore: { at: null, reason: "" },
+        },
+      },
+    ],
+    { returnDocument: "after", updatePipeline: true },
+  );
+  if (!updated) return null;
   for (const status of UP) {
-    await Content.updateMany({ ownerId: userId, status: "Removed", removedWithAccount: true, previousStatus: status }, { status, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: false });
+    await Content.updateMany({ ownerId: userId, status: "Removed", removedWithAccount: true, removedAt, previousStatus: status }, { status, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: false });
   }
   await AccountAppeal.updateMany({ userId, status: "Pending" }, { status: "Restored", decisionReason: "The administrator reopened the account.", decidedBy: adminId, decidedAt: new Date() });
-  const before = (await User.findById(userId))?.suspendedBefore;
-  return User.findOneAndUpdate({ _id: userId }, { suspendedAt: before?.at ?? null, suspendReason: before?.reason ?? "", accountRemovedAt: null, suspendedBefore: { at: null, reason: "" } }, { returnDocument: "after" });
+  return updated;
 }
 
 /** Why the account was removed, the appeals so far, and whether another may be sent now. */

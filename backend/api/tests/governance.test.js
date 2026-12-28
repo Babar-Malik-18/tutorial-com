@@ -379,6 +379,21 @@ describe("removing a Tutor's account (owner's request, 2026-12-28)", () => {
     await login("tutor@example.com").expect(200);
   });
 
+  it("a click on an outdated screen changes nothing: restoring and lifting a suspension are separate (two Admins)", async () => {
+    const { admin, statuses, id } = await removedTutor();
+    const user = () => User.findById(id);
+    await admin.post(`/admin/users/${id}/suspend`, { reason: "$suspendedAt is plain text" }).expect(200);
+    const both = await Promise.all([1, 2].map(() => admin.post(`/admin/users/${id}/remove`, { reason: "$name copied it all" })));
+    expect(both.map((r) => r.status).toSorted()).toEqual([200, 409]);
+    expect(await user()).toMatchObject({ suspendReason: "$name copied it all", suspendedBefore: { reason: "$suspendedAt is plain text" }, sessionVersion: expect.any(Number) });
+    await admin.post(`/admin/users/${id}/reactivate`).expect(409); // it is removed, not only suspended
+    const restores = await Promise.all([1, 2].map(() => admin.post(`/admin/users/${id}/reactivate`, { removed: true })));
+    expect(restores.map((r) => r.status).toSorted()).toEqual([200, 409]);
+    expect(await user()).toMatchObject({ accountRemovedAt: null, suspendReason: "$suspendedAt is plain text" }); // the second click did not lift it
+    expect((await user()).suspendedAt).toBeTruthy();
+    expect((await statuses())["Live course"]).toBe("Published");
+  });
+
   it("allows a second appeal 30 days after a rejection, never a third, and the Admin can always reopen", async () => {
     const { admin, statuses, id } = await removedTutor();
     await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(200);
@@ -397,7 +412,7 @@ describe("removing a Tutor's account (owner's request, 2026-12-28)", () => {
     await reject();
     await AccountAppeal.updateMany({}, { decidedAt: new Date(Date.now() - 60 * DAY) });
     expect(await details()).toMatchObject({ canAppeal: false, why: "You have used both appeals for this removal." });
-    await admin.post(`/admin/users/${id}/reactivate`).expect(200);
+    await admin.post(`/admin/users/${id}/reactivate`, { removed: true }).expect(200);
     expect((await statuses())["Live course"]).toBe("Published");
     await login("tutor@example.com").expect(200);
   });

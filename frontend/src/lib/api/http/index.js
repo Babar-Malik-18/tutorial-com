@@ -83,8 +83,9 @@ const wired = {
       await request(`/admin/users/${encodeURIComponent(userId)}/remove`, { method: "POST", body: { reason } });
       await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
     },
-    reactivate: async (userId) => {
-      await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST" });
+    /** `removed` says what the Admin saw: true restores a removed account, false lifts a suspension. */
+    reactivate: async (userId, { removed = false } = {}) => {
+      await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST", body: { removed } });
       await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
     },
   },
