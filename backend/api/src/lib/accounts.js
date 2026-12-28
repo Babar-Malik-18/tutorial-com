@@ -33,7 +33,7 @@ export async function removeAccount(user, adminId, reason) {
   for (const status of UP) {
     // A review in progress ends: the Checker's place is freed, and after a restore the item waits to be forwarded again.
     const review = status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
-    await Content.updateMany({ ownerId: user._id, status }, { ...review, status: "Removed", previousStatus: status === "WithChecker" ? "Submitted" : status, removedAt: now, removedBy: adminId, removalReason: reason, removedWithAccount: true });
+    await Content.updateMany({ ownerId: user._id, status }, { ...review, preparingSince: null, status: "Removed", previousStatus: status === "WithChecker" ? "Submitted" : status, removedAt: now, removedBy: adminId, removalReason: reason, removedWithAccount: true });
   }
   return updated;
 }

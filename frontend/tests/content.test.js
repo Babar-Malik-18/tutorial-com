@@ -38,6 +38,13 @@ describe("edit and remove content (M3-FE-6, M3-FE-8, M3-FE-10)", () => {
     await expect(review.remove(admin, s.id, { reason: "short" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     await review.remove(admin, s.id, { reason: "Duplicate of an existing course." });
     expect(review.getSubmission(s.id)).toMatchObject({ status: "Removed", removedBy: "u-admin", removalReason: "Duplicate of an existing course." });
+    // It is deleted by itself 30 days later, or for good by an Admin (owner's request, 2026-12-28).
+    const { removedAt, deletesAt } = review.getSubmission(s.id);
+    expect(new Date(deletesAt) - new Date(removedAt)).toBe(30 * 24 * 60 * 60 * 1000);
+    await expect(review.deleteForever(tutor, s.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await review.deleteForever(admin, s.id);
+    expect(review.getSubmission(s.id)).toBeNull();
+    await expect(review.deleteForever(admin, "sub-107")).rejects.toMatchObject({ code: "INVALID_STATE" }); // still published
   });
 });
 

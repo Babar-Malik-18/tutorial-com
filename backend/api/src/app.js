@@ -9,6 +9,8 @@ import { setNotificationMailer } from "./lib/notify.js";
 import { createLanguageService } from "./lib/language.js";
 import { createSubtitleWorker } from "./lib/subtitleJobs.js";
 import { createCaptionService } from "./lib/captions.js";
+import { createCleanup } from "./lib/deletion.js";
+import { createPreparation } from "./lib/preparation.js";
 import { createStorage } from "./lib/storage.js";
 import { createAiTutor } from "./lib/ai.js";
 import { adminRouter } from "./routes/admin.js";
@@ -17,7 +19,7 @@ import { applicationsRouter } from "./routes/applications.js";
 import { authRouter } from "./routes/auth.js";
 import { createGoogleAuth } from "./lib/google.js";
 import { catalogRouter } from "./routes/catalog.js";
-import { contentRouter } from "./routes/content.js";
+import { announceSubmission, contentRouter } from "./routes/content.js";
 import { moderationRouter } from "./routes/moderation.js";
 import { reviewsRouter } from "./routes/reviews.js";
 import { teamRouter } from "./routes/team.js";
@@ -33,12 +35,13 @@ import { policyRouter } from "./routes/policy.js";
 import { profileRouter } from "./routes/profile.js";
 
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
-export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console } = {}) {
+export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console, prepareFirst = config.NODE_ENV !== "test", prepareLimitMs = null } = {}) {
   const app = express();
   const background = config.NODE_ENV !== "test";
   const captions = createCaptionService({ config, storage, aiTutor, logger, background });
   // New subtitles are the source of the other caption languages, so those are filled next.
   const subtitleWorker = createSubtitleWorker({ storage, languageService, logger, background, onAttached: () => captions.kick() });
+  const preparation = createPreparation({ subtitleWorker, captions, announce: announceSubmission, enabled: prepareFirst, limitMs: prepareLimitMs, logger });
   app.disable("x-powered-by");
   app.use(helmet());
   if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);
@@ -86,12 +89,14 @@ export function createApp({ config, mailer = createDevMailer(), storage = create
   app.use("/api/v1/auth", limiter, sessionLimiter, authRouter({ config, mailer, google }));
   app.use("/api/v1/admin/staff", staffRouter({ config }));
   app.use("/api/v1/admin", adminRouter({ config }));
-  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker, captions }), accountRouter({ config, storage }), contentRouter({ config }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
+  app.use("/api/v1", profileRouter({ config }), learningRouter({ config }), policyRouter({ config }), mediaRouter({ config, storage }), asktutorRouter({ config, storage, aiTutor }), analyticsRouter({ config }), subtitlesRouter({ config, storage, aiTutor, languageService, subtitleWorker, captions }), accountRouter({ config, storage }), contentRouter({ config, storage, preparation, logger }), applicationsRouter({ config }), teamRouter({ config }), moderationRouter({ config }), reviewsRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler(logger));
   app.locals.mailer = mailer;
   app.locals.subtitleWorker = subtitleWorker;
   app.locals.captions = captions;
+  app.locals.preparation = preparation;
+  app.locals.cleanup = createCleanup({ storage, logger });
   return app;
 }

@@ -8,6 +8,8 @@ import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 import { CATEGORY_IDS, LEVELS, MAX_PRICE_MINOR } from "../lib/constants.js";
 import { changesBetween, isMinorEdit, lockedVideoError } from "../lib/changes.js";
+import { deleteByAdmin, deletionDates } from "../lib/deletion.js";
+import { isPreparing, readyForAdmin } from "../lib/preparation.js";
 import { CHECKER_LIMIT, checkerWork, lessonCount, noWork, reviewWeight, workView } from "../lib/staff.js";
 
 const REVIEW_COMMENT_MIN = 10;
@@ -37,6 +39,7 @@ export const submissionOf = (c) => ({
   chapters: c.chapters ?? [],
   status: c.status,
   submittedAt: iso(c.submittedAt),
+  preparing: isPreparing(c),
   checkerId: c.checkerId ? String(c.checkerId) : null,
   recommendation: c.recommendation ?? null,
   checkerComments: c.checkerComments ?? null,
@@ -229,7 +232,14 @@ const kindOf = (c) => {
 };
 const publicHref = (c) => (c.type === "Course" ? `/courses/${c._id}` : `/videos/${c._id}`);
 
-export function contentRouter({ config }) {
+/** Tells the Tutor and the Admins that a submission has arrived. `prepared`: its subtitles were made first (lib/preparation.js). */
+export async function announceSubmission(c, { prepared = false } = {}) {
+  await notify(c.ownerId, { category: "content", title: `“${c.title}” was submitted for review`, body: `${prepared ? "Its subtitles are ready and an administrator has it now. " : ""}You will be told as soon as there is a decision.`, href: "/studio/content" });
+  const admins = (await User.find({ roles: "admin" }).select("_id")).map((u) => u._id);
+  await notify(admins, { category: "content", title: c.minorEdit ? `Minor edit waiting for your decision: ${c.title}` : c.revisionOf ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, body: `${kindOf(c)}, from ${c.tutorName}.`, href: "/admin/approvals" });
+}
+
+export function contentRouter({ config, storage, preparation, logger }) {
   const router = Router();
   router.use(["/content", "/reviews"], authenticate(config)); // scoped so unknown paths still reach the 404 handler
   const tutorOnly = requireRole("tutor");
@@ -251,9 +261,10 @@ export function contentRouter({ config }) {
       const { user } = req;
       const or = [{ ownerId: user._id }];
       if (user.roles.includes("checker")) or.push({ checkerId: user._id });
-      const filter = user.roles.includes("admin") ? {} : { $or: or };
+      const filter = user.roles.includes("admin") ? readyForAdmin() : { $or: or };
       const { items, meta } = await paginate(Content, filter, { updatedAt: -1 }, req.query, { defaultLimit: 500 });
-      ok(res, { items: items.map(submissionOf) }, 200, meta);
+      const dates = await deletionDates(items); // when removed content is deleted for good
+      ok(res, { items: items.map((c) => ({ ...submissionOf(c), deletesAt: iso(dates.get(String(c._id))) })) }, 200, meta);
     }),
   );
 
@@ -327,11 +338,13 @@ export function contentRouter({ config }) {
       // A minor edit needs no Checker: it waits for the Admin's decision straight away.
       status: input.submit ? (minor ? "AwaitingAdmin" : "Submitted") : "Draft",
       submittedAt: input.submit ? new Date() : null,
+      preparingSince: null,
       changes,
       minorEdit: minor,
       // a revised item starts a fresh review: earlier recommendation and feedback are cleared
       checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, adminNote: null, decidedAt: null, assignedAt: null, urgent: false, reviewedLessons: [],
     });
+    if (c.status === "Submitted" && preparation.needed(c)) c.preparingSince = new Date();
     try {
       await c.save();
     } catch (err) {
@@ -339,8 +352,8 @@ export function contentRouter({ config }) {
       throw err;
     }
     if (input.submit) {
-      await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, body: "You will be told as soon as there is a decision.", href: "/studio/content" });
-      await notify(await adminIds(), { category: "content", title: minor ? `Minor edit waiting for your decision: ${c.title}` : original ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, body: `${kindOf(c)}, from ${c.tutorName}.`, href: "/admin/approvals" });
+      if (c.preparingSince) preparation.start(c);
+      else await announceSubmission(c);
       await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
     }
     ok(res, submissionOf(c), existing ? 200 : 201);
@@ -393,7 +406,7 @@ export function contentRouter({ config }) {
       const stage = c.status;
       const updated = await Content.findOneAndUpdate(
         { _id: c._id, status: stage, recommendation: null },
-        { status: "Draft", submittedAt: null, checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, assignedAt: null, urgent: false, reviewedLessons: [], adminNote: null, decidedAt: null, directDecision: false },
+        { status: "Draft", submittedAt: null, preparingSince: null, checkerId: null, recommendation: null, checkerComments: null, reviewedAt: null, assignedAt: null, urgent: false, reviewedLessons: [], adminNote: null, decidedAt: null, directDecision: false },
         { returnDocument: "after" },
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "The review of these changes has just finished. Refresh to see the result.");
@@ -423,10 +436,23 @@ export function contentRouter({ config }) {
       }
       const { reason = "" } = parse(removeBody, req.body);
       if (admin && reason.length < 10) throw new ApiError(400, "VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
-      Object.assign(c, { previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
+      Object.assign(c, { preparingSince: null, previousStatus: c.status, status: "Removed", removedAt: new Date(), removedBy: req.user._id, removalReason: reason || null });
       await c.save();
-      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: `${reason} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
+      if (admin && !isOwner(req.user, c)) await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed by an administrator`, body: `${reason} You can appeal from Content within 30 days. After that it is deleted for good.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed content “${c.title}”`);
+      ok(res);
+    }),
+  );
+
+  /** An Admin deletes removed content for good, with its files (owner's request, 2026-12-28). It can't be undone. */
+  router.delete(
+    "/content/:id/permanent",
+    adminOnly,
+    requireCsrf,
+    handler(async (req, res) => {
+      const c = await load(req.params.id);
+      await deleteByAdmin(c, { storage, logger });
+      await recordActivity(req.user._id, `Deleted “${c.title}” for good`);
       ok(res);
     }),
   );

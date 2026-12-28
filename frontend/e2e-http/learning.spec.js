@@ -163,3 +163,27 @@ test("the Admin removes a Tutor's account; the Tutor appeals from sign-in, and a
   await signOut(page);
   await signIn(page, "tutor");
 });
+
+test("the Admin deletes removed content for good, with its video", async ({ page }) => {
+  const title = `Delete For Good ${Date.now()}`;
+  const id = await publishContent(courseBody(title));
+  const tutor = await apiAs("tutor");
+  const { videoId } = (await (await apiAs("admin")).get(`/catalog/courses/${id}`)).data.sections[0].lessons[0];
+  await signIn(page, "admin");
+  await page.goto("/admin/content");
+  await page.getByLabel("Search content").fill(title);
+  await page.getByRole("button", { name: `Remove ${title}` }).click();
+  await page.getByLabel(/^Reason/).fill("Uploaded twice by mistake.");
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  const row = page.getByRole("row", { name: new RegExp(title) });
+  const videoStatus = async () => (await page.request.get(`/api/v1/media/${videoId}`)).status(); // as the signed-in Admin
+  expect(await videoStatus()).toBe(200);
+  await expect(row).toContainText(/Deletes on \d/);
+  expect((await tutor.get("/content")).data.items.find((c) => c.id === id).deletesAt).toBeTruthy();
+  await row.getByRole("button", { name: `Delete ${title} for good` }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete for good" }).click();
+  await expect(page.getByText(`“${title}” was deleted for good.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect((await tutor.get("/content")).data.items.some((c) => c.id === id)).toBe(false);
+  expect(await videoStatus()).toBe(404);
+});

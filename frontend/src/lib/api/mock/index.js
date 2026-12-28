@@ -8,7 +8,7 @@ import { SAMPLE_CUES, SUBTITLE_LANGUAGES } from "@/mocks/data/subtitles";
 import { ApiError } from "../errors";
 import { GRANTS_KEY, createAccountApi } from "./account";
 import { createStaffApi } from "./staff";
-import { createGovernanceApi } from "./governance";
+import { appealWindowsAfter, createGovernanceApi } from "./governance";
 import { isManagedStaff, lessonKeysOf } from "@/lib/governance";
 import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
@@ -567,7 +567,7 @@ export const review = {
     const created = readKey(CREATED_KEY, EMPTY_LIST);
     if (overrides !== merged.overrides || created !== merged.created) {
       const all = [...created, ...submissions];
-      merged = { overrides, created, list: all.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)) };
+      merged = { overrides, created, list: all.map((s) => (overrides[s.id] ? { ...s, ...overrides[s.id] } : s)).filter((s) => !s.deletedForever) };
     }
     return merged.list;
   },
@@ -649,9 +649,21 @@ export const review = {
     }
     const text = typeof reason === "string" ? reason.trim() : "";
     if (isAdmin && text.length < 10) throw new ApiError("VALIDATION_ERROR", "Record a reason for the removal (at least 10 characters).", { reason: "Record a reason (at least 10 characters)." });
-    patchSubmission(submissionId, { status: "Removed", previousStatus: found.status, removedAt: new Date().toISOString(), removedBy: actor.id, removalReason: text || null });
+    const removedAt = new Date().toISOString();
+    patchSubmission(submissionId, { status: "Removed", previousStatus: found.status, removedAt, removedBy: actor.id, removalReason: text || null, deletesAt: isAdmin ? appealWindowsAfter(removedAt) : null });
     if (isAdmin) notify(tutorUserId(found.tutorId), { category: "content", title: `“${found.title}” was removed by an administrator`, body: text, href: "/studio/content" });
     account.activity.record(actor.id, `Removed content “${found.title}”`);
+  },
+  /** An Admin deletes removed content for good (owner's request, 2026-12-28). The server also does it by itself on `deletesAt`; the demo only shows the date. */
+  async deleteForever(actor, submissionId) {
+    await wait();
+    if (!actor?.roles?.includes("admin")) throw new ApiError("FORBIDDEN", "Only administrators can do this.");
+    const found = requireSubmission(submissionId);
+    if (found.status !== "Removed") throw new ApiError("INVALID_STATE", "This content is still in use. Remove it first, then you can delete it for good.");
+    if (governance.moderation.appealWaits(submissionId)) throw new ApiError("INVALID_STATE", "The Tutor's appeal is waiting for a decision. Answer it on the Appeals page first.");
+    patchSubmission(submissionId, { deletedForever: true });
+    if (found.removedBy !== tutorUserId(found.tutorId)) notify(tutorUserId(found.tutorId), { category: "content", title: `“${found.title}” was deleted for good`, body: "An administrator deleted it. It can't be brought back.", href: "/studio/content" });
+    account.activity.record(actor.id, `Deleted “${found.title}” for good`);
   },
   /** Tutor deletes their own draft (M3-FE-6). */
   async deleteDraft(tutorId, submissionId) {

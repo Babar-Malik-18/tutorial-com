@@ -32,6 +32,7 @@ export function Badge({ tone = "neutral", className, children }) {
 /** Content status → label and tone (canonical vocabulary, DOC-23b). */
 const STATUS = {
   Draft: ["Draft", "neutral"],
+  Preparing: ["Preparing subtitles", "info"], // submitted; the Admin sees it when its subtitles are ready
   Submitted: ["Pending forwarding", "warning"],
   WithChecker: ["With checker", "info"],
   AwaitingAdmin: ["Awaiting admin decision", "warning"],
@@ -40,8 +41,8 @@ const STATUS = {
   Removed: ["Removed", "neutral"],
 };
 
-export function StatusPill({ status }) {
-  const [label, tone] = STATUS[status] ?? [status, "neutral"];
+export function StatusPill({ status, preparing = false }) {
+  const [label, tone] = STATUS[preparing ? "Preparing" : status] ?? [status, "neutral"];
   return <Badge tone={tone}>{label}</Badge>;
 }
 

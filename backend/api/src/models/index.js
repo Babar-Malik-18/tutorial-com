@@ -109,6 +109,7 @@ const contentSchema = new Schema(
     publishedAt: { type: Date, default: null },
     status: { type: String, enum: CONTENT_STATUSES, default: "Draft", index: true },
     submittedAt: { type: Date, default: null },
+    preparingSince: { type: Date, default: null }, // its subtitles are being made; the Admin sees it after that (lib/preparation.js)
     checkerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true },
     recommendation: { type: String, enum: ["Approve", "Reject", null], default: null },
     checkerComments: { type: String, default: null },

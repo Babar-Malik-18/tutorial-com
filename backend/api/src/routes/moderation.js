@@ -249,7 +249,7 @@ export function moderationRouter({ config }) {
       if (!removed) throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
       await Report.updateMany({ contentId: c._id, reviewedAt: null }, { reviewedAt: now });
       await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "removed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now, checkerId: null, checkerName: null, forwardedAt: null, forwardNote: null, opinion: null });
-      await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
+      await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days. After that it is deleted for good.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed reported content “${c.title}”: ${why}`);
       ok(res, { removed: true });
     }),
@@ -364,8 +364,8 @@ export function moderationRouter({ config }) {
       }
       const title = c?.title ?? "your content";
       const restored = input.decision === "Restore";
-      const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days." : "";
-      await notify(a.ownerId, { category: "content", title: restored ? `Your appeal was accepted: “${title}” is back` : `Your appeal for “${title}” was rejected`, body: `${input.reason}${second}`, href: "/studio/content", email: true });
+      const next = restored ? "" : claimed.number < MAX_APPEALS ? " You can appeal once more, 30 to 60 days from now. After that it is deleted for good." : " This was the last appeal. It is deleted for good in 30 days.";
+      await notify(a.ownerId, { category: "content", title: restored ? `Your appeal was accepted: “${title}” is back` : `Your appeal for “${title}” was rejected`, body: `${input.reason}${next}`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the appeal for “${title}”: ${input.reason}`);
       ok(res, { appeal: appealView(claimed, c) });
     }),

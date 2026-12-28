@@ -19,7 +19,9 @@ if (config.LANGUAGE_SERVICE_URL) {
   await app.locals.subtitleWorker.recover(); // jobs cut off by a restart are marked failed; queued ones continue
   app.locals.subtitleWorker.kickPublished(); // published content without subtitles gets them from its speech
 } else console.warn("LANGUAGE_SERVICE_URL not set: automatic subtitles from the audio are not available.");
+await app.locals.preparation.resume(); // submissions whose subtitles were being made when the server stopped
 app.locals.captions.kick(); // automatic captions for published content that is missing a language
+app.locals.cleanup.start(); // removed content whose appeals are over is deleted for good
 
 const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));
 process.on("SIGTERM", stop);

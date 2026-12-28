@@ -206,12 +206,29 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
     return 0;
   }
 
+  /** Makes the missing languages of one item now. Stops when the service or the budget does; one bad track does not stop the others. */
+  async function fillFor(item) {
+    const ids = item.type === "Video" ? [null] : (item.sections ?? []).flatMap((s) => s.lessons ?? []).map((l) => l.id);
+    for (const language of SPOKEN_LANGUAGES) {
+      for (const lessonId of ids) {
+        if (!tracksFor(item, lessonId)?.length) continue;
+        try {
+          await get(item, lessonId, language);
+        } catch (error) {
+          if (isServiceWide(error)) return;
+        }
+      }
+    }
+  }
+
   let running = null;
   let again = false;
   let later = null; // the timer that goes on after a pause
   return {
     get,
     saved,
+    canMake,
+    fillFor,
     /** Starts filling missing captions in the background (off in tests); a call during a run makes it go round once more. */
     kick() {
       return background ? this.fill() : null;
