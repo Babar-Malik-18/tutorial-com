@@ -15,8 +15,10 @@ const app = createApp({ config, mailer });
 if (mailer.delivers) console.log(config.MAIL_RELAY_URL ? "Email: Gmail relay over HTTPS." : "Email: SMTP.");
 console.log(config.CLOUDINARY_CLOUD_NAME ? "File storage: Cloudinary (private assets)." : "File storage: this server's disk (on free hosting, files are lost on restart).");
 const server = app.listen(config.PORT, () => console.log(`API listening on :${config.PORT}`));
-if (config.LANGUAGE_SERVICE_URL) await app.locals.subtitleWorker.recover(); // jobs cut off by a restart are marked failed; queued ones continue
-else console.warn("LANGUAGE_SERVICE_URL not set: automatic subtitles from the audio are not available.");
+if (config.LANGUAGE_SERVICE_URL) {
+  await app.locals.subtitleWorker.recover(); // jobs cut off by a restart are marked failed; queued ones continue
+  app.locals.subtitleWorker.kickPublished(); // published content without subtitles gets them from its speech
+} else console.warn("LANGUAGE_SERVICE_URL not set: automatic subtitles from the audio are not available.");
 app.locals.captions.kick(); // automatic captions for published content that is missing a language
 
 const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));

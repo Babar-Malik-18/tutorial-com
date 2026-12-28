@@ -35,8 +35,10 @@ import { profileRouter } from "./routes/profile.js";
 /** Builds the Express app. Everything is injected so tests can use their own config and mailer. */
 export function createApp({ config, mailer = createDevMailer(), storage = createStorage(config), aiTutor = createAiTutor(config), languageService = createLanguageService(config), google = createGoogleAuth(config), logger = console } = {}) {
   const app = express();
-  const subtitleWorker = createSubtitleWorker({ storage, languageService, logger });
-  const captions = createCaptionService({ config, storage, aiTutor, logger, background: config.NODE_ENV !== "test" });
+  const background = config.NODE_ENV !== "test";
+  const captions = createCaptionService({ config, storage, aiTutor, logger, background });
+  // New subtitles are the source of the other caption languages, so those are filled next.
+  const subtitleWorker = createSubtitleWorker({ storage, languageService, logger, background, onAttached: () => captions.kick() });
   app.disable("x-powered-by");
   app.use(helmet());
   if (config.TRUST_PROXY) app.set("trust proxy", config.TRUST_PROXY);

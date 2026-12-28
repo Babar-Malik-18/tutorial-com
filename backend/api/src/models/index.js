@@ -337,6 +337,8 @@ const subtitleJobSchema = new Schema(
     detectedLanguage: { type: String, default: null },
     cues: { type: Number, default: 0 },
     resultUploadId: { type: Schema.Types.ObjectId, default: null },
+    auto: { type: Boolean, default: false }, // started by the platform for published content without subtitles (2026-12-28)
+    final: { type: Boolean, default: false }, // failed for a reason that trying again cannot change, such as no speech
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
   },
