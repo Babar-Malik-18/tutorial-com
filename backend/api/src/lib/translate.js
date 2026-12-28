@@ -45,16 +45,21 @@ export function inOwnScript(cues, language) {
   }
   return letters < 20 || right / letters >= 0.2;
 }
-export const isBroken = (cues, language) => cues.some((c) => brokenWords(c.text, language).length);
+/** Letters only: a Roman line with an Urdu full stop is still a Roman line. */
+const hasOwnLetter = (text, language) => ALPHABET[language].test(text.replace(/\P{L}/gu, ""));
+/** A whole line the AI left in English or spelled in Roman letters. Three words or fewer may be code or names, which stay as they are. */
+const leftInLatin = (text, language) => Boolean(ALPHABET[language]) && !hasOwnLetter(text, language) && (text.match(/\p{Script=Latin}{2,}/gu) ?? []).length > 3;
+const faults = (text, language) => brokenWords(text, language).length + (leftInLatin(text, language) ? 1 : 0);
+export const isBroken = (cues, language) => cues.some((c) => faults(c.text, language) > 0);
 
-/** Asks once more for the lines with broken words, and keeps a new line only when it is better and not in Roman letters. `cues` are the originals. */
+/** Asks once more for the lines with broken words or left in Latin letters, and keeps a new line only when it is better. `cues` are the originals. */
 export async function repairCues({ aiTutor, cues, translated, from, to }) {
-  const bad = translated.flatMap((c, n) => (brokenWords(c.text, to).length ? [n] : [])).slice(0, BATCH);
+  const bad = translated.flatMap((c, n) => (faults(c.text, to) ? [n] : [])).slice(0, BATCH);
   if (!bad.length) return translated;
-  const system = `${instructions(from, to)}\nAn earlier translation of these lines had words made of letters from two alphabets. Check every word before you answer.`;
+  const system = `${instructions(from, to)}\nAn earlier translation of these lines had words made of letters from two alphabets, or stayed in Latin letters. ${scriptRule(to)} Write technical terms ${WRITTEN[to]} too, except code. Check every word before you answer.`;
   const raw = await aiTutor.generate({ system, messages: [{ role: "user", content: JSON.stringify(bad.map((n) => cues[n].text)) }], maxTokens: 8192, timeoutMs: 45_000, json: true });
   const lines = parseBatch(raw, bad.length);
-  const isBetter = (line, old) => line.trim() && brokenWords(line, to).length < brokenWords(old, to).length && (ALPHABET[to].test(line) || !ALPHABET[to].test(old));
+  const isBetter = (line, old) => line.trim() && faults(line, to) < faults(old, to) && (hasOwnLetter(line, to) || !hasOwnLetter(old, to));
   const better = new Map(bad.map((n, i) => [n, lines[i]]).filter(([n, line]) => isBetter(line, translated[n].text)));
   return translated.map((c, n) => (better.has(n) ? { ...c, text: better.get(n) } : c));
 }
@@ -74,7 +79,7 @@ const instructions = (from, to) =>
 /**
  * Translates subtitle cues with the AI adapter (M7-FE-3), `batch` lines per call, keeping every cue's timing. Each batch must
  * come back line for line, or nothing is returned. A batch with a missing line or in Roman letters, and lines with broken
- * words, are asked for once more, if `mayRepair` agrees. A translation that stays in the wrong script is refused.
+ * words or left in Latin letters, are asked for once more, if `mayRepair` agrees. A translation that stays in the wrong script is refused.
  * Resolves to the translated cues, or null when `stopped()` turns true.
  */
 export async function translateCues({ aiTutor, cues, from, to, deadlineMs = 5 * 60_000, stopped = () => false, batch = BATCH, maxTokens = 8192, mayRepair = async () => true }) {

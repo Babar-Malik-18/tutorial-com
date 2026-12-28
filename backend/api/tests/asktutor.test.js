@@ -455,6 +455,40 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(after.repairs).toBe(1);
   });
 
+  it("asks again for a single line that stayed in Latin letters, also in captions that are already saved", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const urdu = ["ایک closure اپنے variables کو ہمیشہ زندہ رکھتا ہے", "یہ لائن بہت دور ہے"];
+    const lines = ["A closure keeps its variables alive", "This line is far away"];
+    fake = async (input) => {
+      calls.push(input);
+      const asked = JSON.parse(input.messages[0].content);
+      return JSON.stringify(asked.map((line) => (asked.length === 2 && line === lines[0] ? line : urdu[lines.indexOf(line)])));
+    };
+    expect((await w.ann.get(`/captions/${id}?language=ur`).expect(200)).body.data.cues.map((c) => c.text)).toEqual(urdu);
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1].messages[0].content)).toEqual([lines[0]]); // only the line that was left
+
+    await Caption.updateOne({ contentId: id, language: "ur" }, { $set: { "cues.1.text": "Yeh line bohat door hai" } }); // saved before the check existed
+    await app.locals.captions.fill();
+    const after = await Caption.findOne({ contentId: id, language: "ur" });
+    expect(after.cues.map((c) => c.text)).toEqual(urdu);
+    expect(after.repairs).toBe(1);
+
+    // Roman letters with an Urdu full stop are still Roman letters (seen with the real AI).
+    const roman = [{ text: lines[0] }, { text: urdu[1] }];
+    const answer = (text) => repairCues({ aiTutor: { generate: async (input) => (calls.push(input), JSON.stringify([text])) }, cues: roman, translated: roman, from: "en", to: "ur" });
+    expect(await answer("Closure apne variables ko zinda rakhta hai۔")).toEqual(roman);
+    expect(calls.at(-1).system).toMatch(/technical terms in the Urdu script too/);
+    expect((await answer(urdu[0])).map((c) => c.text)).toEqual(urdu);
+
+    // Code and short names may stay as they are.
+    calls.length = 0;
+    await Caption.updateOne({ contentId: id, language: "ur" }, { $set: { "cues.1.text": "Python pandas DataFrame" } });
+    await app.locals.captions.fill();
+    expect(calls).toHaveLength(0);
+  });
+
   it("asks once more when a line is missing from the translation or it is in Roman letters", async () => {
     const w = await world();
     const id = await videoWithSubtitles(w);
