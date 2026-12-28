@@ -331,19 +331,21 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
           const current = cues[activeIndex]?.id === cue.id;
           return (
             <li key={cue.id} data-at={cue.start} aria-current={current ? "true" : undefined} className={cn("group flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", current ? "bg-primary-soft text-ink" : "hover:bg-neutral-bg")}>
-              <button
-                type="button"
-                onClick={() => onSeek(cue.start)}
-                aria-label={`Jump to ${formatDuration(cue.start)}`}
-                className={cn("shrink-0 rounded-sm text-caption-md leading-6 font-medium tabular-nums select-none hover:underline", current ? "text-primary" : "text-muted")}
-                dir="ltr"
-              >
-                {formatDuration(cue.start)}
-              </button>
-              {/* Plain text, so words can be selected; a click without a selection jumps like the time beside it. */}
-              <span className="min-w-0 flex-1 cursor-pointer" onClick={() => window.getSelection()?.isCollapsed !== false && onSeek(cue.start)}>
-                {cue.text}
-              </span>
+              <p className="min-w-0 text-start">
+                <button
+                  type="button"
+                  onClick={() => onSeek(cue.start)}
+                  aria-label={`Jump to ${formatDuration(cue.start)}`}
+                  className={cn("me-2 text-caption-md font-medium tabular-nums select-none", current ? "text-primary" : "text-muted")}
+                  dir="ltr"
+                >
+                  {formatDuration(cue.start)}
+                </button>
+                {/* Plain text, so words can be selected; a click without a selection jumps like the time before it. */}
+                <span className="cursor-pointer" onClick={() => window.getSelection()?.isCollapsed !== false && onSeek(cue.start)}>
+                  {cue.text}
+                </span>
+              </p>
               <Button size="sm" variant="ghost" className="shrink-0 select-none" onClick={() => onAsk(cue.text, cue.start)} aria-label={`Ask AskTutor about: ${cue.text}`}>
                 Ask
               </Button>
@@ -398,9 +400,10 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
 
   const send = async (event) => {
     event.preventDefault();
+    const text = question.trim() || (phrase ? "Explain this." : ""); // chosen words need no typed question
+    if (!text) return setError({ message: "Type a question first. You can also click words in a subtitle to ask about them." });
     setError(null);
     setBusy(true);
-    const text = question.trim() || (phrase ? "Explain this." : ""); // chosen words need no typed question
     const requested = requestedLanguage(text);
     if (requested) setChosenLanguage(requested);
     try {
@@ -512,7 +515,7 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
               e.currentTarget.form.requestSubmit();
             }
           }}
-          placeholder={phrase ? "Press Ask to have this explained, or type a question…" : "Ask about this lesson…"}
+          placeholder={phrase ? "Press Enter to have this explained, or type a question…" : "Ask about this lesson…"}
           className="w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2">

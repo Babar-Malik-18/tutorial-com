@@ -67,7 +67,7 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await page.getByLabel("Subtitles").selectOption("en");
     await page.getByLabel("Seek").fill("5");
 
-    // The subtitle on the video: first and last word of a phrase. Pressing Ask without a question explains it.
+    // The subtitle on the video: first and last word of a phrase. Enter without a question explains it.
     const subtitle = page.getByTestId("subtitle");
     const words = await subtitle.getByRole("button").allInnerTexts();
     await subtitle.getByRole("button").first().click();
@@ -76,14 +76,14 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     const phrase = words.join(" ").replace(/[.,!?]+$/, "");
     const panel = page.locator("#asktutor");
     await expect(panel.getByText(`About: “${phrase}”`)).toBeVisible();
-    await panel.getByRole("button", { name: "Ask", exact: true }).click();
+    await panel.getByLabel("Your question").press("Enter");
     await expect(panel.getByText("Explain this.")).toBeVisible();
 
     // The transcript: select words with the mouse, or click a line to jump to it.
     await page.getByRole("tab", { name: "Transcript" }).click();
     const line = page.getByRole("tabpanel", { name: "Transcript" }).getByRole("listitem").nth(1);
     const text = await line.locator("span").first().innerText();
-    const box = await line.locator("span").first().boundingBox();
+    const box = await line.locator("span").first().evaluate((el) => el.getClientRects()[0].toJSON());
     await page.mouse.move(box.x + 1, box.y + 8);
     await page.mouse.down();
     await page.mouse.move(box.x + 90, box.y + 8, { steps: 6 });
