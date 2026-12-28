@@ -8,10 +8,11 @@ import { Comments } from "@/components/watch/Comments";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
-import { saveFile, saveTranscript } from "@/lib/transcript";
+import { saveFile } from "@/lib/transcript";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/display";
 import { SaveDialog } from "@/components/watch/SaveDialog";
+import { TranscriptDialog } from "@/components/watch/TranscriptDialog";
 
 const NONE = [];
 
@@ -64,28 +65,9 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
     }
   };
 
-  // Without a notes file, the transcript is the download (owner's request, 2026-12-28): in the viewer's subtitle language when
-  // it is ready, otherwise in the language of the lesson's own subtitles.
-  const tracks = lesson.subtitleTracks ?? [];
-  const wanted = useStoredValue(api.preferences.languageKey(user.id), "en");
-  const downloadTranscript = async () => {
-    setDownloading(true);
-    try {
-      let code = wanted;
-      let cues = tracks.some((t) => t.language === code) || code === "off" ? null : await api.uploads.autoCaptions(course.id, lesson.id, code, { savedOnly: true }).catch(() => null);
-      if (!cues) {
-        const track = tracks.find((t) => t.language === code) ?? tracks.find((t) => t.language === "en") ?? tracks[0];
-        code = track.language;
-        cues = (await api.uploads.readSubtitle(track.uploadId)).cues;
-      }
-      const language = api.subtitles.listLanguages().find((l) => l.code === code)?.label ?? code;
-      saveTranscript({ title: lesson.title, courseTitle: course.title, language, cues }, code);
-    } catch (error) {
-      setNotice({ tone: "danger", text: error.message });
-    } finally {
-      setDownloading(false);
-    }
-  };
+  // Without a notes file, the transcript is the download, in the learner's choice of language (owner's requests, 2026-12-28).
+  const hasTranscript = (lesson.subtitleTracks ?? []).length > 0;
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
 
   const savedIn = lists.filter((p) => p.items.some((i) => i.lessonId === lesson.id)).length;
 
@@ -125,8 +107,8 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
             <Download className="size-4" aria-hidden="true" /> Notes
           </Button>
         )}
-        {!hasNotes && tracks.length > 0 && (
-          <Button variant="secondary" size="sm" onClick={downloadTranscript} loading={downloading} title="Download the transcript as a text file">
+        {!hasNotes && hasTranscript && (
+          <Button variant="secondary" size="sm" onClick={() => setTranscriptOpen(true)} title="Download the transcript as a text file">
             <FileText className="size-4" aria-hidden="true" /> Transcript
           </Button>
         )}
@@ -143,6 +125,8 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
       <Comments user={user} lessonId={lesson.id} comments={comments} tutorId={course.tutorId} />
 
       <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} path={sharePath} title={lesson.id === course.id ? lesson.title : course.title} />
+
+      <TranscriptDialog open={transcriptOpen} onClose={() => setTranscriptOpen(false)} lesson={lesson} course={course} />
 
       <SaveDialog open={saveOpen} onClose={() => setSaveOpen(false)} user={user} lists={lists} item={{ courseId: course.id, lessonId: lesson.id, lessonTitle: lesson.title, courseTitle: course.title }} />
     </section>

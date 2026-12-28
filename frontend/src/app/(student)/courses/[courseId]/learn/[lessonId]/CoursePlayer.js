@@ -136,6 +136,7 @@ export function CoursePlayer({ course, lessonId, tutorName }) {
         userId={user.id}
         lesson={{ ...lesson, poster: api.uploads.thumbnailSrc(course) }}
         courseId={course.id}
+        courseTitle={course.title}
         upNext={next ? { title: next.title, href: `/courses/${course.id}/learn/${next.id}` } : null}
         below={<MoreVideos current={course} />}
         info={

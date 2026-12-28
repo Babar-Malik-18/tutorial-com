@@ -52,7 +52,11 @@ test("an upload reaches the Admin, and an approved one reaches the Checker, the 
   await expect(tutorPage.page.getByRole("heading", { name: title, level: 1 })).toBeVisible(SOON);
   await expect(tutorPage.page.getByRole("button", { name: "Notes" })).toHaveCount(0);
   for (const button of [tutorPage.page.getByRole("button", { name: "Transcript", exact: true }), tutorPage.page.getByRole("button", { name: "Download the transcript" })]) {
-    const [download] = await Promise.all([tutorPage.page.waitForEvent("download"), button.click()]);
+    await button.click();
+    const dialog = tutorPage.page.getByRole("dialog", { name: "Download the transcript" });
+    await expect(dialog.getByRole("listitem")).toHaveCount(5);
+    const [download] = await Promise.all([tutorPage.page.waitForEvent("download"), dialog.getByRole("button", { name: "Download in English" }).click()]);
+    await expect(dialog).toBeHidden();
     expect(download.suggestedFilename()).toMatch(/^live-update-\d+-transcript-en\.txt$/);
     const text = await readFile(await download.path(), "utf8");
     expect(text).toContain(title);

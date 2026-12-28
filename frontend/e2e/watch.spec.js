@@ -46,6 +46,12 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await chat.getByRole("button", { name: "Helpful", exact: true }).click();
     await expect(chat.getByRole("button", { name: "Helpful", exact: true })).toHaveAttribute("aria-pressed", "true");
 
+    // The transcript downloads in any of the five languages (owner's request, 2026-12-28)
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    await page.getByRole("button", { name: "Download the transcript" }).click();
+    const [transcript] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download in .*Urdu/ }).click()]);
+    expect(transcript.suggestedFilename()).toMatch(/-transcript-ur\.txt$/);
+
     // Progress: complete a lesson, persists after reload
     const lessonUrl = page.url();
     await page.getByRole("button", { name: /Mark as completed/ }).click();

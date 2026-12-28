@@ -8,12 +8,12 @@ import { useStoredValue } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
 import { requestedLanguage } from "@/lib/replyLanguage";
 import { trimPhrase } from "@/lib/subtitleWords";
-import { saveTranscript } from "@/lib/transcript";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Alert, Card } from "@/components/ui/display";
 import { Tabs } from "@/components/ui/interactive";
 import { SmartPlayer } from "@/components/watch/SmartPlayer";
+import { TranscriptDialog } from "@/components/watch/TranscriptDialog";
 import { ChatText } from "@/components/asktutor/ChatText";
 
 const ASK_LIMIT = 500;
@@ -153,7 +153,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguage = language, onPick, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
+function WatchLayout({ userId, lesson, courseId, courseTitle = "", offered, language, replyLanguage = language, onPick, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
@@ -173,7 +173,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguag
     onPick?.(code);
     api.preferences.setLanguage(userId, code);
   };
-  const download = () => saveTranscript({ title: lesson.title, language: offered.find((l) => l.code === transcriptLanguage)?.label ?? transcriptLanguage, cues }, transcriptLanguage);
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   const chapters = lesson.chapters ?? [];
   const tabs = [
@@ -186,7 +186,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguag
       label: "Transcript",
       content:
         cues.length > 0 ? (
-          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} onDownload={download} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
+          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} onDownload={() => setDownloadOpen(true)} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
         ) : (
           <p className="p-4 text-body-md text-muted">{loading ? "Loading the transcript…" : "No transcript yet. After a video is published, one is made from its speech within a few minutes; a video without speech has none."}</p>
         ),
@@ -230,6 +230,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, replyLanguag
         {below}
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-3">{children}</div>
+      <TranscriptDialog open={downloadOpen} onClose={() => setDownloadOpen(false)} lesson={lesson} course={{ id: courseId, title: courseTitle }} />
     </section>
   );
 }

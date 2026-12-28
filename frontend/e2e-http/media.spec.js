@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "../e2e/helpers";
 import { apiAs, approve, courseBody, publishContent, realWebm } from "./support";
@@ -76,6 +77,11 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(transcript.getByText("पाठ में स्वागत है")).toBeVisible();
   await expect(page.getByTestId("subtitle")).toHaveText(/पाठ में स्वागत है/);
   await expect(transcript.locator('[aria-current="true"]')).toHaveCount(1);
+  // The transcript can be downloaded in any language, also one the Tutor did not provide (owner's request, 2026-12-28).
+  await page.getByRole("button", { name: "Download the transcript" }).click();
+  const [hindi] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download in हिन्दी (Hindi)" }).click()]);
+  expect(hindi.suggestedFilename()).toMatch(/-transcript-hi\.txt$/);
+  expect(await readFile(await hindi.path(), "utf8")).toContain("[0:00] पाठ में स्वागत है");
   // One that can't be made right now says so and shows the reviewed subtitles; choosing it again asks again.
   for (let n = 0; n < 2; n += 1) {
     const [asked] = await Promise.all([page.waitForResponse((r) => /captions\/.*language=bn/.test(r.url()) && !r.url().includes("saved=1")), page.getByLabel("Subtitles").selectOption("bn")]);
