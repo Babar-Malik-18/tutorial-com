@@ -41,7 +41,7 @@ const schema = z.object({
   CLOUDINARY_FOLDER: z.string().regex(/^[a-z0-9_-]+$/i, "CLOUDINARY_FOLDER may use letters, digits, - and _ only").default("tutorial-com"),
   // AskTutor (M6, D9). Gemini is used when GEMINI_API_KEY is set, else Claude when ANTHROPIC_API_KEY is set; with neither, AskTutor says it is not set up.
   GEMINI_API_KEY: z.string().min(1).optional(),
-  GEMINI_MODEL: z.string().min(1).default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"), // answers gemini-2.5-flash requests since 1 Dec 2026
   // Asked in this order when that model is overloaded or no longer offered. Comma-separated, or "none".
   GEMINI_FALLBACK_MODELS: z
     .string()
