@@ -127,6 +127,38 @@ describe("public catalog (M8-FE-1/3/4/6, M5-FE-1)", () => {
     expect(await titles("q=(")).toEqual([]);
   });
 
+  it("finds what learners actually type: a language, a level, a lesson, whole short words and misspellings", async () => {
+    const w = await world();
+    await publish(w, course({ title: "First Steps", description: "How to explain a program." }));
+    await publish(w, course({ title: "Async Deep Dive", description: "Promises in depth, one step at a time.", categoryId: "javascript", level: "Intermediate", priceMinor: 1999 }), w.tutor2);
+    await publish(w, course({ title: "Classes and Objects", description: "Object orientation, one step at a time.", categoryId: "java", level: "Advanced" }), w.tutor2);
+    const search = async (q, more = "") => (await anon.get(`/catalog/courses?q=${encodeURIComponent(q)}${more}`).expect(200)).body;
+    const titles = async (q, more) => (await search(q, more)).data.items.map((c) => c.title);
+    expect(await titles("python")).toEqual(["First Steps"]); // only its programming language says so
+    expect(await titles("js")).toEqual(["Async Deep Dive"]);
+    expect(await titles("java")).toEqual(["Classes and Objects"]); // Java is not JavaScript
+    expect(await titles("how to learn python tutorial")).toEqual(["First Steps"]); // filler words are left out
+    expect(await titles("free python for beginners")).toEqual(["First Steps"]);
+    expect(await titles("loops")).toHaveLength(3); // a lesson title
+    expect(await titles("ai")).toEqual([]); // not "explain"
+    expect(await titles("async-deep, dive!")).toEqual(["Async Deep Dive"]);
+    // A misspelling is corrected, and the answer says so; a filter alone never causes a correction.
+    expect((await search("pythn")).meta).toMatchObject({ total: 1, correctedTo: "python" });
+    expect((await search("javascirpt")).meta).toMatchObject({ total: 1, correctedTo: "javascript" });
+    expect((await search("python")).meta.correctedTo).toBeUndefined();
+    expect((await search("python", "&level=Advanced")).meta).toMatchObject({ total: 0 });
+    expect((await search("python", "&level=Advanced")).meta.correctedTo).toBeUndefined();
+    expect((await search("haskell")).meta).toMatchObject({ total: 0 });
+    const suggest = async (q) => (await anon.get(`/catalog/suggest?q=${encodeURIComponent(q)}`).expect(200)).body.data.items.map((i) => i.title);
+    expect(await suggest("javasc")).toEqual(["Async Deep Dive"]);
+    expect(await suggest("variables")).toHaveLength(3); // a lesson title, when no title or language matches
+    expect(await suggest("pythn")).toEqual(["First Steps"]);
+    const tutors = async (q) => (await anon.get(`/catalog/tutors?q=${encodeURIComponent(q)}`).expect(200)).body.data.items.map((t) => [t.name, t.match]);
+    expect(await tutors("java")).toEqual([["Sara Khan", "language"]]);
+    expect(await tutors("python")).toEqual([["Alan Smith", "name"]]); // the headline
+    expect(await tutors("smiht")).toEqual([["Alan Smith", "name"]]);
+  });
+
   it("filters by language, level and price, and rejects unsupported values", async () => {
     const w = await world();
     await publish(w, course({ title: "Free Python" }));

@@ -14,6 +14,7 @@ import { createFinanceApi, suspensions } from "./finance";
 import { createEngageApi } from "./engage";
 import { passwordIssues, validateDecision, validateReview, validateSubmission, validateTutorApplication, validateVideoFile } from "@/lib/validation";
 import { TUTOR_CRITERIA_IDS } from "@/lib/tutorCriteria";
+import { correctedTerms, relevance, searchEntry, searchTerms } from "@/lib/search";
 
 /** Mock adapter: fixtures plus localStorage. Mirrors the shape of the HTTP adapter. */
 
@@ -32,23 +33,23 @@ const EMPTY_SUBMISSION = { checkerId: null, recommendation: null, checkerComment
 const SORTS = {
   relevance: (a, b) => b.trendingScore - a.trendingScore,
   "most-viewed": (a, b) => b.views - a.views,
-  newest: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  newest: (a, b) => String(b.publishedAt ?? b.updatedAt ?? "").localeCompare(String(a.publishedAt ?? a.updatedAt ?? "")),
   rating: (a, b) => (b.rating?.average ?? 0) - (a.rating?.average ?? 0) || b.views - a.views,
 };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const UPLOADED = { hour: DAY_MS / 24, today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS, year: 365 * DAY_MS };
 const DURATIONS = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] };
 
-function matchesQuery(course, q) {
-  if (!q) return true;
-  const tutor = tutors.find((t) => t.id === course.tutorId);
-  const haystack = [course.title, course.subtitle, tutor?.name, ...course.outcomes].join(" ").toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((term) => haystack.includes(term));
-}
+/** What the search looks at in a course or video (lib/search.js, the same rules as the API). */
+const entryOf = (c) =>
+  searchEntry({
+    title: c.title,
+    tutor: (tutors.find((t) => t.id === c.tutorId) ?? userTutor(c.tutorId))?.name ?? c.tutorName,
+    language: categories.find((x) => x.id === c.categoryId)?.name,
+    tags: [c.level, c.priceMinor > 0 ? "paid" : "free"],
+    lessons: (c.sections ?? []).flatMap((s) => [s.title, ...(s.lessons ?? []).map((l) => l.title)]),
+    description: [c.subtitle, c.description, ...(c.outcomes ?? [])].filter(Boolean).join("\n"),
+  });
 
 const MOCK_CATALOG = Object.freeze({ ready: true, error: null });
 
@@ -68,18 +69,29 @@ export const catalog = {
   getTutor: (id) => tutors.find((t) => t.id === id) ?? userTutor(id),
   getCourse: (id) => courses.find((c) => c.id === id) ?? null,
   listCourseIds: () => courses.map((c) => c.id),
-  /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6). */
-  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance", uploaded = "", duration = "" } = {}) {
+  /** Search and filter (M8-FE-1, M8-FE-4, M8-FE-6), the best match first. `terms` are given when the spelling was corrected. */
+  listCourses({ q = "", category = "", price = "", level = "", sort = "relevance", uploaded = "", duration = "" } = {}, { items = courses, terms = searchTerms(q) } = {}) {
     const [minSec, maxSec] = DURATIONS[duration] ?? [0, Infinity];
     const since = UPLOADED[uploaded] ? Date.now() - UPLOADED[uploaded] : 0;
-    return courses
-      .filter((c) => matchesQuery(c, q))
+    const order = SORTS[sort] ?? SORTS.relevance;
+    return items
       .filter((c) => !since || Date.parse(c.publishedAt ?? c.updatedAt) >= since)
       .filter((c) => (c.durationSec ?? 0) >= minSec && (c.durationSec ?? 0) < maxSec)
       .filter((c) => !category || c.categoryId === category)
       .filter((c) => !level || c.level === level)
       .filter((c) => (price === "free" ? c.priceMinor === 0 : price === "paid" ? c.priceMinor > 0 : true))
-      .toSorted(SORTS[sort] ?? SORTS.relevance);
+      .map((c) => ({ c, score: terms.length ? relevance(q, terms, entryOf(c)) : 1 }))
+      .filter((r) => r.score > 0)
+      .toSorted((a, b) => (sort === "relevance" ? b.score - a.score : 0) || order(a.c, b.c))
+      .map((r) => r.c);
+  },
+  /** Courses and the demo's published videos for one search, with the spelling corrected when nothing matches. */
+  searchFixtures(filters, videos = EMPTY_LIST) {
+    const run = (q, terms) => ({ courses: catalog.listCourses({ ...filters, q }, { terms }), videos: catalog.listCourses({ ...filters, q, price: "", level: "" }, { items: videos, terms }) });
+    const found = run(filters.q, searchTerms(filters.q));
+    if (found.courses.length || found.videos.length) return { ...found, correctedTo: null };
+    const terms = correctedTerms(filters.q, [...courses, ...videos].map(entryOf));
+    return terms ? { ...run(terms.join(" "), terms), correctedTo: terms.join(" ") } : { ...found, correctedTo: null };
   },
   /** Trending (M8-FE-3): by trending score. */
   listTrending: (limit = 4) => courses.toSorted(SORTS.relevance).slice(0, limit),
@@ -96,13 +108,21 @@ export const catalog = {
   },
   listByTutor: (tutorId) => courses.filter((c) => c.tutorId === tutorId),
   listTutorIds: () => tutors.map((t) => t.id),
-  /** Tutor search (G11, M8-FE-1): tutors with published content, matched on name or headline, most viewed first. */
+  /** Tutor search (G11, M8-FE-1): tutors with published content, by name or headline, then by what they teach (`match`). */
   async searchTutors(q = "") {
-    const terms = termsOf(q);
-    return tutors
-      .map((t) => ({ ...t, ...tutorTotals(t.id) }))
-      .filter((t) => t.videoCount + t.courseCount > 0 && terms.every((term) => `${t.name} ${t.headline}`.toLowerCase().includes(term)))
-      .toSorted((a, b) => b.views - a.views);
+    const all = [...courses, ...publishedVideos()];
+    const run = (query, terms) =>
+      tutors.flatMap((t) => {
+        const own = all.filter((c) => c.tutorId === t.id);
+        const tutor = `${t.name} ${t.headline}`;
+        if (!own.length) return [];
+        if (relevance(query, terms, searchEntry({ tutor }))) return [{ ...t, ...tutorTotals(t.id), match: "name" }];
+        return own.some((c) => relevance(query, terms, searchEntry({ tutor, language: entryOf(c).language }))) ? [{ ...t, ...tutorTotals(t.id), match: "language" }] : [];
+      });
+    let found = run(q, searchTerms(q));
+    const terms = found.length ? null : correctedTerms(q, all.map(entryOf));
+    if (terms) found = run(terms.join(" "), terms);
+    return found.toSorted((a, b) => Number(b.match === "name") - Number(a.match === "name") || b.views - a.views);
   },
   /** A Tutor's public profile (G11), or null when there is no such Tutor. */
   async getTutorProfile(tutorId) {
@@ -114,24 +134,30 @@ export const catalog = {
   async listTutorContent(tutorId) {
     return { courses: catalog.listByTutor(tutorId), videos: publishedVideos().filter((v) => v.tutorId === tutorId) };
   },
-  /** Search-box suggestions (M8-FE-1): matching course and video titles, then tutor names. */
+  /** Search-box suggestions (M8-FE-1): Tutors, titles and languages first; lessons and a corrected spelling only when those find nothing. */
   async suggest(q = "") {
-    const terms = termsOf(q);
-    if (!terms.length) return EMPTY_LIST;
-    const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
-    const nameOf = (tutorId) => catalog.getTutor(tutorId)?.name ?? "";
-    // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
-    const people = tutors.filter((t) => matches(t.name)).slice(0, 3).map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" }));
-    const content = [...courses.map((c) => ({ kind: "course", id: c.id, title: c.title, views: c.views, subtitle: nameOf(c.tutorId) })), ...publishedVideos().map((v) => ({ kind: "video", id: v.id, title: v.title, views: v.views ?? 0, subtitle: nameOf(v.tutorId) }))]
-      .filter((c) => matches(c.title) || matches(c.subtitle))
-      .toSorted((a, b) => Number(matches(b.title)) - Number(matches(a.title)) || b.views - a.views)
-      .slice(0, 8 - people.length)
-      .map(({ views: _views, ...item }) => item);
-    return [...people, ...content];
+    if (!q.trim()) return EMPTY_LIST;
+    const rows = [...courses.map((c) => ({ kind: "course", c })), ...publishedVideos().map((c) => ({ kind: "video", c }))].map((r) => ({ ...r, entry: entryOf(r.c) }));
+    const run = (query, terms, options) => {
+      // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
+      const people = tutors.filter((t) => relevance(query, terms, searchEntry({ tutor: t.name }))).slice(0, 3);
+      const content = rows
+        .map((r) => ({ ...r, score: relevance(query, terms, r.entry, options) }))
+        .filter((r) => r.score > 0)
+        .toSorted((a, b) => b.score - a.score || (b.c.views ?? 0) - (a.c.views ?? 0))
+        .slice(0, 8 - people.length);
+      return [
+        ...people.map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" })),
+        ...content.map(({ kind, c }) => ({ kind, id: c.id, title: c.title, subtitle: catalog.getTutor(c.tutorId)?.name ?? "" })),
+      ];
+    };
+    let items = run(q, searchTerms(q), { withBody: false });
+    if (!items.length) items = run(q, searchTerms(q));
+    const terms = items.length ? null : correctedTerms(q, rows.map((r) => r.entry));
+    return terms ? run(terms.join(" "), terms) : items;
   },
 };
 
-const termsOf = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
 /** Published standalone videos in this browser's review workflow (the demo has no server-side video list). */
 const publishedVideos = () => review.listSubmissions().filter((s) => s.type === "Video" && s.status === "Published");
 function tutorTotals(tutorId) {

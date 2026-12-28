@@ -115,24 +115,26 @@ export function useEnrolledCourses(userId) {
 }
 
 const PAGE_SIZE = 24;
+const VIDEO_PREVIEW = 12;
 /**
  * Search results for the Explore page (M8-FE-1, M8-FE-4, M8-FE-6). With the real API the search runs on the server;
- * the fixture catalog answers synchronously. Returns { courses, videos, total, loading, error, more }.
+ * the fixture catalog answers synchronously. `more` loads the next courses, or the next videos when `type` is "video".
+ * Returns { courses, videos, total, videoTotal, correctedTo, loading, error, more }.
  */
-export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
+export function useCatalogSearch(filters, { type = "", fixtureVideos = NONE } = {}) {
   const asyncMode = api.catalog.isAsync;
-  const key = JSON.stringify(filters);
+  const key = JSON.stringify([type, filters]);
   const [pages, setPages] = useState({ key, count: 1 });
   const count = pages.key === key ? pages.count : 1;
-  const [result, setResult] = useState({ key: null, courses: NONE, videos: NONE, total: 0, error: null });
+  const [result, setResult] = useState({ key: null, courses: NONE, videos: NONE, total: 0, videoTotal: 0, correctedTo: null, error: null });
 
   useEffect(() => {
     if (!asyncMode) return undefined;
     let current = true;
-    const query = { ...filters, limit: Math.min(100, PAGE_SIZE * count) };
-    Promise.all([api.catalog.searchCourses(query), api.catalog.searchVideos({ ...query, limit: 12 })])
-      .then(([courses, videos]) => current && setResult({ key: `${key}|${count}`, courses: courses.items, videos: videos.items, total: courses.total, error: null }))
-      .catch((error) => current && setResult({ key: `${key}|${count}`, courses: NONE, videos: NONE, total: 0, error: error.message ?? "The search could not be completed." }));
+    const limit = Math.min(100, PAGE_SIZE * count);
+    Promise.all([api.catalog.searchCourses({ ...filters, limit }), api.catalog.searchVideos({ ...filters, limit: type === "video" ? limit : VIDEO_PREVIEW })])
+      .then(([courses, videos]) => current && setResult({ key: `${key}|${count}`, courses: courses.items, videos: videos.items, total: courses.total, videoTotal: videos.total, correctedTo: courses.correctedTo ?? videos.correctedTo ?? null, error: null }))
+      .catch((error) => current && setResult({ key: `${key}|${count}`, courses: NONE, videos: NONE, total: 0, videoTotal: 0, correctedTo: null, error: error.message ?? "The search could not be completed." }));
     return () => {
       current = false;
     };
@@ -140,20 +142,22 @@ export function useCatalogSearch(filters, { fixtureVideos = NONE } = {}) {
 
   const sync = useMemo(() => {
     if (asyncMode) return null;
-    const courses = api.catalog.listCourses(filters);
-    return { courses, videos: fixtureVideos, total: courses.length };
+    const { courses, videos, correctedTo } = api.catalog.searchFixtures(filters, fixtureVideos);
+    return { courses, videos: type === "video" ? videos : videos.slice(0, VIDEO_PREVIEW), total: courses.length, videoTotal: videos.length, correctedTo };
   }, [asyncMode, key, fixtureVideos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!asyncMode) return { ...sync, loading: false, error: null, more: null };
   const settled = result.key === `${key}|${count}`;
-  const shown = result.courses.length;
+  const [shown, available] = type === "video" ? [result.videos.length, result.videoTotal] : [result.courses.length, result.total];
   return {
     courses: result.courses,
     videos: result.videos,
     total: result.total,
+    videoTotal: result.videoTotal,
+    correctedTo: result.correctedTo,
     loading: !settled,
     error: settled ? result.error : null,
-    more: settled && shown < result.total && count * PAGE_SIZE < 100 ? () => setPages({ key, count: count + 1 }) : null,
+    more: settled && shown < available && count * PAGE_SIZE < 100 ? () => setPages({ key, count: count + 1 }) : null,
   };
 }
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { Code2 } from "lucide-react";
+import { CheckCircle2, Code2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatCount, formatDurationLong, formatPrice, pluralize } from "@/lib/format";
+import { countOf, formatDurationLong, formatPrice, pluralize } from "@/lib/format";
 import { Avatar, ProgressBar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 import { TutorLink } from "@/components/tutor/TutorLink";
@@ -56,11 +56,19 @@ export function CourseCard({ course, progress, href }) {
           </p>
           {progress ? (
             <p className="text-caption-md text-muted">
-              {progress.percent}% complete · {progress.completed}/{pluralize(progress.total, "lesson")}
+              {progress.isComplete ? (
+                <span className="inline-flex items-center gap-1 font-semibold text-success-fg">
+                  <CheckCircle2 className="size-4" aria-hidden="true" /> Completed · {pluralize(progress.total, "lesson")}
+                </span>
+              ) : (
+                <>
+                  {progress.percent}% complete · {progress.completed}/{pluralize(progress.total, "lesson")}
+                </>
+              )}
             </p>
           ) : (
             <p className="text-caption-md text-muted">
-              {formatCount(course.views ?? 0)} views{course.enrolledCount ? ` · ${formatCount(course.enrolledCount)} students` : ""} · {course.level} ·{" "}
+              {countOf(course.views, "view")}{course.enrolledCount ? ` · ${countOf(course.enrolledCount, "student")}` : ""} · {course.level} ·{" "}
               <span className={cn("font-semibold", course.priceMinor ? "text-ink" : "text-success-fg")}>{formatPrice(course.priceMinor)}</span>
             </p>
           )}

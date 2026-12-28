@@ -58,6 +58,15 @@ test.describe("learning and engagement use the real API", () => {
     await expect(other.getByText("Welcome to the course").first()).toBeVisible();
     await fresh.close();
 
+    // Finishing the last lesson moves the course to Completed courses, which the dashboard links to (M5-FE-4).
+    await page.goto(`/courses/${courseId}`);
+    await page.getByRole("link", { name: "Continue learning" }).click();
+    await page.getByRole("button", { name: "Mark as completed", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Completed: mark as not done" })).toBeVisible();
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: "Completed courses" }).click();
+    await expect(page.getByRole("region", { name: "Completed courses" }).getByRole("link", { name: "Learning Flow Python" })).toBeVisible();
+
     // The counters are real: one student, one view.
     const detail = await (await apiAs("student")).get(`/catalog/courses/${courseId}`);
     expect(detail.data.enrolledCount).toBe(1);

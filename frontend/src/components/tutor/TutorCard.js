@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatCount, pluralize } from "@/lib/format";
+import { countOf, pluralize } from "@/lib/format";
 import { Avatar, Card } from "@/components/ui/display";
 
 /** A Tutor in search results (G11): name, headline and what they have published, linking to their profile. */
@@ -15,7 +15,7 @@ export function TutorCard({ tutor }) {
         </h3>
         {tutor.headline && <p className="truncate text-body-md text-muted">{tutor.headline}</p>}
         <p className="text-caption-md text-muted">
-          {pluralize(tutor.videoCount ?? 0, "video")} · {pluralize(tutor.courseCount ?? 0, "course")} · {formatCount(tutor.views ?? 0)} views
+          {pluralize(tutor.videoCount ?? 0, "video")} · {pluralize(tutor.courseCount ?? 0, "course")} · {countOf(tutor.views, "view")}
         </p>
       </div>
     </Card>

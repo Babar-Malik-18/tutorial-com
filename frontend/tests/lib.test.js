@@ -3,6 +3,7 @@ import { formatCount, formatDuration, formatPrice, pluralize } from "@/lib/forma
 import { computeProgress, getResumeLesson, getCourseLessons } from "@/lib/progress";
 import { formatCardNumber, isEmail, luhnValid, parsePriceToMinor, passwordStrength, safeRedirectPath, validateCheckout, validateCurriculum, validateLogin, validateSignup, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { catalog } from "@/lib/api/mock";
+import { matchesText } from "@/components/ui/FilterBar";
 import { readKey, writeKey } from "@/lib/storage/localStore";
 
 describe("format", () => {
@@ -72,6 +73,17 @@ describe("mock catalog", () => {
   it("searches by keyword", () => {
     expect(catalog.listCourses({ q: "pandas" }).map((c) => c.id)).toContain("python-data-analysis-pandas");
     expect(catalog.listCourses({ q: "zzzz-no-match" })).toEqual([]);
+    const videos = [{ id: "v1", type: "Video", title: "Closures", tutorId: "t-alan-smith", categoryId: "javascript", durationSec: 60 }];
+    const found = catalog.searchFixtures({ q: "javascirpt" }, videos);
+    expect(found).toMatchObject({ correctedTo: "javascript", videos: [{ id: "v1" }] });
+    expect(found.courses.length).toBeGreaterThan(0);
+    expect(catalog.searchFixtures({ q: "closures" }, videos)).toMatchObject({ courses: expect.any(Array), videos: [{ id: "v1" }], correctedTo: null });
+    expect(catalog.searchFixtures({ duration: "long" }, videos).videos).toEqual([]);
+  });
+  it("list search boxes match every word in any order, across the fields", () => {
+    expect(matchesText("alan  python", "Python Basics", "Dr. Alan Smith")).toBe(true);
+    expect(matchesText("alan java", "Python Basics", "Dr. Alan Smith")).toBe(false);
+    expect(matchesText("  ", "x")).toBe(true);
   });
 });
 

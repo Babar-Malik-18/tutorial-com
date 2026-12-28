@@ -61,8 +61,8 @@ export function FilterBar({ search, filters = [], shown, total, className }) {
   );
 }
 
-/** Case-insensitive match of a search text against any of the given fields. */
+/** Case-insensitive: every word typed must be in one of the given fields, in any order ("alan python" finds Alan's Python course). */
 export const matchesText = (query, ...fields) => {
-  const q = query.trim().toLowerCase();
-  return !q || fields.some((f) => String(f ?? "").toLowerCase().includes(q));
+  const texts = fields.map((f) => String(f ?? "").toLowerCase());
+  return query.toLowerCase().split(/\s+/).filter(Boolean).every((word) => texts.some((text) => text.includes(word)));
 };

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PlayCircle } from "lucide-react";
 import { api } from "@/lib/api";
-import { formatCount, formatDuration } from "@/lib/format";
+import { countOf, formatDuration } from "@/lib/format";
 import { Avatar } from "@/components/ui/display";
 import { cn } from "@/lib/cn";
 import { TutorLink } from "@/components/tutor/TutorLink";
@@ -44,7 +44,7 @@ export function VideoCard({ video }) {
             <TutorLink tutorId={video.tutorId} name={tutor?.name ?? video.tutorName} />
           </p>
           <p className="text-caption-md text-muted">
-            {formatCount(video.views ?? 0)} views{category ? ` · ${category.name}` : ""}
+            {countOf(video.views, "view")}{category ? ` · ${category.name}` : ""}
           </p>
         </div>
       </div>

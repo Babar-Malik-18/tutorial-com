@@ -4,6 +4,7 @@ import { Content, User, Follow } from "../models/index.js";
 import { ApiError } from "../lib/errors.js";
 import { handler, ok, pageQuery, parse } from "../lib/http.js";
 import { CATEGORY_IDS, CATEGORY_NAMES, LEVELS } from "../lib/constants.js";
+import { correctedTerms, relevance, searchEntry, searchTerms } from "../lib/search.js";
 
 /**
  * Public catalog (M8-FE-1, M8-FE-3, M8-FE-4, M8-FE-6, M5-FE-1): published content only, no sign-in needed.
@@ -89,18 +90,22 @@ const videoSummary = (c, tutors) => ({
   status: "Published",
 });
 
-/** Every search term must appear in the title, description or tutor name. Returns a relevance score, or 0 for no match. */
-function relevance(terms, c, tutorName) {
-  if (!terms.length) return 1;
-  let score = 0;
-  for (const term of terms) {
-    const inTitle = c.title.toLowerCase().includes(term);
-    const inTutor = tutorName.toLowerCase().includes(term);
-    const inText = (c.description ?? "").toLowerCase().includes(term);
-    if (!inTitle && !inTutor && !inText) return 0;
-    score += (inTitle ? 3 : 0) + (inTutor ? 2 : 0) + (inText ? 1 : 0);
-  }
-  return score;
+/** What the search looks at in one item (lib/search.js). */
+const entryOf = (c, tutorName) =>
+  searchEntry({
+    title: c.title,
+    tutor: tutorName,
+    language: CATEGORY_NAMES[c.categoryId],
+    tags: [c.level, c.type === "Course" && c.priceMinor > 0 ? "paid" : "free"],
+    lessons: (c.sections ?? []).flatMap((s) => [s.title, ...(s.lessons ?? []).map((l) => l.title)]),
+    description: c.description,
+  });
+
+/** Everything published, ready to search: `rows` of { c, tutor, entry }, and the Tutors who have a profile. */
+async function publishedEntries() {
+  const found = await Content.find({ status: "Published" }).select("type title description categoryId level priceMinor tutorId tutorName views sections.title sections.lessons.title").limit(FETCH_CAP);
+  const tutors = await tutorsFor(found.map((c) => c.tutorId));
+  return { tutors, rows: found.map((c) => ({ c, tutor: tutorOf(tutors, c), entry: entryOf(c, tutorOf(tutors, c).name) })) };
 }
 
 const byNewest = (a, b) => (b.publishedAt ?? b.updatedAt) - (a.publishedAt ?? a.updatedAt);
@@ -138,16 +143,19 @@ async function searchPublished(type, query, req) {
   }
   const found = await Content.find(filter).limit(FETCH_CAP);
   const tutors = await tutorsFor(found.map((c) => c.tutorId));
-  const terms = input.q.toLowerCase().split(/\s+/).filter(Boolean);
   const [minSec, maxSec] = input.duration ? DURATIONS[input.duration] : [0, Infinity];
   const lengthOf = (c) => (type === "Course" ? durationOf(c) : (c.durationSec ?? 0));
-  const rows = found
-    .filter((c) => !input.duration || (lengthOf(c) >= minSec && lengthOf(c) < maxSec))
-    .map((c) => ({ c, score: relevance(terms, c, tutorOf(tutors, c).name) }))
-    .filter((r) => r.score > 0);
+  const candidates = found.filter((c) => !input.duration || (lengthOf(c) >= minSec && lengthOf(c) < maxSec)).map((c) => ({ c, entry: entryOf(c, tutorOf(tutors, c).name) }));
+  const matching = (q, terms) => candidates.map((r) => ({ c: r.c, score: relevance(q, terms, r.entry) })).filter((r) => r.score > 0);
+  const terms = searchTerms(input.q);
+  let rows = matching(input.q, terms);
+  // Nothing found: look for a misspelling, judged against everything published so a filter alone never causes one.
+  const corrected = !rows.length && terms.length ? correctedTerms(input.q, (await publishedEntries()).rows.map((r) => r.entry)) : null;
+  if (corrected) rows = matching(corrected.join(" "), corrected);
   const ranked = rank(rows, input.sort, terms.length > 0);
   const { page, limit, skip } = pageQuery(req.query, { defaultLimit: 24, maxLimit: 100 });
-  return { tutors, items: ranked.slice(skip, skip + limit).map((r) => r.c), meta: { page, limit, total: ranked.length, pages: Math.max(1, Math.ceil(ranked.length / limit)) } };
+  const meta = { page, limit, total: ranked.length, pages: Math.max(1, Math.ceil(ranked.length / limit)), ...(corrected ? { correctedTo: corrected.join(" ") } : {}) };
+  return { tutors, items: ranked.slice(skip, skip + limit).map((r) => r.c), meta };
 }
 
 export function catalogRouter() {
@@ -189,20 +197,26 @@ export function catalogRouter() {
     }),
   );
 
-  /** Tutors with published content, searched by name or headline (G11, M8-FE-1). A private profile shows its name only. */
+  /**
+   * Tutors with published content, searched by name or headline, then by what they teach (G11, M8-FE-1): `match` says
+   * which. A private profile shows its name only.
+   */
   router.get(
     "/catalog/tutors",
     handler(async (req, res) => {
       const { q } = parse(z.object({ q: z.string().trim().max(100, "Keep the search under 100 characters.").default("") }), req.query);
-      const stats = await publishedStats();
-      const tutors = await tutorsFor([...stats.keys()]);
-      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      const items = [...tutors.values()]
-        .filter((t) => terms.every((term) => `${t.name} ${t.headline}`.toLowerCase().includes(term)))
-        .map((t) => ({ ...t, ...stats.get(t.id) }))
-        .toSorted((a, b) => b.views - a.views || a.name.localeCompare(b.name))
-        .slice(0, 24);
-      ok(res, { items });
+      const [stats, { tutors, rows }] = await Promise.all([publishedStats(), publishedEntries()]);
+      const search = (query, terms) =>
+        [...tutors.values()].flatMap((t) => {
+          const who = `${t.name} ${t.headline}`;
+          if (relevance(query, terms, searchEntry({ tutor: who }))) return [{ ...t, ...stats.get(t.id), match: "name" }];
+          const languages = [...new Set(rows.filter((r) => r.c.tutorId === t.id).map((r) => r.entry.language))];
+          return languages.some((language) => relevance(query, terms, searchEntry({ tutor: who, language }))) ? [{ ...t, ...stats.get(t.id), match: "language" }] : [];
+        });
+      let items = search(q, searchTerms(q));
+      const corrected = items.length ? null : correctedTerms(q, rows.map((r) => r.entry));
+      if (corrected) items = search(corrected.join(" "), corrected);
+      ok(res, { items: items.toSorted((a, b) => Number(b.match === "name") - Number(a.match === "name") || b.views - a.views || a.name.localeCompare(b.name)).slice(0, 24) });
     }),
   );
 
@@ -218,23 +232,33 @@ export function catalogRouter() {
     }),
   );
 
-  /** Search-box suggestions (M8-FE-1): up to 8 matching course, video and tutor names as the visitor types. */
+  /**
+   * Search-box suggestions (M8-FE-1): up to 8 matching courses, videos and tutors as the visitor types. Titles, Tutors and
+   * languages first; lesson titles and descriptions, then a corrected spelling, only when those find nothing.
+   */
   router.get(
     "/catalog/suggest",
     handler(async (req, res) => {
       const { q } = parse(z.object({ q: z.string().trim().min(1).max(100) }), req.query);
-      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-      const found = await Content.find({ status: "Published" }).select("type title tutorId views").limit(FETCH_CAP);
-      const tutors = await tutorsFor(found.map((c) => c.tutorId));
-      const matches = (text) => terms.every((t) => text.toLowerCase().includes(t));
-      // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
-      const people = [...tutors.values()].filter((t) => matches(t.name)).slice(0, 3).map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" }));
-      const content = found
-        .filter((c) => matches(c.title) || matches(tutorOf(tutors, c).name))
-        .toSorted((a, b) => Number(matches(b.title)) - Number(matches(a.title)) || (b.views ?? 0) - (a.views ?? 0))
-        .slice(0, 8 - people.length)
-        .map((c) => ({ kind: c.type === "Course" ? "course" : "video", id: String(c._id), title: c.title, subtitle: tutorOf(tutors, c).name }));
-      ok(res, { items: [...people, ...content] });
+      const { tutors, rows } = await publishedEntries();
+      const suggest = (query, terms, options) => {
+        // Tutors first, then their content and any title that matches (owner's request, 2026-12-14), each with who made it.
+        const people = [...tutors.values()].filter((t) => relevance(query, terms, searchEntry({ tutor: t.name }))).slice(0, 3);
+        const content = rows
+          .map((r) => ({ ...r, score: relevance(query, terms, r.entry, options) }))
+          .filter((r) => r.score > 0)
+          .toSorted((a, b) => b.score - a.score || (b.c.views ?? 0) - (a.c.views ?? 0))
+          .slice(0, 8 - people.length);
+        return [
+          ...people.map((t) => ({ kind: "tutor", id: t.id, title: t.name, subtitle: t.headline || "Tutor" })),
+          ...content.map(({ c, tutor }) => ({ kind: c.type === "Course" ? "course" : "video", id: String(c._id), title: c.title, subtitle: tutor.name })),
+        ];
+      };
+      let items = suggest(q, searchTerms(q), { withBody: false });
+      if (!items.length) items = suggest(q, searchTerms(q));
+      const corrected = items.length ? null : correctedTerms(q, rows.map((r) => r.entry));
+      if (corrected) items = suggest(corrected.join(" "), corrected);
+      ok(res, { items });
     }),
   );
 

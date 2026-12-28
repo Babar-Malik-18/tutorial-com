@@ -1,5 +1,7 @@
+import { Suspense } from "react";
 import { RequireRole } from "@/components/layout/RequireRole";
 import { MyCourses } from "./MyCourses";
+import { Skeleton } from "@/components/ui/display";
 
 export const metadata = { title: "Your courses" };
 
@@ -7,7 +9,9 @@ export const metadata = { title: "Your courses" };
 export default function MyCoursesPage() {
   return (
     <RequireRole roles={["student"]}>
-      <MyCourses />
+      <Suspense fallback={<Skeleton className="mx-auto h-96 w-full max-w-7xl" />}>
+        <MyCourses />
+      </Suspense>
     </RequireRole>
   );
 }

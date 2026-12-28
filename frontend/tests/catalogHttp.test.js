@@ -129,6 +129,10 @@ describe("http catalog", () => {
     expect(calls[1]).toContain("sort=newest");
     await catalog.searchVideos({ q: "x", level: "Advanced", price: "paid" });
     expect(calls[2]).toBe("/catalog/videos?q=x&limit=24&page=1"); // videos have no level or price
+    await catalog.searchVideos({ uploaded: "week", duration: "long" });
+    expect(calls[3]).toBe("/catalog/videos?uploaded=week&duration=long&limit=24&page=1");
+    await catalog.searchCourses({ q: "x".repeat(150) });
+    expect(calls[4]).toBe(`/catalog/courses?q=${"x".repeat(100)}&limit=24&page=1`); // a long link still searches
   });
 
   it("keeps the API's trending order, ranks recommended by recency and finds related courses", async () => {

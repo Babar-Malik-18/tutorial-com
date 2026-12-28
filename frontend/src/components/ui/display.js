@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 
 /** Card: bordered surface with no shadow at rest (design system). */
@@ -95,11 +96,20 @@ export function EmptyState({ icon: Icon, title, description, action, className }
   );
 }
 
-export function KpiCard({ icon: Icon, label, value, hint }) {
+/** One number with its label. With `href` the whole card opens the list behind the number. */
+export function KpiCard({ icon: Icon, label, value, hint, href }) {
   return (
-    <Card className="p-5">
+    <Card className={cn("p-5", href && "relative transition-shadow hover:shadow-card-hover")}>
       <div className="flex items-center justify-between">
-        <p className="text-body-md font-medium text-muted">{label}</p>
+        <p className="text-body-md font-medium text-muted">
+          {href ? (
+            <Link href={href} className="after:absolute after:inset-0 after:rounded-card hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary">
+              {label}
+            </Link>
+          ) : (
+            label
+          )}
+        </p>
         {Icon && (
           <span className="flex size-9 items-center justify-center rounded-control bg-primary-soft text-primary">
             <Icon className="size-5" aria-hidden="true" />

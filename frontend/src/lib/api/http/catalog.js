@@ -1,5 +1,6 @@
 import { categories } from "@/mocks/data/catalog";
 import { ApiError } from "../errors";
+import { searchText } from "@/lib/search";
 import { request } from "./remote";
 
 /**
@@ -51,14 +52,16 @@ const tutorFrom = (id) => {
   return holder?.tutor ?? null;
 };
 
-export function toQuery({ q = "", category = "", price = "", level = "", sort = "relevance", tutor = "", limit = 24, page = 1 } = {}) {
+export function toQuery({ q = "", category = "", price = "", level = "", sort = "relevance", uploaded = "", duration = "", tutor = "", limit = 24, page = 1 } = {}) {
   const params = new URLSearchParams();
   const set = (k, v) => v && params.set(k, v);
-  set("q", q.trim());
+  set("q", searchText(q));
   set("tutor", tutor);
   set("category", category);
   set("price", price);
   set("level", level);
+  set("uploaded", uploaded);
+  set("duration", duration);
   if (sort && sort !== "relevance") params.set("sort", sort);
   params.set("limit", String(limit));
   params.set("page", String(page));
@@ -105,11 +108,11 @@ export const httpCatalog = {
   /** Server-side search (M8-FE-1, M8-FE-4, M8-FE-6). */
   async searchCourses(filters) {
     const { data, meta } = await request(`/catalog/courses?${toQuery(filters)}`, { withMeta: true });
-    return { items: data.items.map(toCourse), total: meta?.total ?? data.items.length };
+    return { items: data.items.map(toCourse), total: meta?.total ?? data.items.length, correctedTo: meta?.correctedTo ?? null };
   },
   async searchVideos(filters) {
     const { data, meta } = await request(`/catalog/videos?${toQuery({ ...filters, price: "", level: "" })}`, { withMeta: true });
-    return { items: data.items, total: meta?.total ?? data.items.length };
+    return { items: data.items, total: meta?.total ?? data.items.length, correctedTo: meta?.correctedTo ?? null };
   },
 
   listCategories: () => categories,
@@ -138,7 +141,7 @@ export const httpCatalog = {
 
   /** Tutor search (G11, M8-FE-1). */
   async searchTutors(q = "") {
-    const { items } = await request(`/catalog/tutors?q=${encodeURIComponent(q.trim())}`);
+    const { items } = await request(`/catalog/tutors?q=${encodeURIComponent(searchText(q))}`);
     return items;
   },
   /** A Tutor's public profile (G11), or null when there is no such Tutor. */
@@ -160,7 +163,7 @@ export const httpCatalog = {
   /** Search-box suggestions (M8-FE-1). */
   async suggest(q = "") {
     if (!q.trim()) return [];
-    const { items } = await request(`/catalog/suggest?q=${encodeURIComponent(q.trim())}`);
+    const { items } = await request(`/catalog/suggest?q=${encodeURIComponent(searchText(q))}`);
     return items;
   },
 };

@@ -33,8 +33,8 @@ export function StudentDashboard() {
       <InDevelopment feature="learning" className="mb-6" />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={BookOpen} label="Enrolled courses" value={rows.length} />
-        <KpiCard icon={CheckCircle2} label="Completed courses" value={completedCourses} />
+        <KpiCard icon={BookOpen} label="Enrolled courses" value={rows.length} href="/my-courses" />
+        <KpiCard icon={CheckCircle2} label="Completed courses" value={completedCourses} href="/my-courses?tab=completed" />
         <KpiCard icon={ListChecks} label="Lessons completed" value={lessonsDone} hint={`of ${pluralize(lessonsTotal, "lesson")} enrolled`} />
         <KpiCard icon={TrendingUp} label="Overall completion" value={`${overall}%`} />
       </div>
