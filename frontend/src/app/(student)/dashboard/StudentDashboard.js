@@ -4,11 +4,11 @@ import Link from "next/link";
 import { BookOpen, CheckCircle2, ListChecks, TrendingUp } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
-import { useEnrolledCourses, useStoredValue, useCatalog } from "@/lib/hooks";
+import { useEnrolledCourses, useEnrolledCoursesLoading, useStoredValue, useCatalog } from "@/lib/hooks";
 import { computeProgress, getResumeLesson } from "@/lib/progress";
 import { pluralize } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
-import { Card, EmptyState, KpiCard, PageHeader, ProgressBar } from "@/components/ui/display";
+import { Card, EmptyState, KpiCard, PageHeader, ProgressBar, Skeleton } from "@/components/ui/display";
 import { Pagination, usePaged } from "@/components/ui/Table";
 import { lessonHref } from "@/lib/progress";
 import { InDevelopment } from "@/components/ui/InDevelopment";
@@ -20,6 +20,7 @@ export function StudentDashboard() {
 
   const rows = useEnrolledCourses(user.id).map(({ enrollment: e, course }) => ({ course, progress: computeProgress(course, e.completedLessonIds), resume: getResumeLesson(course, e.completedLessonIds) }));
   const { shown: rowPage, pager } = usePaged(rows, 6);
+  const loading = useEnrolledCoursesLoading(user.id) && rows.length === 0;
 
   const lessonsDone = rows.reduce((sum, r) => sum + r.progress.completed, 0);
   const lessonsTotal = rows.reduce((sum, r) => sum + r.progress.total, 0);
@@ -33,13 +34,15 @@ export function StudentDashboard() {
       <InDevelopment feature="learning" className="mb-6" />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard icon={BookOpen} label="Enrolled courses" value={rows.length} href="/my-courses" />
-        <KpiCard icon={CheckCircle2} label="Completed courses" value={completedCourses} href="/my-courses?tab=completed" />
-        <KpiCard icon={ListChecks} label="Lessons completed" value={lessonsDone} hint={`of ${pluralize(lessonsTotal, "lesson")} enrolled`} />
-        <KpiCard icon={TrendingUp} label="Overall completion" value={`${overall}%`} />
+        <KpiCard icon={BookOpen} label="Enrolled courses" value={loading ? "…" : rows.length} href="/my-courses" />
+        <KpiCard icon={CheckCircle2} label="Completed courses" value={loading ? "…" : completedCourses} href="/my-courses?tab=completed" />
+        <KpiCard icon={ListChecks} label="Lessons completed" value={loading ? "…" : lessonsDone} hint={loading ? "Loading your courses" : `of ${pluralize(lessonsTotal, "lesson")} enrolled`} />
+        <KpiCard icon={TrendingUp} label="Overall completion" value={loading ? "…" : `${overall}%`} />
       </div>
 
-      {rows.length === 0 ? (
+      {loading ? (
+        <Skeleton className="mt-6 h-64 w-full rounded-card" />
+      ) : rows.length === 0 ? (
         <EmptyState className="mt-6" icon={BookOpen} title="Start your first course" description="Enroll in a course to see your progress and completion statistics here." action={<Button href="/explore">Explore courses</Button>} />
       ) : (
         <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

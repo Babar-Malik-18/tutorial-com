@@ -3,10 +3,10 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, CheckCircle2 } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
-import { useEnrolledCourses } from "@/lib/hooks";
+import { useEnrolledCourses, useEnrolledCoursesLoading } from "@/lib/hooks";
 import { computeProgress, getProgressState, getResumeLesson } from "@/lib/progress";
 import { Tabs } from "@/components/ui/interactive";
-import { EmptyState, PageHeader } from "@/components/ui/display";
+import { EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Pagination, usePaged } from "@/components/ui/Table";
 import { Button } from "@/components/ui/Button";
 import { CourseCard, CourseGrid } from "@/components/course/CourseCard";
@@ -27,6 +27,8 @@ export function MyCourses() {
     return { course, progress, state: getProgressState(progress), resume: getResumeLesson(course, e.completedLessonIds) };
   });
 
+  const loading = useEnrolledCoursesLoading(user.id) && items.length === 0;
+
   const active = items.filter((i) => i.state !== "completed");
   const completed = items.filter((i) => i.state === "completed");
   const counts = { all: items.length, "in-progress": active.length, completed: completed.length };
@@ -42,7 +44,9 @@ export function MyCourses() {
     <div className="mx-auto max-w-7xl">
       <PageHeader title="Your courses" description="Pick up where you left off and track your progress." />
       <InDevelopment feature="learning" className="mb-6" />
-      {items.length === 0 ? (
+      {loading ? (
+        <Skeleton className="h-64 w-full rounded-card" />
+      ) : items.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="You haven't enrolled in any courses yet"
