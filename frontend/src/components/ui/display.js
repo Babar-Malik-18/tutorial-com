@@ -61,7 +61,8 @@ export function ProgressBar({ value, label, className, size = "md" }) {
   );
 }
 
-export function Avatar({ name, size = "md", className, src }) {
+/** `tone="light"` is for dark backgrounds. */
+export function Avatar({ name, size = "md", tone = "primary", className, src }) {
   const initials = name
     .replace(/^Dr\.\s*/, "")
     .split(/\s+/)
@@ -75,7 +76,7 @@ export function Avatar({ name, size = "md", className, src }) {
     return <img src={src} alt="" className={cn("shrink-0 rounded-full object-cover", sizes[size].split(" ")[0], className)} />;
   }
   return (
-    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-white", sizes[size], className)}>
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold", tone === "light" ? "bg-white text-navy" : "bg-primary text-white", sizes[size], className)}>
       {initials}
     </span>
   );

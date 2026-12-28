@@ -155,7 +155,11 @@ export function UsersList() {
         <Link href="/admin/applications" className="font-medium text-primary hover:underline">
           Tutor applications
         </Link>
-        . Administrator and Content Checker accounts are created by the platform owner on the server, so they can never be granted from a browser.
+        . You add Content Checkers on the{" "}
+        <Link href="/admin/staff" className="font-medium text-primary hover:underline">
+          Staff
+        </Link>{" "}
+        page. Administrator accounts are created on the server, so they can never be granted from a browser.
       </p>
       {notice && (
         <Alert tone="success" className="mb-4">

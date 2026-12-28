@@ -99,7 +99,7 @@ export function SystemSettings() {
         <h2 id="languages" className="text-headline-md">
           Subtitle and AskTutor languages
         </h2>
-        <p className="mt-1 text-body-md text-muted">Working assumption D8. The interface itself is English only.</p>
+        <p className="mt-1 text-body-md text-muted">Learners can choose any of these for subtitles and for AskTutor replies. The interface itself is English only.</p>
         <ul className="mt-4 flex flex-wrap gap-2">
           {SUBTITLE_LANGUAGES.map((l) => (
             <li key={l.code}>

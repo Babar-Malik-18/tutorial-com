@@ -73,7 +73,7 @@ export function CourseDetail({ courseId }) {
           <ReportButton user={user} contentId={course.id} title={course.title} label="Report course" />
         </div>
         <div className="mt-4 flex items-center gap-3">
-          <Avatar name={tutor.name} className="bg-white text-navy" />
+          <Avatar name={tutor.name} tone="light" />
           <div>
             <p className="font-semibold">
               <TutorLink tutorId={course.tutorId} name={tutor.name} className="hover:text-white" />

@@ -56,7 +56,7 @@ export function TutorProfile({ tutorId }) {
           <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1" aria-label="Totals">
             <Stat icon={PlayCircle} value={profile.videoCount} label={profile.videoCount === 1 ? "video" : "videos"} />
             <Stat icon={BookOpen} value={profile.courseCount} label={profile.courseCount === 1 ? "course" : "courses"} />
-            <Stat icon={Eye} value={profile.views} label="views" />
+            <Stat icon={Eye} value={profile.views} label={profile.views === 1 ? "view" : "views"} />
             <Stat icon={Users} value={profile.students} label={profile.students === 1 ? "student" : "students"} />
             {typeof profile.followers === "number" && <Stat icon={UserCheck} value={profile.followers} label={profile.followers === 1 ? "follower" : "followers"} />}
           </ul>
