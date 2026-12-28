@@ -105,7 +105,7 @@ test("a course lesson plays after enrollment, and a stranger cannot stream it", 
   await page.goto(`/courses/${courseId}/learn/${lessons[1].id}`);
   await loaded(page);
   await expect(page.locator("video")).toHaveAttribute("src", new RegExp(lessons[1].videoId));
-  await expect(page.getByText("The Tutor has not uploaded subtitles for this video.")).toBeVisible();
+  await expect(page.getByText("This video has no subtitles yet.")).toBeVisible();
   // No AI key on the test server: AskTutor says so instead of inventing an answer (M6).
   await page.getByRole("tab", { name: "AskTutor" }).click();
   await expect(page.getByText(/AskTutor is not set up on this server yet/)).toBeVisible();

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Eye, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
+import { Download, Eye, FileText, Heart, ListPlus, MessageSquare, Share2, Users } from "lucide-react";
 import { ShareDialog } from "@/components/watch/ShareDialog";
 import { ReportButton } from "@/components/watch/ReportDialog";
 import { Comments } from "@/components/watch/Comments";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatCount, formatDate, formatTimeAgo } from "@/lib/format";
+import { saveFile, saveTranscript } from "@/lib/transcript";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "@/components/ui/display";
 import { SaveDialog } from "@/components/watch/SaveDialog";
@@ -15,7 +16,7 @@ import { SaveDialog } from "@/components/watch/SaveDialog";
 const NONE = [];
 
 /**
- * Like, share, save to playlist, notes download and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5), with the public
+ * Like, share, save to playlist, notes download (the transcript when there are no notes) and comments for a lesson (M4-FE-2, M4-FE-3, M4-FE-5), with the public
  * counters above them: views, enrollments (courses), likes, comments and when it was published. The counts are real.
  * `between` renders between the actions and the comments: the course's lessons or the playlist being played.
  */
@@ -55,11 +56,30 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
     setDownloading(true);
     try {
       const blob = notesFile ? await api.uploads.readNotes(notesFile.uploadId) : new Blob([api.engage.notes.sample(course.title, lesson.title)], { type: "text/plain" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = notesFile?.fileName ?? `${lesson.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-notes.txt`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      saveFile(blob, notesFile?.fileName ?? `${lesson.title.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}-notes.txt`);
+    } catch (error) {
+      setNotice({ tone: "danger", text: error.message });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  // Without a notes file, the transcript is the download (owner's request, 2026-12-28): in the viewer's subtitle language when
+  // it is ready, otherwise in the language of the lesson's own subtitles.
+  const tracks = lesson.subtitleTracks ?? [];
+  const wanted = useStoredValue(api.preferences.languageKey(user.id), "en");
+  const downloadTranscript = async () => {
+    setDownloading(true);
+    try {
+      let code = wanted;
+      let cues = tracks.some((t) => t.language === code) || code === "off" ? null : await api.uploads.autoCaptions(course.id, lesson.id, code, { savedOnly: true }).catch(() => null);
+      if (!cues) {
+        const track = tracks.find((t) => t.language === code) ?? tracks.find((t) => t.language === "en") ?? tracks[0];
+        code = track.language;
+        cues = (await api.uploads.readSubtitle(track.uploadId)).cues;
+      }
+      const language = api.subtitles.listLanguages().find((l) => l.code === code)?.label ?? code;
+      saveTranscript({ title: lesson.title, courseTitle: course.title, language, cues }, code);
     } catch (error) {
       setNotice({ tone: "danger", text: error.message });
     } finally {
@@ -103,6 +123,11 @@ export function Engagement({ user, course, lesson, stats = course, between = nul
         {hasNotes && (
           <Button variant="secondary" size="sm" onClick={downloadNotes} loading={downloading} title={notesFile ? notesFile.fileName : "Sample notes (demo)"}>
             <Download className="size-4" aria-hidden="true" /> Notes
+          </Button>
+        )}
+        {!hasNotes && tracks.length > 0 && (
+          <Button variant="secondary" size="sm" onClick={downloadTranscript} loading={downloading} title="Download the transcript as a text file">
+            <FileText className="size-4" aria-hidden="true" /> Transcript
           </Button>
         )}
         <ReportButton user={user} contentId={course.id} lessonId={lesson.id === course.id ? null : lesson.id} title={lesson.id === course.id ? lesson.title : `${course.title}: ${lesson.title}`} />

@@ -2,10 +2,11 @@
 
 import { chapterAt, formatStamp } from "@/lib/chapters";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Download, MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
+import { saveTranscript } from "@/lib/transcript";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Alert, Card } from "@/components/ui/display";
@@ -152,7 +153,7 @@ function LiveWatch({ userId, lesson, ...rest }) {
             ? "These captions could not be made right now. Choose another language, or try again later."
             : offered.length > 0
               ? "Choose any of the five languages under Subtitles. Languages marked auto-generated, AI translated or auto captions were made automatically. Click words in a subtitle to ask AskTutor about them."
-              : "The Tutor has not uploaded subtitles for this video."
+              : "This video has no subtitles yet."
       }
     />
   );
@@ -175,6 +176,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
     controller.current?.pause();
   };
   const setLanguage = (code) => api.preferences.setLanguage(userId, code);
+  const download = () => saveTranscript({ title: lesson.title, language: offered.find((l) => l.code === transcriptLanguage)?.label ?? transcriptLanguage, cues }, transcriptLanguage);
 
   const chapters = lesson.chapters ?? [];
   const tabs = [
@@ -187,9 +189,9 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
       label: "Transcript",
       content:
         cues.length > 0 ? (
-          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
+          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} onDownload={download} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
         ) : (
-          <p className="p-4 text-body-md text-muted">{loading ? "Loading the transcript…" : "No transcript: the Tutor has not uploaded subtitles for this lesson."}</p>
+          <p className="p-4 text-body-md text-muted">{loading ? "Loading the transcript…" : "No transcript yet. After a video is published, one is made from its speech within a few minutes; a video without speech has none."}</p>
         ),
     },
     {
@@ -272,7 +274,7 @@ function StudyPanel({ tabs, tab, onTab, fixed = false }) {
 }
 
 /** Transcript (M7-FE-1, M6-FE-4): follows the video, searchable, click a line to jump to it, ask about a line or a selection. */
-function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
+function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
   const [selection, setSelection] = useState("");
@@ -315,6 +317,9 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-primary" />
           Follow
         </label>
+        <Button size="sm" variant="ghost" onClick={onDownload} aria-label="Download the transcript" title="Download the transcript as a text file">
+          <Download className="size-4" aria-hidden="true" />
+        </Button>
       </div>
       <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words, or use “Ask”, to ask AskTutor.</p>
       {q && shown.length === 0 && <p className="px-3 py-4 text-body-md text-muted">No line contains “{query.trim()}”.</p>}
