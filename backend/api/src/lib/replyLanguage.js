@@ -13,7 +13,7 @@ export const languageRule = (language) =>
 
 /** Whether the prose of an answer, without its code and links, is written in the script of `language`. */
 export function inLanguage(text, language) {
-  const letters = text.replace(/```[\s\S]*?```|`[^`]*`|\]\([^)]*\)/g, " ").match(/\p{L}/gu) ?? [];
+  const letters = text.replace(/```[\s\S]*?```|`[^`]*`|\]\([^()\n]{0,300}\)/g, " ").match(/\p{L}/gu) ?? [];
   return letters.length < 20 || letters.filter((ch) => SCRIPT[language].test(ch)).length / letters.length >= 0.2;
 }
 

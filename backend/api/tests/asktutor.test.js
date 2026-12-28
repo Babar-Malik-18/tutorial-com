@@ -9,7 +9,7 @@ import { LIMITATION_MESSAGE, createAiTutor } from "../src/lib/ai.js";
 import { createCaptionService } from "../src/lib/captions.js";
 import { inLanguage } from "../src/lib/replyLanguage.js";
 import { createStorage } from "../src/lib/storage.js";
-import { brokenWords } from "../src/lib/translate.js";
+import { brokenWords, inOwnScript, repairCues } from "../src/lib/translate.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Caption, CaptionBudget, ChatMessage, Content, Enrollment, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR, fill, translated } from "./helpers.js";
@@ -465,6 +465,10 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(calls).toHaveLength(2);
     expect(calls[1].system).toMatch(/return exactly 2 strings/);
 
+    // A line repaired for broken words may not come back in Roman letters either.
+    const kept = [{ text: "اگਲے لائن دیکھیں" }, { text: "یہ لائن دور ہے" }];
+    expect(await repairCues({ aiTutor: { generate: async () => JSON.stringify(["Agli line dekhein"]) }, cues: kept, translated: kept, from: "en", to: "ur" })).toEqual(kept);
+
     // Spelled out in Roman letters: the same, and it never reaches a viewer (found while recording the demo, 2026-12-28).
     calls.length = 0;
     const roman = ["Ek closure apne variables ko zinda rakhta hai", "Yeh line bohat door hai"];
@@ -493,6 +497,12 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(brokenWords("使用Python编写代码", "zh")).toEqual([]);
     expect(brokenWords("使用пример", "zh")).toHaveLength(1);
     expect(brokenWords("Any text", "en")).toEqual([]);
+    // A whole track in the wrong script, checked in one pass whatever the text holds.
+    expect(inOwnScript([{ text: "Yeh ek poori line Roman mein hai" }], "ur")).toBe(false);
+    expect(inOwnScript([{ text: "PHP میں for لوپ دہراتا ہے" }], "ur")).toBe(true);
+    const started = performance.now();
+    expect(inOwnScript([{ text: "](a".repeat(60_000) }], "hi")).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("goes on after one bad track, but stops when the AI service itself refuses", async () => {
