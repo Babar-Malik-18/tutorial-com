@@ -17,32 +17,51 @@ const limitation = (error) => {
   return Object.assign(new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE), { providerStatus: Number(error?.status) || null });
 };
 
-/** Google Gemini through its REST API (generateContent). No SDK needed. */
+/** Another model may answer: this one is overloaded, out of quota, slow, or no longer offered. A wrong key or request fails everywhere. */
+const tryAnother = (error) => ["TimeoutError", "TypeError"].includes(error?.name) || [404, 429].includes(error?.status) || error?.status >= 500;
+const LAST_WAIT_MS = 1500; // before the first model is asked once more
+
+/**
+ * Google Gemini through its REST API (generateContent). No SDK needed. A model on the free plan is often "experiencing high
+ * demand" (503) for a moment, so the fallback models are asked next, then the first one again, all within the time limit.
+ */
 function gemini(config) {
-  return async ({ system, messages, maxTokens = config.AI_MAX_TOKENS, timeoutMs = config.AI_TIMEOUT_MS, json = false }) => {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.GEMINI_MODEL)}:generateContent`;
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": config.GEMINI_API_KEY },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-          generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) },
-        }),
-      });
-      const payload = await res.json().catch(() => ({}));
-      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, code: payload.error?.status });
-      const candidate = payload.candidates?.[0];
-      if (payload.promptFeedback?.blockReason || !candidate || ["MAX_TOKENS", "SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(candidate.finishReason)) throw new Error("blocked");
-      const text = (candidate.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
-      if (!text) throw new Error("empty answer");
-      return text;
-    } catch (error) {
-      throw limitation(error);
+  const models = [...new Set([config.GEMINI_MODEL, ...config.GEMINI_FALLBACK_MODELS])];
+  const attempts = [...models, models[0]];
+  return async ({ timeoutMs = config.AI_TIMEOUT_MS, ...input }) => {
+    const deadline = Date.now() + timeoutMs;
+    for (const [i, model] of attempts.entries()) {
+      const last = i === attempts.length - 1;
+      if (last) await new Promise((resolve) => setTimeout(resolve, Math.min(LAST_WAIT_MS, Math.max(deadline - Date.now(), 0) / 2)));
+      const left = deadline - Date.now();
+      try {
+        return await ask(model, { ...input, timeoutMs: Math.max(1, Math.round(last ? left : left * 0.6)) }); // a slow model leaves time for the next
+      } catch (error) {
+        if (last || !tryAnother(error) || deadline - Date.now() < 1000) throw limitation(error);
+      }
     }
   };
+
+  async function ask(model, { system, messages, maxTokens = config.AI_MAX_TOKENS, timeoutMs, json = false }) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": config.GEMINI_API_KEY },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+        generationConfig: { maxOutputTokens: maxTokens, ...(json ? { responseMimeType: "application/json" } : {}) },
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status, code: payload.error?.status });
+    const candidate = payload.candidates?.[0];
+    if (payload.promptFeedback?.blockReason || !candidate || ["MAX_TOKENS", "SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII"].includes(candidate.finishReason)) throw new Error("blocked");
+    const text = (candidate.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+    if (!text) throw new Error("empty answer");
+    return text;
+  }
 }
 
 /** Anthropic Claude through the official SDK, as an alternative provider. */

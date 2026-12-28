@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { ApiError } from "../src/lib/errors.js";
@@ -149,6 +149,43 @@ describe("AskTutor (M6-FE-1…9)", () => {
     const solo = await signIn("solo@example.com", bare);
     expect((await solo.get("/asktutor/status").expect(200)).body.data.available).toBe(false);
     expect((await solo.post("/asktutor/messages", { courseId: "a".repeat(24), lessonId: "a".repeat(24), question: "Hello?" }).expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("Gemini adapter (SI-04, D9)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (text) => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] });
+  const refuse = (status, code) => Response.json({ error: { status: code } }, { status });
+  /** Answers with `replies` in turn, and records which model was asked. */
+  const service = (replies, over = {}) => {
+    const asked = [];
+    vi.stubGlobal("fetch", async (url) => {
+      asked.push(/models\/([^:]+):/.exec(url)[1]);
+      return replies.shift();
+    });
+    return { asked, ask: () => createAiTutor(config({ GEMINI_API_KEY: "k", ...over })).answer({ system: "s", messages: [{ role: "user", content: "q" }] }) };
+  };
+
+  it("asks another model when the first is overloaded, and the first once more at the end", async () => {
+    const busy = service([refuse(503, "UNAVAILABLE"), answer("from the second")]);
+    await expect(busy.ask()).resolves.toBe("from the second");
+    expect(busy.asked).toEqual(["gemini-2.5-flash", "gemini-3.1-flash-lite"]);
+
+    const all = service([refuse(503), refuse(429), refuse(404), refuse(503)]);
+    await expect(all.ask()).rejects.toMatchObject({ code: "AI_LIMITATION", providerStatus: 503 });
+    expect(all.asked).toEqual(["gemini-2.5-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"]);
+  });
+
+  it("does not repeat a wrong key or a blocked answer, and works without fallbacks", async () => {
+    const wrongKey = service([refuse(403, "PERMISSION_DENIED")]);
+    await expect(wrongKey.ask()).rejects.toMatchObject({ providerStatus: 403 });
+    expect(wrongKey.asked).toHaveLength(1);
+    const blocked = service([Response.json({ promptFeedback: { blockReason: "SAFETY" } })]);
+    await expect(blocked.ask()).rejects.toMatchObject({ code: "AI_LIMITATION", providerStatus: null });
+    expect(blocked.asked).toHaveLength(1);
+    const alone = service([refuse(503), answer("second try")], { GEMINI_FALLBACK_MODELS: "none" });
+    await expect(alone.ask()).resolves.toBe("second try");
+    expect(alone.asked).toEqual(["gemini-2.5-flash", "gemini-2.5-flash"]);
   });
 });
 
