@@ -476,6 +476,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     fake = async (input) => JSON.stringify(calls.push(input) === 1 ? roman : urdu);
     expect((await w.ann.get(`/captions/${id}?language=ur`).expect(200)).body.data.cues.map((c) => c.text)).toEqual(urdu);
     expect(calls).toHaveLength(2);
+    expect(calls[0].system).toMatch(/every Urdu word in the Urdu script, never in Latin letters/); // said before anything went wrong
     expect(calls[1].system).toMatch(/never in Latin letters/);
 
     // Saved before the check existed: not served as ready, and made again.
