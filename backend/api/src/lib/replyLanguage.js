@@ -17,11 +17,14 @@ export function inLanguage(text, language) {
   return letters.length < 20 || letters.filter((ch) => SCRIPT[language].test(ch)).length / letters.length >= 0.2;
 }
 
-/** Asks for an answer in the chosen language. An answer in a clearly different script is asked for once more. */
-export async function answerIn(aiTutor, { system, messages, language }) {
+/**
+ * Asks for an answer in the chosen language. An answer in a clearly different script is asked for once more, when
+ * `mayRetry()` agrees: the second call counts against the student's limits like the first.
+ */
+export async function answerIn(aiTutor, { system, messages, language, mayRetry }) {
   const last = messages.at(-1);
   const ask = (note, extra) => aiTutor.answer({ system, messages: [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n(${note})` }], ...extra });
   const answer = await ask(`Reply in ${LANGUAGES[language]}${WRITTEN[language]}, unless I asked for another language.`);
-  if (inLanguage(answer, language) || NAMES_A_LANGUAGE.test(last.content)) return answer;
+  if (inLanguage(answer, language) || NAMES_A_LANGUAGE.test(last.content) || !(await mayRetry())) return answer;
   return ask(`Write the whole reply in ${LANGUAGES[language]}${WRITTEN[language]}.`, { timeoutMs: RETRY_MS }).catch(() => answer);
 }

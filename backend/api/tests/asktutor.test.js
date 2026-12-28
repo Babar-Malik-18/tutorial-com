@@ -89,7 +89,8 @@ describe("AskTutor (M6-FE-1…9)", () => {
     expect(sent.system).toMatch(/A closure keeps its variables alive/); // the transcript around the current moment
     expect(sent.system).not.toMatch(/This line is far away/); // outside ±30 s
     expect(sent.system).toMatch(/Reply in Urdu, the language the student chose/);
-    expect(sent.messages.at(-1).content).toContain('"keeps its variables alive" (from the line "A closure keeps its variables alive")');
+    expect(sent.messages.at(-1).content).toContain('"keeps its variables alive"');
+    expect(sent.system).toContain("<selected_line>A closure keeps its variables alive</selected_line>"); // the Tutor's text stays out of the student's turn
     expect(JSON.stringify(sent)).not.toMatch(/Secret-Name|ann@example\.com/); // no personal data leaves the server (NFR-16)
 
     await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "And a second question?" }).expect(201);
@@ -171,6 +172,15 @@ describe("AskTutor (M6-FE-1…9)", () => {
     for (let i = 0; i < 4; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: `Q${i}` }).expect(201);
     expect((await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "One too many" }).expect(429)).body.error.code).toBe("RATE_LIMITED");
     await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Bob is separate" }).expect(201);
+    // A second try for the language counts too: with the limit reached, the first answer is returned as it is.
+    fake = async (input) => {
+      calls.push(input);
+      return "An answer in English although Urdu was chosen by the student.";
+    };
+    const before = calls.length;
+    await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Q", language: "ur" }).expect(201); // two calls: 3 of 4 used
+    await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Q", language: "ur" }).expect(201); // the last one
+    expect(calls.length - before).toBe(3);
   });
 
   it("without an AI key the service says it is not set up", async () => {

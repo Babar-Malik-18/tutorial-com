@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import { MemoryStore, rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { ChatMessage, ChatThread, Content, Upload } from "../models/index.js";
@@ -77,7 +77,7 @@ const RECOMMEND_RULES = [
   "Write each recommendation as the exact markdown link given there, for example [Title](/courses/abc). Never invent courses, videos or links, and never link outside the platform. If nothing listed fits, say so.",
 ];
 
-function systemPrompt({ content, lesson, transcript, language, catalog }) {
+function systemPrompt({ content, lesson, transcript, selectedLine = "", language, catalog }) {
   return [
     "You are AskTutor, the teaching assistant of Tutorial.com, a platform for learning programming.",
     "Help the student understand the lesson described below. Be accurate and clear, keep answers under 250 words, and use short code examples when they help.",
@@ -92,6 +92,7 @@ function systemPrompt({ content, lesson, transcript, language, catalog }) {
     `Description: ${String(content.description ?? "").slice(0, 1500)}`,
     "</lesson>",
     transcript ? `<transcript_excerpt>\n${transcript}\n</transcript_excerpt>` : "There is no transcript for this lesson.",
+    selectedLine ? `The student selected words in this subtitle line:\n<selected_line>${selectedLine.replace(/[<>\s]+/g, " ").slice(0, PHRASE_MAX)}</selected_line>` : null,
     ...RECOMMEND_RULES,
     `<platform_catalog>\n${catalog}\n</platform_catalog>`,
     languageRule(language),
@@ -129,10 +130,14 @@ export function asktutorRouter({ config, storage, aiTutor }) {
   const auth = authenticate(config);
   // Each answer costs the project money and quota, so each user gets a few a minute and a daily cap (NFR-12). The limits run
   // after validation and the access check, right before the AI call, and every call counts, including ones the AI service fails.
-  const limited = (windowMs, limit, message) =>
-    rateLimit({ windowMs, limit, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "RATE_LIMITED", message } }) });
+  const limited = (windowMs, limit, message) => {
+    const store = new MemoryStore();
+    const middleware = rateLimit({ windowMs, limit, store, standardHeaders: "draft-8", legacyHeaders: false, keyGenerator: (req) => String(req.user._id), handler: (_req, res) => res.status(429).json({ success: false, error: { code: "RATE_LIMITED", message } }) });
+    return Object.assign(middleware, { charge: async (user) => (await store.increment(String(user._id))).totalHits <= limit });
+  };
   const perMinute = limited(60_000, config.ASKTUTOR_PER_MINUTE, "You are asking very quickly. Wait a minute, then try again.");
   const perDay = limited(24 * 60 * 60_000, config.ASKTUTOR_PER_DAY, "You have reached today's AskTutor limit. Try again tomorrow.");
+  const mayRetry = (user) => async () => (await perMinute.charge(user)) && (await perDay.charge(user));
 
   router.get("/asktutor/status", auth, (req, res) => ok(res, { available: aiTutor.configured, languages: Object.keys(LANGUAGES) }));
 
@@ -204,11 +209,11 @@ export function asktutorRouter({ config, storage, aiTutor }) {
       const transcript = await transcriptNear(storage, tracks, input.time).catch(() => NO_TRANSCRIPT);
       const earlier = (await ChatMessage.find({ userId: req.user._id, lessonId: lesson.id }).sort({ createdAt: -1, _id: -1 }).limit(MEMORY)).reverse();
       while (earlier.length && earlier[0].role !== "user") earlier.shift(); // the conversation sent must start with the student
-      const line = transcript.line && transcript.line !== input.phrase ? ` (from the line "${transcript.line}")` : "";
-      const question = input.phrase ? `About these words I selected in the subtitles: "${input.phrase}"${line}\n\n${input.question}` : input.question;
+      const question = input.phrase ? `About these words I selected in the subtitles: "${input.phrase}"\n\n${input.question}` : input.question;
       const answer = await answerIn(aiTutor, {
         language: input.language,
-        system: systemPrompt({ content, lesson, transcript: transcript.text, language: input.language, catalog: await platformCatalog() }),
+        mayRetry: mayRetry(req.user),
+        system: systemPrompt({ content, lesson, transcript: transcript.text, selectedLine: input.phrase ? transcript.line : "", language: input.language, catalog: await platformCatalog() }),
         messages: [...earlier.map((m) => ({ role: m.role, content: m.text })), { role: "user", content: question }],
       });
       const base = { userId: req.user._id, courseId: String(content._id), lessonId: lesson.id, language: input.language };
@@ -269,6 +274,7 @@ export function asktutorRouter({ config, storage, aiTutor }) {
       while (earlier.length && earlier[0].role !== "user") earlier.shift();
       const answer = await answerIn(aiTutor, {
         language: input.language,
+        mayRetry: mayRetry(req.user),
         system: generalPrompt({ language: input.language, catalog: await platformCatalog() }),
         messages: [...earlier.map((m) => ({ role: m.role, content: m.text })), { role: "user", content: input.question }],
       });
