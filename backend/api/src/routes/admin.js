@@ -8,7 +8,7 @@ import { handler, ok, paginate, parse } from "../lib/http.js";
 import { notify, recordActivity } from "../lib/notify.js";
 
 /** What an Admin sees about an account: the public fields plus when it joined and whether it is suspended (K05, K06). */
-const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOString?.() ?? null, suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null, suspendReason: u.suspendReason || "", accountRemovedAt: u.accountRemovedAt ? u.accountRemovedAt.toISOString() : null });
+const adminView = (u) => ({ ...publicUser(u), createdAt: u.createdAt?.toISOString?.() ?? null, suspendedAt: u.suspendedAt ? u.suspendedAt.toISOString() : null, suspendReason: u.suspendReason || "", accountRemovedAt: u.accountRemovedAt ? u.accountRemovedAt.toISOString() : null, suspendedBefore: Boolean(u.accountRemovedAt && u.suspendedBefore?.at) });
 
 const suspendBody = z.object({ reason: z.string().trim().min(5, "Give a reason of at least 5 characters.").max(300, "Keep the reason under 300 characters.") });
 const idParam = z.object({ id: z.string().regex(/^[a-f0-9]{24}$/i, "Unknown account.") });
@@ -133,7 +133,7 @@ export function adminRouter({ config }) {
       if (!user.suspendedAt) throw new ApiError(409, "CONFLICT", "This account is not suspended.");
       const updated = user.accountRemovedAt ? await restoreAccount(user._id, req.user._id) : await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: null, suspendReason: "" }, { returnDocument: "after" });
       await recordActivity(user._id, "Account reactivated by an administrator");
-      await notify(user._id, { category: "account", title: "Your Tutorial.com account was reactivated", body: "You can sign in again.", href: "/login", email: true });
+      await notify(user._id, { category: "account", title: updated.suspendedAt ? "Your content on Tutorial.com is back" : "Your Tutorial.com account was reactivated", body: updated.suspendedAt ? `Your account is still suspended: ${updated.suspendReason}` : "You can sign in again.", href: "/login", email: true });
       ok(res, { user: adminView(updated) });
     }),
   );

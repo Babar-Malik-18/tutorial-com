@@ -371,7 +371,7 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
     },
     async appeals(actor) {
       requireAdmin(actor);
-      const ofAccounts = readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => ({ ...a, contentCount: accounts.takenDown(a.userId).length }));
+      const ofAccounts = readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => ({ ...a, contentCount: accounts.takenDown(a.userId).length, suspendedBefore: Boolean(suspensions()[a.userId]?.suspendedBefore) }));
       return [...ofAccounts, ...readKey(APPEALS_KEY, EMPTY)].filter((a) => a.status === "Pending").toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
     async decideAppeal(actor, id, { decision, reason, kind }) {
@@ -413,13 +413,14 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
         const inReview = s.status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
         patchSubmission(s.id, { ...inReview, status: "Removed", previousStatus: s.status === "WithChecker" ? "Submitted" : s.status, removedAt: at, removedBy: actor.id, removalReason: why, removedWithAccount: userId });
       }
-      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: at, suspendReason: why, accountRemovedAt: at } });
+      const before = suspensions()[userId] ?? null; // a suspension already in force returns with the account
+      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: at, suspendReason: why, accountRemovedAt: at, suspendedBefore: before } });
       activity.record(actor.id, `Removed the account of ${user.name}: ${why}`);
     },
     restore(userId) {
       for (const s of accounts.takenDown(userId)) patchSubmission(s.id, { status: s.previousStatus, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: null });
-      const { [userId]: _open, ...rest } = suspensions();
-      writeKey(SUSPENSIONS_KEY, rest);
+      const { [userId]: held, ...rest } = suspensions();
+      writeKey(SUSPENSIONS_KEY, held?.suspendedBefore ? { ...rest, [userId]: held.suspendedBefore } : rest);
       writeKey(ACCOUNT_APPEALS_KEY, readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => (a.userId === userId && a.status === "Pending" ? { ...a, status: "Restored", decisionReason: "The administrator reopened the account.", decidedAt: now() } : a)));
     },
     /** In the demo the token is the account id; the real server gives a random one that works once. */

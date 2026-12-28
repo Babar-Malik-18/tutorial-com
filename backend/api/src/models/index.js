@@ -19,6 +19,7 @@ const userSchema = new Schema(
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
     accountRemovedAt: { type: Date, default: null }, // a Tutor's account removed by an Admin: suspended, content down, may be appealed (lib/accounts.js)
+    suspendedBefore: { at: { type: Date, default: null }, reason: { type: String, default: "" } }, // a suspension already in force at the removal; it returns with the account
     warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
     // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored

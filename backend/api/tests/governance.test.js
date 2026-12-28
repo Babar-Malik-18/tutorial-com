@@ -362,6 +362,23 @@ describe("removing a Tutor's account (owner's request, 2026-12-28)", () => {
     expect(await Notification.exists({ userId: tutorUser._id, title: /your account and content are back/ })).toBeTruthy();
   });
 
+  it("keeps a suspension from before the removal when the account is restored", async () => {
+    const { admin, statuses, id } = await removedTutor();
+    await admin.post(`/admin/users/${id}/suspend`, { reason: "Abusive messages" }).expect(200);
+    await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(200);
+    const { token } = (await login("tutor@example.com").expect(403)).body.error.details;
+    await appeal({ token, message: "The lessons are my own work, here is proof." }).expect(201);
+    const [item] = (await admin.get("/moderation/appeals").expect(200)).body.data.items;
+    expect(item).toMatchObject({ suspendedBefore: true, removalReason: "Repeated copyright problems" });
+    await admin.post(`/moderation/account-appeals/${item.id}/decide`, { decision: "Restore", reason: "The proof is convincing." }).expect(200);
+    expect((await statuses())["Live course"]).toBe("Published");
+    expect((await login("tutor@example.com").expect(403)).body.error.code).toBe("ACCOUNT_SUSPENDED"); // a separate decision
+    expect(await User.findById(id)).toMatchObject({ suspendReason: "Abusive messages", accountRemovedAt: null });
+    expect(await Notification.exists({ body: /still suspended from before: Abusive messages/ })).toBeTruthy();
+    await admin.post(`/admin/users/${id}/reactivate`).expect(200);
+    await login("tutor@example.com").expect(200);
+  });
+
   it("allows a second appeal 30 days after a rejection, never a third, and the Admin can always reopen", async () => {
     const { admin, statuses, id } = await removedTutor();
     await admin.post(`/admin/users/${id}/remove`, { reason: "Repeated copyright problems" }).expect(200);

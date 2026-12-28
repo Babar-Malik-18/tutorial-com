@@ -324,6 +324,7 @@ export function moderationRouter({ config }) {
     createdAt: iso(a.createdAt),
     removedAt: iso(a.removedAt),
     removalReason: u?.suspendReason || null,
+    suspendedBefore: Boolean(u?.accountRemovedAt && u.suspendedBefore?.at), // accepting leaves that suspension in force
     decisionReason: a.decisionReason ?? null,
     decidedAt: iso(a.decidedAt),
   });
@@ -383,7 +384,7 @@ export function moderationRouter({ config }) {
       const contentCount = await Content.countDocuments({ ownerId: claimed.userId, removedWithAccount: true, status: "Removed" });
       const user = restored ? await restoreAccount(claimed.userId, req.user._id) : await User.findById(claimed.userId);
       const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days: sign in to see the form." : "";
-      await notify(claimed.userId, { category: "account", title: restored ? "Your appeal was accepted: your account and content are back" : "Your appeal for your account was rejected", body: `${input.reason}${second}`, href: "/login", email: true });
+      await notify(claimed.userId, { category: "account", title: !restored ? "Your appeal for your account was rejected" : user?.suspendedAt ? "Your appeal was accepted: your content is back" : "Your appeal was accepted: your account and content are back", body: `${input.reason}${second}${restored && user?.suspendedAt ? ` Your account is still suspended from before: ${user.suspendReason}` : ""}`, href: "/login", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the account appeal of ${user?.name ?? "a Tutor"}: ${input.reason}`);
       ok(res, { appeal: accountAppealView(claimed, user, contentCount) });
     }),

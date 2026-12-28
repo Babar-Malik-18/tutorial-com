@@ -16,18 +16,22 @@ export async function removeAccount(user, adminId, reason) {
     const review = status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
     await Content.updateMany({ ownerId: user._id, status }, { ...review, status: "Removed", previousStatus: status === "WithChecker" ? "Submitted" : status, removedAt: now, removedBy: adminId, removalReason: reason, removedWithAccount: true });
   }
-  const updated = await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: now, suspendReason: reason, accountRemovedAt: now, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
+  const updated = await User.findOneAndUpdate({ _id: user._id }, { suspendedAt: now, suspendReason: reason, accountRemovedAt: now, suspendedBefore: { at: user.suspendedAt, reason: user.suspendedAt ? user.suspendReason : "" }, $inc: { sessionVersion: 1 } }, { returnDocument: "after" });
   await Session.updateMany({ userId: user._id, revokedAt: null }, { revokedAt: now, revokedReason: "ended" });
   return updated;
 }
 
-/** Reopens a removed account with the content that came down with it. An appeal still waiting is answered by this. */
+/**
+ * Reopens a removed account with the content that came down with it. An appeal still waiting is answered by this. A
+ * suspension from before the removal was a separate decision, so it is put back: only Reactivate lifts it.
+ */
 export async function restoreAccount(userId, adminId) {
   for (const status of UP) {
     await Content.updateMany({ ownerId: userId, status: "Removed", removedWithAccount: true, previousStatus: status }, { status, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: false });
   }
   await AccountAppeal.updateMany({ userId, status: "Pending" }, { status: "Restored", decisionReason: "The administrator reopened the account.", decidedBy: adminId, decidedAt: new Date() });
-  return User.findOneAndUpdate({ _id: userId }, { suspendedAt: null, suspendReason: "", accountRemovedAt: null }, { returnDocument: "after" });
+  const before = (await User.findById(userId))?.suspendedBefore;
+  return User.findOneAndUpdate({ _id: userId }, { suspendedAt: before?.at ?? null, suspendReason: before?.reason ?? "", accountRemovedAt: null, suspendedBefore: { at: null, reason: "" } }, { returnDocument: "after" });
 }
 
 /** Why the account was removed, the appeals so far, and whether another may be sent now. */
