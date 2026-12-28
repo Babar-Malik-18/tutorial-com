@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 /**
@@ -13,6 +14,9 @@ import { fileURLToPath } from "node:url";
  *   SEED_API_URL=https://… SEED_TUTOR_EMAIL=… SEED_ADMIN_EMAIL=… SEED_PASSWORD=… node scripts/demo-content/courses/seed-courses.js
  * Separate passwords: SEED_TUTOR_PASSWORD, SEED_ADMIN_PASSWORD, SEED_CHECKER_PASSWORD. Default API: http://localhost:4000/api/v1.
  * Add --dry-run to sign in and list what would be published, without uploading anything.
+ * Add --live to use the deployed API. In a terminal, anything that is not set is asked for; passwords are not shown or stored.
+ * Add --remove "Title" (repeat it for more) and the Admin removes that published content first, as on the Content page: nothing
+ * is deleted, and its Tutor is told and can appeal.
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const envFile = join(here, ".env.seed");
@@ -25,9 +29,30 @@ if (existsSync(envFile)) {
 }
 const env = process.env;
 const DRY = process.argv.includes("--dry-run");
-const API = (env.SEED_API_URL ?? "http://localhost:4000/api/v1").replace(/\/$/, "");
+const LIVE_API = "https://tutorial-com-api.onrender.com/api/v1";
+const API = (process.argv.includes("--live") ? LIVE_API : (env.SEED_API_URL ?? "http://localhost:4000/api/v1")).replace(/\/$/, "");
+const REMOVE = process.argv.flatMap((arg, i, all) => (arg === "--remove" && all[i + 1] ? [all[i + 1]] : []));
 const MEDIA = env.MEDIA_DIR ?? join(here, "out");
 const pass = (role) => env[`SEED_${role}_PASSWORD`] ?? env.SEED_PASSWORD;
+
+/** Asks in the terminal. What is typed for a password is not shown. */
+function ask(question, hidden = false) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  return new Promise((resolve) => {
+    rl.question(question, (answer) => {
+      rl.close();
+      if (hidden) process.stdout.write("\n");
+      resolve(answer.trim());
+    });
+    if (hidden) rl._writeToOutput = () => {}; // after the question has been written
+  });
+}
+if (process.stdin.isTTY) {
+  for (const [role, label] of [["TUTOR", "Tutor"], ["ADMIN", "Admin"]]) {
+    env[`SEED_${role}_EMAIL`] ||= await ask(`${label} email: `);
+    if (!pass(role)) env[`SEED_${role}_PASSWORD`] = await ask(`${label} password (not shown): `, true);
+  }
+}
 if (!env.SEED_TUTOR_EMAIL || !env.SEED_ADMIN_EMAIL || !pass("TUTOR") || !pass("ADMIN") || (env.SEED_CHECKER_EMAIL && !pass("CHECKER"))) {
   console.error("Set SEED_TUTOR_EMAIL, SEED_ADMIN_EMAIL and SEED_PASSWORD (or SEED_TUTOR_PASSWORD and SEED_ADMIN_PASSWORD).");
   process.exit(1);
@@ -102,6 +127,18 @@ async function publish(body) {
   }
   await admin.call("POST", `/reviews/${sub.id}/decision`, { json: { decision: "Publish" } });
   console.log(`Published ${body.type.toLowerCase()} “${body.title}”${body.priceMinor ? ` at $${(body.priceMinor / 100).toFixed(2)}` : ""}.`);
+}
+
+if (REMOVE.length) {
+  const published = (await admin.call("GET", "/content")).items.filter((c) => c.status === "Published");
+  for (const title of REMOVE) {
+    const matches = published.filter((c) => c.title.trim().toLowerCase() === title.trim().toLowerCase());
+    if (!matches.length) console.log(`Nothing published is called “${title}”.`);
+    for (const c of matches) {
+      if (!DRY) await admin.call("DELETE", `/content/${c.id}`, { json: { reason: "This was a test upload, so it was taken off the public site." } });
+      console.log(`${DRY ? "Would remove" : "Removed"} ${c.type.toLowerCase()} “${c.title}” by ${c.tutorName ?? "its Tutor"}.`);
+    }
+  }
 }
 
 const existing = new Set((await tutor.call("GET", "/content")).items.filter((c) => c.status !== "Removed").map((c) => c.title));
