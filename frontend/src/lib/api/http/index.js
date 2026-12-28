@@ -9,6 +9,7 @@ import { httpLearning } from "./learning";
 import { httpUploads } from "./uploads";
 import { httpAskTutor } from "./asktutor";
 import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
+import { pulse } from "./pulse";
 
 /**
  * HTTP adapter: the mock adapter's interface, backed by backend/api (paths under /api/v1). Synchronous reads come from the
@@ -83,8 +84,9 @@ const wired = {
       await request(`/admin/users/${encodeURIComponent(userId)}/remove`, { method: "POST", body: { reason } });
       await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
     },
-    reactivate: async (userId) => {
-      await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST" });
+    /** `removed` says what the Admin saw: true restores a removed account, false lifts a suspension. */
+    reactivate: async (userId, { removed = false } = {}) => {
+      await request(`/admin/users/${encodeURIComponent(userId)}/reactivate`, { method: "POST", body: { removed } });
       await Promise.all([refresh.adminUsers(), refresh.content(), httpCatalog.load()]);
     },
   },
@@ -144,7 +146,11 @@ const wired = {
       await httpCatalog.load();
     },
     contentAppeals: async (_actor, contentId) => request(`/content/${encodeURIComponent(contentId)}/appeals`),
-    appeal: async (_actor, contentId, message) => (await request(`/content/${encodeURIComponent(contentId)}/appeals`, { method: "POST", body: { message } })).appeal,
+    appeal: async (_actor, contentId, message) => {
+      const { appeal } = await request(`/content/${encodeURIComponent(contentId)}/appeals`, { method: "POST", body: { message } });
+      await refresh.content(); // the content is no longer due for deletion
+      return appeal;
+    },
     appeals: async () => (await request("/moderation/appeals")).items,
     /** kind "account" answers the appeal of a removed account; otherwise it is about one piece of content. */
     decideAppeal: async (_actor, id, { kind, ...body }) => {
@@ -169,6 +175,7 @@ const wired = {
     },
   },
   hydrate,
+  pulse,
   auth: {
     signsInOnVerify: false,
     listDemoUsers: () => [],
@@ -296,6 +303,11 @@ const wired = {
       await request(`/content/${id}`, { method: "DELETE", body: { reason: reason ?? "" } });
       await refresh.content();
       await httpCatalog.load();
+    },
+    /** An Admin deletes removed content for good, with its files (owner's request, 2026-12-28). */
+    deleteForever: async (_actor, id) => {
+      await request(`/content/${id}/permanent`, { method: "DELETE", body: {} });
+      await refresh.content();
     },
     markLesson: async (submissionId, _checkerId, lesson, reviewed) => {
       await request(`/reviews/${submissionId}/lessons`, { method: "PUT", body: { lesson, reviewed } });

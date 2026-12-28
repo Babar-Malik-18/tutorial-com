@@ -51,6 +51,27 @@ describe("health and envelope", () => {
   });
 });
 
+describe("limits for many people behind one address (NFR-11, NFR-12)", () => {
+  it("keeps the tabs that ask who is signed in from using up the sign-in attempts, which stay limited", async () => {
+    const live = createApp({ config: { ...loadConfig({ NODE_ENV: "test", JWT_SECRET: "x".repeat(40) }), NODE_ENV: "production" }, mailer, logger: { error: () => {} } });
+    const server = live.listen(0);
+    const status = async (method, path, body) => (await request(server)[method](`/api/v1/auth${path}`).send(body)).status;
+    const times = async (n, run) => {
+      const seen = new Set();
+      for (let i = 0; i < n; i += 25) (await Promise.all(Array.from({ length: Math.min(25, n - i) }, run))).forEach((s) => seen.add(s));
+      return [...seen];
+    };
+    try {
+      expect(await times(250, () => status("get", "/me"))).toEqual([401]);
+      expect(await status("post", "/login", {})).toBe(400);
+      expect(await times(250, () => status("post", "/login", {}))).toContain(429);
+      expect(await status("get", "/me")).toBe(401);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
 describe("registration and verification (M1-FE-1, M1-FE-6)", () => {
   it("validates input and rejects duplicates", async () => {
     const bad = await request(app).post("/api/v1/auth/register").send({ name: "A", email: "nope", password: "short" }).expect(400);

@@ -7,6 +7,7 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useCatalog, useStoredValue } from "@/lib/hooks";
 import { getCourseLessons } from "@/lib/progress";
+import { requestedLanguage } from "@/lib/replyLanguage";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { Alert, Skeleton } from "@/components/ui/display";
@@ -200,14 +201,25 @@ function Messages({ items, busy, empty }) {
   );
 }
 
+/** Replies start in the student's subtitle language, like AskTutor beside a video, until they pick another one. */
+function useReplyLanguage() {
+  const { user } = useSession();
+  const preferred = useStoredValue(api.preferences.languageKey(user.id), "en");
+  return api.subtitles.listLanguages().some((l) => l.code === preferred) ? preferred : "en";
+}
+
 function Composer({ onSend, busy, disabled, placeholder }) {
   const [question, setQuestion] = useState("");
-  const [language, setLanguage] = useState("en");
   const languages = api.subtitles.listLanguages();
+  const preferred = useReplyLanguage();
+  const [chosen, setLanguage] = useState(null);
+  const language = chosen ?? preferred;
   const submit = async (event) => {
     event.preventDefault();
     if (!question.trim() || busy) return;
-    if (await onSend({ question, language })) setQuestion("");
+    const requested = requestedLanguage(question); // "reply in Hindi" switches the chat to Hindi (M6-FE-9)
+    if (requested) setLanguage(requested);
+    if (await onSend({ question, language: requested ?? language })) setQuestion("");
   };
   return (
     <form onSubmit={submit} className="shrink-0 border-t border-line p-3 sm:px-8">
@@ -259,6 +271,7 @@ function GeneralChat({ threadId, available, onThreadChanged }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [starter, setStarter] = useState(null);
+  const replyLanguage = useReplyLanguage();
   useEffect(() => {
     if (!threadId) return undefined;
     let current = true;
@@ -296,7 +309,7 @@ function GeneralChat({ threadId, available, onThreadChanged }) {
       <p className="mt-1 text-body-md text-muted">Programming questions, what to learn next, or a course to start with. Suggestions link straight to courses and videos on Tutorial.com.</p>
       <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
         {STARTERS.map((s) => (
-          <button key={s} type="button" disabled={busy || available === false} onClick={() => { setStarter(s); send({ question: s, language: "en" }).then(() => setStarter(null)); }} className="rounded-card border border-line px-4 py-3 text-left text-body-md text-ink hover:border-primary hover:bg-primary-soft/40 disabled:opacity-60">
+          <button key={s} type="button" disabled={busy || available === false} onClick={() => { setStarter(s); send({ question: s, language: replyLanguage }).then(() => setStarter(null)); }} className="rounded-card border border-line px-4 py-3 text-left text-body-md text-ink hover:border-primary hover:bg-primary-soft/40 disabled:opacity-60">
             {s}
           </button>
         ))}

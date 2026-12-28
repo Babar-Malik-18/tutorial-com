@@ -13,6 +13,8 @@ const read = (userId) => readKey(stateKey(userId), EMPTY_LEARNING);
 const patch = (userId, enrollment) => putCache(stateKey(userId), { ...read(userId), enrollments: { ...read(userId).enrollments, [enrollment.courseId]: enrollment } });
 
 export const httpLearning = {
+  /** False until the server's answer has arrived once, so a screen can tell "not loaded yet" from "no courses". */
+  isLoaded: (userId) => readKey(stateKey(userId), null) !== null,
   getMyLearning: (userId) => (userId ? read(userId) : EMPTY_LEARNING),
   async enroll(userId, courseId) {
     patch(userId, await request("/learning/enroll", { method: "POST", body: { courseId } }));

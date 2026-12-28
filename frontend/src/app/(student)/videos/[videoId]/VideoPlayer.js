@@ -53,6 +53,7 @@ export function VideoPlayer({ videoId }) {
         userId={user.id}
         lesson={lesson}
         courseId={found.id}
+        courseTitle={found.title}
         upNext={nextVideo ? { title: nextVideo.title, href: `/videos/${nextVideo.id}` } : null}
         below={<MoreVideos current={found} />}
         info={

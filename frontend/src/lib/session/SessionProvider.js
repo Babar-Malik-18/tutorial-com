@@ -16,6 +16,8 @@ const SESSION_KEY = "tutorial-com:session";
 const NO_SESSION = null;
 const NO_ACCOUNTS = [];
 const NO_GRANTS = {};
+const PULSE_MS = 8_000; // "has anything changed?": one small request, so news shows within seconds
+const FULL_MS = 60_000; // everything the screens read, for the changes that no notification announces
 
 const SessionContext = createContext(null);
 
@@ -43,9 +45,28 @@ export function SessionProvider({ children }) {
   const sessionUser = session?.user ?? null;
   useEffect(() => {
     if (!sessionUser || !api.hydrate) return undefined;
-    api.hydrate(sessionUser);
-    const timer = setInterval(() => api.hydrate(sessionUser), 30_000);
-    return () => clearInterval(timer);
+    const inView = () => document.visibilityState !== "hidden"; // a tab in the background asks nothing, and catches up when it is opened
+    let loadedAt = Date.now();
+    const load = () => {
+      loadedAt = Date.now();
+      api.hydrate(sessionUser);
+    };
+    const pulse = () => inView() && api.pulse(sessionUser);
+    const onReturn = () => {
+      if (!inView()) return;
+      pulse();
+      if (Date.now() - loadedAt > FULL_MS) load();
+    };
+    pulse();
+    load();
+    const timers = [setInterval(pulse, PULSE_MS), setInterval(() => inView() && load(), FULL_MS)];
+    document.addEventListener("visibilitychange", onReturn);
+    window.addEventListener("focus", onReturn);
+    return () => {
+      timers.forEach(clearInterval);
+      document.removeEventListener("visibilitychange", onReturn);
+      window.removeEventListener("focus", onReturn);
+    };
   }, [sessionUser]);
 
   const signIn = useCallback((user) => {

@@ -127,7 +127,7 @@ export function ContentManager() {
           },
           { key: "type", header: "Type" },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
-          { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+          { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} preparing={s.preparing} /> },
           {
             key: "action",
             header: <span className="sr-only">Actions</span>,
@@ -165,13 +165,18 @@ export function ContentManager() {
       {removedByAdmin.length > 0 && (
         <>
           <h2 className="mt-8 mb-1 text-headline-sm">Removed by an administrator</h2>
-          <p className="mb-3 text-body-md text-muted">You can appeal a removal within 30 days. If the first appeal is rejected, you can appeal once more 30 days after that decision.</p>
+          <p className="mb-3 text-body-md text-muted">You can appeal a removal within 30 days. If the first appeal is rejected, you can appeal once more 30 days after that decision. When the time to appeal is over, the content is deleted for good.</p>
           <DataTable
             caption="Content removed by an administrator"
             rows={removedByAdmin}
             columns={[
               { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
-              { key: "removedAt", header: "Removed", render: (s) => formatDate(s.removedAt) },
+              { key: "removedAt", header: "Removed", render: (s) => (
+                  <>
+                    {formatDate(s.removedAt)}
+                    {s.deletesAt && <span className="block text-caption-md text-muted">Deleted for good on {formatDate(s.deletesAt)}</span>}
+                  </>
+                ) },
               { key: "reason", header: "Reason", render: (s) => <span className="text-body">{s.removalReason || "No reason recorded."}</span> },
               {
                 key: "appeal",

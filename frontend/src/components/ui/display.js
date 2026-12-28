@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cn } from "@/lib/cn";
 
 /** Card: bordered surface with no shadow at rest (design system). */
@@ -31,6 +32,7 @@ export function Badge({ tone = "neutral", className, children }) {
 /** Content status → label and tone (canonical vocabulary, DOC-23b). */
 const STATUS = {
   Draft: ["Draft", "neutral"],
+  Preparing: ["Preparing subtitles", "info"], // submitted; the Admin sees it when its subtitles are ready
   Submitted: ["Pending forwarding", "warning"],
   WithChecker: ["With checker", "info"],
   AwaitingAdmin: ["Awaiting admin decision", "warning"],
@@ -39,8 +41,8 @@ const STATUS = {
   Removed: ["Removed", "neutral"],
 };
 
-export function StatusPill({ status }) {
-  const [label, tone] = STATUS[status] ?? [status, "neutral"];
+export function StatusPill({ status, preparing = false }) {
+  const [label, tone] = STATUS[preparing ? "Preparing" : status] ?? [status, "neutral"];
   return <Badge tone={tone}>{label}</Badge>;
 }
 
@@ -60,7 +62,8 @@ export function ProgressBar({ value, label, className, size = "md" }) {
   );
 }
 
-export function Avatar({ name, size = "md", className, src }) {
+/** `tone="light"` is for dark backgrounds. */
+export function Avatar({ name, size = "md", tone = "primary", className, src }) {
   const initials = name
     .replace(/^Dr\.\s*/, "")
     .split(/\s+/)
@@ -74,7 +77,7 @@ export function Avatar({ name, size = "md", className, src }) {
     return <img src={src} alt="" className={cn("shrink-0 rounded-full object-cover", sizes[size].split(" ")[0], className)} />;
   }
   return (
-    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-white", sizes[size], className)}>
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold", tone === "light" ? "bg-white text-navy" : "bg-primary text-white", sizes[size], className)}>
       {initials}
     </span>
   );
@@ -95,11 +98,20 @@ export function EmptyState({ icon: Icon, title, description, action, className }
   );
 }
 
-export function KpiCard({ icon: Icon, label, value, hint }) {
+/** One number with its label. With `href` the whole card opens the list behind the number. */
+export function KpiCard({ icon: Icon, label, value, hint, href }) {
   return (
-    <Card className="p-5">
+    <Card className={cn("p-5", href && "relative transition-shadow hover:shadow-card-hover")}>
       <div className="flex items-center justify-between">
-        <p className="text-body-md font-medium text-muted">{label}</p>
+        <p className="text-body-md font-medium text-muted">
+          {href ? (
+            <Link href={href} className="after:absolute after:inset-0 after:rounded-card hover:text-ink focus-visible:text-ink focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary">
+              {label}
+            </Link>
+          ) : (
+            label
+          )}
+        </p>
         {Icon && (
           <span className="flex size-9 items-center justify-center rounded-control bg-primary-soft text-primary">
             <Icon className="size-5" aria-hidden="true" />

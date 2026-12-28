@@ -60,6 +60,7 @@ const DONE = {
   remove: "removed: the account is closed and their content is down. They can appeal from the sign-in page",
   reactivate: "reactivated and can sign in again",
   restore: "restored: the account is open again and their content is back",
+  restoreSuspended: "restored with their content, but is still suspended from before the removal. Reactivate the account to let them sign in",
 };
 
 /** Everything a Tutor has made, in every status, newest first (owner's request, 2026-12-28). */
@@ -133,8 +134,8 @@ export function UsersList() {
     try {
       if (action === "suspend") await api.users.suspend(selected.id, reason.trim());
       else if (action === "remove") await api.users.remove(user, selected.id, reason.trim());
-      else await api.users.reactivate(selected.id);
-      setNotice(`${selected.name} was ${DONE[selected.accountRemovedAt && action === "reactivate" ? "restore" : action]}.`);
+      else await api.users.reactivate(selected.id, { removed: Boolean(selected.accountRemovedAt) });
+      setNotice(`${selected.name} was ${DONE[selected.accountRemovedAt && action === "reactivate" ? (selected.suspendedBefore ? "restoreSuspended" : "restore") : action]}.`);
       close();
     } catch (e) {
       setError(e.message);
@@ -154,7 +155,11 @@ export function UsersList() {
         <Link href="/admin/applications" className="font-medium text-primary hover:underline">
           Tutor applications
         </Link>
-        . Administrator and Content Checker accounts are created by the platform owner on the server, so they can never be granted from a browser.
+        . You add Content Checkers on the{" "}
+        <Link href="/admin/staff" className="font-medium text-primary hover:underline">
+          Staff
+        </Link>{" "}
+        page. Administrator accounts are created on the server, so they can never be granted from a browser.
       </p>
       {notice && (
         <Alert tone="success" className="mb-4">

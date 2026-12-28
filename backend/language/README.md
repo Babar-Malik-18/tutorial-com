@@ -29,15 +29,16 @@ The first transcription downloads the model (about 150 MB for `base`) into the `
 - `GET /health`: no key needed. Returns `{ status, model, loaded }`.
 - `POST /v1/transcribe?language=en|ur|hi|bn|zh`: send the raw video or audio bytes as the body, with the header
   `X-Service-Key`. Leave out `language` to detect it. Returns `{ language, probability, duration, cues: [{ start, end, text }] }`.
+  With `maxSeconds=n`, audio longer than `n` seconds is refused. The service measures the audio itself.
 
 Errors use the API's envelope:
 
 | Status | Meaning |
 |---|---|
 | 401 | Wrong key |
-| 400 | Empty body or unsupported language |
+| 400 | Empty body, unsupported language or a wrong `maxSeconds` |
 | 413 | File too large |
-| 422 | The audio could not be read |
+| 422 | The audio could not be read (`UNPROCESSABLE`), or is longer than `maxSeconds` (`TOO_LONG`) |
 | 429 | A transcription is already running |
 
 ## Models

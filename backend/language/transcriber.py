@@ -56,11 +56,16 @@ def chunk_words(words: list[Word], language: str, max_chars: int = MAX_CHARS, ma
     return cues
 
 
-def decode_audio(path: str, sampling_rate: int = 16000):
+class TooLong(ValueError):
+    """The audio is longer than the caller allows."""
+
+
+def decode_audio(path: str, sampling_rate: int = 16000, max_seconds: float | None = None):
     """Decodes any audio or video file to 16 kHz mono float32 samples, as Whisper expects.
 
     faster-whisper has its own decoder, but it passes an argument that PyAV 15+ removed; this one uses only the stable
     PyAV API, so the service keeps working whichever PyAV version is installed. A file without an audio track raises.
+    With `max_seconds`, decoding stops as soon as the real audio passes that length, whatever length the file claims.
     """
     import gc
 
@@ -69,12 +74,16 @@ def decode_audio(path: str, sampling_rate: int = 16000):
 
     resampler = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=sampling_rate)
     chunks = []
+    samples = 0
     with av.open(path, mode="r") as container:
         if not container.streams.audio:
             raise ValueError("no audio track")
         for frame in container.decode(audio=0):
             for out in resampler.resample(frame):
                 chunks.append(out.to_ndarray().reshape(-1))
+                samples += chunks[-1].size
+            if max_seconds is not None and samples > max_seconds * sampling_rate:
+                raise TooLong(f"longer than {max_seconds} seconds")
         for out in resampler.resample(None):  # flush what the resampler still holds
             chunks.append(out.to_ndarray().reshape(-1))
     del resampler
@@ -106,10 +115,11 @@ class WhisperTranscriber:
                 self._model = WhisperModel(self.model_size, device=self.device, compute_type=self.compute_type)
             return self._model
 
-    def transcribe(self, path: str, language: str | None = None) -> dict:
+    def transcribe(self, path: str, language: str | None = None, max_seconds: float | None = None) -> dict:
+        audio = decode_audio(path, max_seconds=max_seconds)
         model = self._get_model()
         segments, info = model.transcribe(
-            decode_audio(path),
+            audio,
             language=language,
             vad_filter=True,  # skip silence and music, which otherwise produce invented text
             word_timestamps=True,

@@ -6,6 +6,7 @@ import { SearchX, SlidersHorizontal, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { useCatalogSearch, useSubmissions, useTutorSearch } from "@/lib/hooks";
 import { pluralize } from "@/lib/format";
+import { SEARCH_MAX, searchText } from "@/lib/search";
 import { Chip } from "@/components/ui/interactive";
 import { Button } from "@/components/ui/Button";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/display";
@@ -81,7 +82,7 @@ export function ExploreResults() {
   const router = useRouter();
   const params = useSearchParams();
   const filters = {
-    q: params.get("q") ?? "",
+    q: searchText(params.get("q")),
     category: params.get("category") ?? "",
     price: params.get("price") ?? "",
     level: params.get("level") ?? "",
@@ -91,26 +92,27 @@ export function ExploreResults() {
   };
   const type = params.get("type") ?? "";
   const [panelOpen, setPanelOpen] = useState(false);
-  const needle = filters.q.trim().toLowerCase();
   // Demo catalog only: published standalone videos from the browser-local review workflow. With the real API both
   // courses and videos come from the server-side search (M8-FE-1).
   const submissions = useSubmissions();
-  const { category, duration } = filters;
-  const fixtureVideos = useMemo(() => {
-    const [min, max] = { short: [0, 240], medium: [240, 1200], long: [1200, Infinity] }[duration] ?? [0, Infinity];
-    return submissions.filter((s) => s.type === "Video" && s.status === "Published" && (!category || s.categoryId === category) && (!needle || `${s.title} ${s.description}`.toLowerCase().includes(needle)) && (s.durationSec ?? 0) >= min && (s.durationSec ?? 0) < max);
-  }, [submissions, category, duration, needle]);
-  const search = useCatalogSearch(filters, { fixtureVideos });
-  const { tutors: foundTutors } = useTutorSearch(filters.q);
+  const fixtureVideos = useMemo(() => submissions.filter((s) => s.type === "Video" && s.status === "Published"), [submissions]);
+  const search = useCatalogSearch(filters, { type, fixtureVideos });
+  const tutorSearch = useTutorSearch(filters.q);
   // "Type" narrows what is shown; courses only have price and level.
   const showCourses = !type || type === "course";
   const showVideos = (!type || type === "video") && !filters.price && !filters.level;
   const showTutors = !type || type === "tutor";
   const results = showCourses ? search.courses : [];
   const videos = showVideos ? search.videos : [];
-  const tutors = showTutors ? foundTutors : [];
-  const { total: courseTotal, loading, error, more } = search;
-  const total = showCourses ? courseTotal : 0;
+  // Among mixed results only the Tutors whose name matches: "python" is a search for lessons, not for everyone who teaches it.
+  const tutors = !showTutors ? [] : type === "tutor" ? tutorSearch.tutors : tutorSearch.tutors.filter((t) => t.match !== "language");
+  const loading = type === "tutor" ? tutorSearch.loading : search.loading;
+  const error = type === "tutor" ? tutorSearch.error : search.error;
+  const { more, correctedTo } = search;
+  const total = { course: showCourses ? search.total : 0, video: showVideos ? search.videoTotal : 0, tutor: tutors.length };
+  const parts = Object.entries(total).filter(([, n]) => n > 0).map(([word, n]) => pluralize(n, word));
+  const empty = !loading && !error && parts.length === 0 && !(type === "tutor" && !filters.q);
+  const summary = loading ? "Searching…" : error ? "" : type === "tutor" && !filters.q ? "Type a name or a programming language to find a tutor." : parts.length ? `${parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0]} found` : "Nothing found";
   const categories = api.catalog.listCategories();
 
   const update = (changes) => {
@@ -139,6 +141,7 @@ export function ExploreResults() {
           name="q"
           type="search"
           defaultValue={filters.q}
+          maxLength={SEARCH_MAX}
           placeholder="Search by course title, topic or tutor"
           className="h-10 flex-1 rounded-control border border-line bg-surface px-3 text-body-md text-ink placeholder:text-subtle focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
         />
@@ -208,14 +211,42 @@ export function ExploreResults() {
       )}
 
       <p className="mt-6 mb-4 text-body-md text-muted" aria-live="polite">
-        {loading ? "Searching…" : type === "tutor" ? `${pluralize(tutors.length, "tutor")} found` : type === "video" ? `${pluralize(videos.length, "video")} found` : `${pluralize(total, "course")} found`}
-        {filters.q && (
+        {summary}
+        {filters.q && !loading && !error && (
           <>
             {" "}
-            for <span className="font-semibold text-ink">“{filters.q}”</span>
+            for <span className="font-semibold text-ink">“{(!empty && correctedTo) || filters.q}”</span>
+            {!empty && correctedTo && <>. Nothing matches “{filters.q}”, so the spelling was corrected.</>}
           </>
         )}
       </p>
+
+      {error ? (
+        <Alert tone="danger" title="The search could not be completed">
+          {error} Please try again in a moment.
+        </Alert>
+      ) : loading && results.length + videos.length + tutors.length === 0 ? (
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+          {[0, 1, 2, 3].map((n) => (
+            <Skeleton key={n} className="aspect-video rounded-thumb" />
+          ))}
+        </div>
+      ) : (
+        empty && (
+          <EmptyState
+            icon={SearchX}
+            title={hasFilters ? `No ${{ course: "courses", video: "videos", tutor: "tutors" }[type] ?? "results"} match your search` : "No courses are published yet"}
+            description={hasFilters ? "Try different keywords, choose another programming language, or clear the filters." : "Courses appear here once a Tutor submits them and an Administrator publishes them after review."}
+            action={
+              hasFilters && (
+                <Button variant="secondary" onClick={() => router.replace("/explore")}>
+                  Clear all filters
+                </Button>
+              )
+            }
+          />
+        )
+      )}
 
       {tutors.length > 0 && (
         <section aria-labelledby="explore-tutors" className="mb-8">
@@ -230,17 +261,11 @@ export function ExploreResults() {
         </section>
       )}
 
-      {!showCourses ? (
-        type === "tutor" && tutors.length === 0 ? <EmptyState icon={SearchX} title="No tutors match your search" description="Try a different name or topic." /> : type === "video" && videos.length === 0 ? <EmptyState icon={SearchX} title="No videos match your search" description="Try different keywords or another length." /> : null
-      ) : error ? (
-        <Alert tone="danger" title="The search could not be completed">{error} Check that the server is running, then try again.</Alert>
-      ) : loading && results.length === 0 ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true">
-          {[0, 1, 2, 3].map((n) => <Skeleton key={n} className="aspect-video rounded-thumb" />)}
-        </div>
-      ) : results.length > 0 ? (
-        <>
-          <h2 className="sr-only">Courses</h2>
+      {results.length > 0 && (
+        <section aria-labelledby="explore-courses">
+          <h2 id="explore-courses" className={videos.length || tutors.length ? "mb-4 text-headline-md" : "sr-only"}>
+            Courses
+          </h2>
           <CourseGrid>
             {results.map((course) => (
               <CourseCard key={course.id} course={course} />
@@ -248,27 +273,16 @@ export function ExploreResults() {
           </CourseGrid>
           {more && (
             <div className="mt-8 text-center">
-              <Button variant="secondary" onClick={more}>Show more courses</Button>
+              <Button variant="secondary" onClick={more}>
+                Show more courses
+              </Button>
             </div>
           )}
-        </>
-      ) : (
-        <EmptyState
-          icon={SearchX}
-          title={hasFilters ? "No courses match your search" : "No courses are published yet"}
-          description={hasFilters ? "Try different keywords, choose another programming language, or clear the filters." : "Courses appear here once a Tutor submits them and an Administrator publishes them after review."}
-          action={
-            hasFilters && (
-              <Button variant="secondary" onClick={() => router.replace("/explore")}>
-                Clear all filters
-              </Button>
-            )
-          }
-        />
+        </section>
       )}
 
       {videos.length > 0 && (
-        <section aria-labelledby="explore-videos" className="mt-10">
+        <section aria-labelledby="explore-videos" className={results.length ? "mt-10" : undefined}>
           <h2 id="explore-videos" className="mb-4 text-headline-md">
             Videos
           </h2>
@@ -277,6 +291,21 @@ export function ExploreResults() {
               <VideoCard key={v.id} video={v} />
             ))}
           </CourseGrid>
+          {type === "video"
+            ? more && (
+                <div className="mt-8 text-center">
+                  <Button variant="secondary" onClick={more}>
+                    Show more videos
+                  </Button>
+                </div>
+              )
+            : search.videoTotal > videos.length && (
+                <div className="mt-8 text-center">
+                  <Button variant="secondary" onClick={() => update({ type: "video" })}>
+                    See all {search.videoTotal} videos
+                  </Button>
+                </div>
+              )}
         </section>
       )}
     </div>

@@ -21,6 +21,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const wait = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
 const newId = (prefix) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const now = () => new Date().toISOString();
+/** The date `count` appeal windows after a removal or decision: when removed content is deleted for good (backend/api lib/appeals.js). */
+export const appealWindowsAfter = (at, count = 1) => new Date(new Date(at).getTime() + count * APPEAL_WINDOW_DAYS * DAY).toISOString();
 
 const fail = (code, message, details) => {
   throw new ApiError(code, message, details);
@@ -322,11 +324,11 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       await wait();
       const item = published(id);
       if (!item) fail("INVALID_STATE", "This content is no longer published.");
-      if (item.submission) patchSubmission(id, { status: "Removed", previousStatus: "Published", removedAt: now(), removedBy: actor.id, removalReason: why });
+      if (item.submission) patchSubmission(id, { status: "Removed", previousStatus: "Published", removedAt: now(), removedBy: actor.id, removalReason: why, deletesAt: appealWindowsAfter(now()) });
       writeKey(REPORTS_KEY, reports().map((r) => (r.contentId === id && !r.reviewedAt ? { ...r, reviewedAt: now() } : r)));
       setCase(id, { pending: 0, removed: !item.submission, lastAction: "removed", lastActionReason: why, lastActionAt: now(), ...UNFORWARD });
       const owner = users().find((u) => u.tutorId && u.tutorId === item.tutorId);
-      if (owner) notify(owner.id, { category: "content", title: `“${item.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content" });
+      if (owner) notify(owner.id, { category: "content", title: `“${item.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days. After that it is deleted for good.`, href: "/studio/content" });
       activity.record(actor.id, `Removed reported content “${item.title}”: ${why}`);
     },
 
@@ -366,12 +368,14 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       const number = all.filter((a) => a.contentId === contentId && a.removedAt === sub.removedAt).length + 1;
       const made = { id: newId("ap"), contentId, title: sub.title, type: sub.type, tutorName: sub.tutorName ?? actor.name, number, message: text, status: "Pending", createdAt: now(), removedAt: sub.removedAt, removalReason: sub.removalReason, decisionReason: null, decidedAt: null };
       writeKey(APPEALS_KEY, [...all, made]);
+      patchSubmission(contentId, { deletesAt: null }); // kept while the appeal waits
       notify(adminIds(), { category: "content", title: `Appeal ${number} of 2: “${sub.title}”`, body: text, href: "/admin/appeals" });
       return made;
     },
+    appealWaits: (contentId) => readKey(APPEALS_KEY, EMPTY).some((a) => a.contentId === contentId && a.status === "Pending"),
     async appeals(actor) {
       requireAdmin(actor);
-      const ofAccounts = readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => ({ ...a, contentCount: accounts.takenDown(a.userId).length }));
+      const ofAccounts = readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => ({ ...a, contentCount: accounts.takenDown(a.userId).length, suspendedBefore: Boolean(suspensions()[a.userId]?.suspendedBefore) }));
       return [...ofAccounts, ...readKey(APPEALS_KEY, EMPTY)].filter((a) => a.status === "Pending").toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
     async decideAppeal(actor, id, { decision, reason, kind }) {
@@ -386,6 +390,7 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
       writeKey(APPEALS_KEY, all.map((a) => (a.id === id ? { ...a, status: restored ? "Restored" : "Rejected", decisionReason: why, decidedAt: now() } : a)));
       const sub = review.getSubmission(found.contentId);
       if (restored && sub?.status === "Removed") patchSubmission(sub.id, { status: sub.previousStatus === "Published" ? "Published" : "Rejected", removedAt: null, removedBy: null, removalReason: null });
+      if (!restored && sub) patchSubmission(sub.id, { deletesAt: appealWindowsAfter(now(), found.number < 2 ? 2 : 1) });
       const owner = users().find((u) => u.tutorId && u.tutorId === sub?.tutorId);
       if (owner) notify(owner.id, { category: "content", title: restored ? `Your appeal was accepted: “${found.title}” is back` : `Your appeal for “${found.title}” was rejected`, body: why, href: "/studio/content" });
       activity.record(actor.id, `${restored ? "Accepted" : "Rejected"} the appeal for “${found.title}”: ${why}`);
@@ -413,13 +418,14 @@ export function createGovernanceApi({ allUsers, notify, activity, review, catalo
         const inReview = s.status === "WithChecker" ? { checkerId: null, assignedAt: null, reviewedLessons: [] } : {};
         patchSubmission(s.id, { ...inReview, status: "Removed", previousStatus: s.status === "WithChecker" ? "Submitted" : s.status, removedAt: at, removedBy: actor.id, removalReason: why, removedWithAccount: userId });
       }
-      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: at, suspendReason: why, accountRemovedAt: at } });
+      const before = suspensions()[userId] ?? null; // a suspension already in force returns with the account
+      writeKey(SUSPENSIONS_KEY, { ...suspensions(), [userId]: { suspendedAt: at, suspendReason: why, accountRemovedAt: at, suspendedBefore: before } });
       activity.record(actor.id, `Removed the account of ${user.name}: ${why}`);
     },
     restore(userId) {
       for (const s of accounts.takenDown(userId)) patchSubmission(s.id, { status: s.previousStatus, previousStatus: null, removedAt: null, removedBy: null, removalReason: null, removedWithAccount: null });
-      const { [userId]: _open, ...rest } = suspensions();
-      writeKey(SUSPENSIONS_KEY, rest);
+      const { [userId]: held, ...rest } = suspensions();
+      writeKey(SUSPENSIONS_KEY, held?.suspendedBefore ? { ...rest, [userId]: held.suspendedBefore } : rest);
       writeKey(ACCOUNT_APPEALS_KEY, readKey(ACCOUNT_APPEALS_KEY, EMPTY).map((a) => (a.userId === userId && a.status === "Pending" ? { ...a, status: "Restored", decisionReason: "The administrator reopened the account.", decidedAt: now() } : a)));
     },
     /** In the demo the token is the account id; the real server gives a random one that works once. */

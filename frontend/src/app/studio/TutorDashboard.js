@@ -187,7 +187,7 @@ export function TutorDashboard() {
             { key: "title", header: "Title", render: (s) => <span className="font-medium text-ink">{s.title}</span> },
             { key: "type", header: "Type" },
             { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
-            { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+            { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} preparing={s.preparing} /> },
             {
               key: "action",
               header: <span className="sr-only">Action</span>,

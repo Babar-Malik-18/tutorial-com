@@ -12,7 +12,7 @@ import { ApiError } from "../lib/errors.js";
 import { authenticate, requireCsrf, requireRole } from "../lib/auth.js";
 import { handler, ok, parse } from "../lib/http.js";
 import { formatVtt, parseVtt } from "../lib/vtt.js";
-import { LANGUAGES } from "./asktutor.js";
+import { LANGUAGES } from "../lib/replyLanguage.js";
 import { requireAccess, uploadView } from "./media.js";
 
 /**

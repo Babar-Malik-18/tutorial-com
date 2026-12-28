@@ -33,6 +33,7 @@ export function AppealModal({ content, actor, onClose, onSent }) {
     };
   }, [id, actor]);
 
+  const until = content?.deletesAt ? formatDate(content.deletesAt) : null; // then the content is deleted for good
   if (!content) return <Modal open={false} onClose={onClose} title="Appeal" />;
   const submit = async () => {
     if (message.trim().length < 20) return setError("Explain why the content should come back (at least 20 characters).");
@@ -98,10 +99,10 @@ export function AppealModal({ content, actor, onClose, onSent }) {
               maxLength={2000}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              hint={state.closesAt ? `At least 20 characters. You can appeal until ${formatDate(state.closesAt)}.` : "At least 20 characters. This is your last appeal for this removal."}
+              hint={state.closesAt ? `At least 20 characters. You can appeal until ${formatDate(state.closesAt)}.` : `At least 20 characters. This is your last appeal for this removal.${until ? ` You can send it until ${until}.` : ""}`}
             />
           ) : (
-            state && <Alert tone="info">{state.why}{state.nextAppealAt ? ` You can appeal again from ${formatDate(state.nextAppealAt)}.` : ""}</Alert>
+            state && <Alert tone="info">{state.why}{state.nextAppealAt ? ` You can appeal again from ${formatDate(state.nextAppealAt)}.` : ""}{until ? ` The content is deleted for good on ${until}.` : ""}</Alert>
           )}
         </div>
       )}

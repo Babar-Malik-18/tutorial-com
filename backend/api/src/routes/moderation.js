@@ -249,7 +249,7 @@ export function moderationRouter({ config }) {
       if (!removed) throw new ApiError(409, "INVALID_STATE", "This content is no longer published.");
       await Report.updateMany({ contentId: c._id, reviewedAt: null }, { reviewedAt: now });
       await ModerationCase.updateOne({ _id: m._id }, { pending: 0, lastAction: "removed", lastActionReason: why, lastActionBy: req.user._id, lastActionAt: now, checkerId: null, checkerName: null, forwardedAt: null, forwardNote: null, opinion: null });
-      await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days.`, href: "/studio/content", email: true });
+      await notify(c.ownerId, { category: "content", title: `“${c.title}” was removed after reports`, body: `${why} You can appeal from Content within 30 days. After that it is deleted for good.`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `Removed reported content “${c.title}”: ${why}`);
       ok(res, { removed: true });
     }),
@@ -324,6 +324,7 @@ export function moderationRouter({ config }) {
     createdAt: iso(a.createdAt),
     removedAt: iso(a.removedAt),
     removalReason: u?.suspendReason || null,
+    suspendedBefore: Boolean(u?.accountRemovedAt && u.suspendedBefore?.at), // accepting leaves that suspension in force
     decisionReason: a.decisionReason ?? null,
     decidedAt: iso(a.decidedAt),
   });
@@ -363,8 +364,8 @@ export function moderationRouter({ config }) {
       }
       const title = c?.title ?? "your content";
       const restored = input.decision === "Restore";
-      const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days." : "";
-      await notify(a.ownerId, { category: "content", title: restored ? `Your appeal was accepted: “${title}” is back` : `Your appeal for “${title}” was rejected`, body: `${input.reason}${second}`, href: "/studio/content", email: true });
+      const next = restored ? "" : claimed.number < MAX_APPEALS ? " You can appeal once more, 30 to 60 days from now. After that it is deleted for good." : " This was the last appeal. It is deleted for good in 30 days.";
+      await notify(a.ownerId, { category: "content", title: restored ? `Your appeal was accepted: “${title}” is back` : `Your appeal for “${title}” was rejected`, body: `${input.reason}${next}`, href: "/studio/content", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the appeal for “${title}”: ${input.reason}`);
       ok(res, { appeal: appealView(claimed, c) });
     }),
@@ -381,9 +382,11 @@ export function moderationRouter({ config }) {
       const claimed = await AccountAppeal.findOneAndUpdate({ _id: id, status: "Pending" }, { status: restored ? "Restored" : "Rejected", decisionReason: input.reason, decidedBy: req.user._id, decidedAt: new Date() }, { returnDocument: "after" });
       if (!claimed) throw (await AccountAppeal.exists({ _id: id })) ? new ApiError(409, "INVALID_STATE", "This appeal was already decided.") : new ApiError(404, "NOT_FOUND", "This appeal could not be found.");
       const contentCount = await Content.countDocuments({ ownerId: claimed.userId, removedWithAccount: true, status: "Removed" });
-      const user = restored ? await restoreAccount(claimed.userId, req.user._id) : await User.findById(claimed.userId);
+      // Only the removal this appeal is about is undone; if the account was reopened or removed again meanwhile, it stays as it is.
+      const user = (restored && (await restoreAccount(claimed.userId, req.user._id, claimed.removedAt))) || (await User.findById(claimed.userId));
+      if (restored && user?.accountRemovedAt) throw new ApiError(409, "CONFLICT", "This account was removed again after this appeal. Refresh the page and look again.");
       const second = claimed.number < MAX_APPEALS && !restored ? " You can appeal once more after 30 days: sign in to see the form." : "";
-      await notify(claimed.userId, { category: "account", title: restored ? "Your appeal was accepted: your account and content are back" : "Your appeal for your account was rejected", body: `${input.reason}${second}`, href: "/login", email: true });
+      await notify(claimed.userId, { category: "account", title: !restored ? "Your appeal for your account was rejected" : user?.suspendedAt ? "Your appeal was accepted: your content is back" : "Your appeal was accepted: your account and content are back", body: `${input.reason}${second}${restored && user?.suspendedAt ? ` Your account is still suspended from before: ${user.suspendReason}` : ""}`, href: "/login", email: true });
       await recordActivity(req.user._id, `${restored ? "Accepted" : "Rejected"} the account appeal of ${user?.name ?? "a Tutor"}: ${input.reason}`);
       ok(res, { appeal: accountAppealView(claimed, user, contentCount) });
     }),

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { api } from "@/lib/api";
 import { useSubmissions } from "@/lib/hooks";
-import { formatCount } from "@/lib/format";
+import { countOf } from "@/lib/format";
 import { VideoThumb } from "@/components/course/VideoCard";
 
 /**
@@ -39,7 +39,7 @@ export function UpNext({ videos }) {
               <span className="min-w-0">
                 <span className="line-clamp-2 text-body-md leading-snug font-semibold text-ink">{video.title}</span>
                 <span className="mt-0.5 block truncate text-caption-md text-muted">{tutor?.name ?? video.tutorName}</span>
-                <span className="block text-caption-md text-muted">{formatCount(video.views ?? 0)} views</span>
+                <span className="block text-caption-md text-muted">{countOf(video.views, "view")}</span>
               </span>
             </Link>
           </li>

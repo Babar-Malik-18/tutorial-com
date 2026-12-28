@@ -44,10 +44,13 @@ export function createLanguageService(config) {
         return false;
       }
     },
-    /** Resolves to { language, probability, duration, cues: [{ start, end, text }] }; rejects with `status` and `code` on failure. */
-    async transcribe(stream, sizeBytes, language) {
-      const query = language ? `?language=${encodeURIComponent(language)}` : "";
-      const r = await call({ method: "POST", path: `/v1/transcribe${query}`, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(sizeBytes) }, body: stream, timeoutMs: 2 * 60 * 60_000 });
+    /**
+     * Resolves to { language, probability, duration, cues: [{ start, end, text }] }; rejects with `status` and `code` on
+     * failure. With `maxSeconds`, the service measures the audio itself and refuses a longer one (422 TOO_LONG).
+     */
+    async transcribe(stream, sizeBytes, language, { maxSeconds } = {}) {
+      const query = new URLSearchParams({ ...(language && { language }), ...(maxSeconds && { maxSeconds: String(maxSeconds) }) });
+      const r = await call({ method: "POST", path: `/v1/transcribe?${query}`, headers: { "Content-Type": "application/octet-stream", "Content-Length": String(sizeBytes) }, body: stream, timeoutMs: 2 * 60 * 60_000 });
       if (r.status === 200 && r.json?.data) return r.json.data;
       throw Object.assign(new Error(`language service ${r.status}`), { status: r.status, code: r.json?.error?.code });
     },

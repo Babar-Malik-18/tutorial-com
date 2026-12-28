@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Flag } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { OPINIONS, opinionLabel, reasonLabel, severityLabel } from "@/lib/governance";
 import { formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
@@ -21,6 +22,7 @@ const NO_ITEMS = [];
 
 export function CheckerReports() {
   const { user } = useSession();
+  const news = useNewestNotice(user.id); // a new notification may be about this list: load it again
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -42,7 +44,7 @@ export function CheckerReports() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, news]);
 
   return (
     <div className="mx-auto max-w-4xl">

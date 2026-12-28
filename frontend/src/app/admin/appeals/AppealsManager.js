@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Scale } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Pagination, usePaged } from "@/components/ui/Table";
@@ -24,6 +25,7 @@ const TABS = [
  */
 export function AppealsManager() {
   const { user } = useSession();
+  const news = useNewestNotice(user.id); // a new notification may be about this list: load it again
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -45,7 +47,7 @@ export function AppealsManager() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, news]);
 
   const listed = (items ?? []).filter((a) => tab === "all" || String(a.number) === tab);
   const { shown, pager } = usePaged(listed, 5, tab);
@@ -108,7 +110,7 @@ function AppealCard({ appeal, actor, onDone }) {
       setBusy(null);
     }
   };
-  const decide = (decision) => (reason.trim().length < 10 ? setError("Give a reason of at least 10 characters.") : act(decision, () => api.moderation.decideAppeal(actor, appeal.id, { kind: appeal.kind, decision, reason: reason.trim() }), decision === "Restore" ? (ofAccount ? `${appeal.title}’s account and content are back. The Tutor was told.` : `“${appeal.title}” is back. The Tutor was told.`) : "The appeal was rejected. The Tutor was told the reason."));
+  const decide = (decision) => (reason.trim().length < 10 ? setError("Give a reason of at least 10 characters.") : act(decision, () => api.moderation.decideAppeal(actor, appeal.id, { kind: appeal.kind, decision, reason: reason.trim() }), decision === "Restore" ? (ofAccount ? `${appeal.title}’s ${appeal.suspendedBefore ? "content is back; the account is still suspended from before" : "account and content are back"}. The Tutor was told.` : `“${appeal.title}” is back. The Tutor was told.`) : "The appeal was rejected. The Tutor was told the reason."));
 
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -126,6 +128,7 @@ function AppealCard({ appeal, actor, onDone }) {
         <p className="mt-2 text-caption-md font-semibold text-muted">The Tutor&apos;s appeal</p>
         <p className="text-ink">{appeal.message}</p>
       </div>
+      {appeal.suspendedBefore && <Alert tone="info">This account was already suspended before it was removed. Accepting brings the content back, but the account stays suspended until you reactivate it in Users.</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
         <>
           <TextAreaField label="Reason for your decision" required rows={2} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} hint="The Tutor reads this reason." />

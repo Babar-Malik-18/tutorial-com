@@ -2,15 +2,18 @@
 
 import { chapterAt, formatStamp } from "@/lib/chapters";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Download, MessageSquareText, Search, SendHorizontal, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { formatDuration } from "@/lib/format";
+import { requestedLanguage } from "@/lib/replyLanguage";
+import { trimPhrase } from "@/lib/subtitleWords";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/Button";
 import { Alert, Card } from "@/components/ui/display";
 import { Tabs } from "@/components/ui/interactive";
 import { SmartPlayer } from "@/components/watch/SmartPlayer";
+import { TranscriptDialog } from "@/components/watch/TranscriptDialog";
 import { ChatText } from "@/components/asktutor/ChatText";
 
 const ASK_LIMIT = 500;
@@ -46,21 +49,6 @@ function DemoWatch({ userId, lesson, ...rest }) {
       note="Sample subtitles in five languages show how switching works. Real subtitles come from the Tutor's files. Your choice is remembered."
     />
   );
-}
-
-const LANGUAGE_WORDS = { en: "english|angrezi", ur: "urdu", hi: "hindi", bn: "bengali|bangla|bangali", zh: "chinese|mandarin" };
-/**
- * The reply language a question asks for ("reply in Hindi", "Urdu mein batao"), or null. A question that only mentions a
- * language ("How do I print Urdu text in Python?") does not count.
- */
-export function requestedLanguage(text) {
-  const asked = Object.entries(LANGUAGE_WORDS).filter(([, words]) =>
-    new RegExp(
-      `\\b(?:reply|replies|answer|respond|explain|speak|talk|tell me|continue|switch|change)\\b[^.?!]{0,40}\\b(?:in|to|into)\\s+(?:${words})\\b|^\\s*in\\s+(?:${words})\\b|\\b(?:${words})\\s+(?:mein|main|mai|me)\\b`,
-      "i",
-    ).test(String(text ?? "")),
-  );
-  return asked.length === 1 ? asked[0][0] : null;
 }
 
 /**
@@ -133,6 +121,11 @@ function LiveWatch({ userId, lesson, ...rest }) {
   const cuesFor = (code) => loaded[code] ?? auto[code] ?? null;
   const preparing = Boolean(wanted);
   const failed = language !== "off" && missing.includes(language) && language in auto && !auto[language];
+  // Until those captions can be made, the subtitles they are made from are shown instead of nothing (the server's sourceTrack).
+  const own = tracks.filter((t) => !t.machineTranslated);
+  const source = (own.find((t) => t.language === "en") ?? own[0] ?? tracks[0])?.language;
+  const nameOf = (code) => languages.find((l) => l.code === code)?.label ?? "";
+  const tryAgain = (code) => setAuto((s) => (s[code] === null ? Object.fromEntries(Object.entries(s).filter(([c]) => c !== code)) : s));
 
   return (
     <WatchLayout
@@ -142,39 +135,45 @@ function LiveWatch({ userId, lesson, ...rest }) {
       src={lesson.videoId ? api.uploads.mediaUrl(lesson.videoId) : null}
       emptyMessage={lesson.videoId ? null : "The Tutor has not uploaded a video for this lesson yet."}
       offered={offered}
-      language={language}
+      language={failed ? source : language}
+      replyLanguage={language}
+      onPick={tryAgain}
       cuesFor={cuesFor}
       loading={(trackKey !== "" && Object.keys(loaded).length === 0) || preparing}
       note={
         preparing
-          ? `Preparing ${languages.find((l) => l.code === language)?.label ?? ""} captions… This takes a few seconds the first time only.`
+          ? `Preparing ${nameOf(language)} captions… This takes a few seconds the first time only.`
           : failed
-            ? "These captions could not be made right now. Choose another language, or try again later."
+            ? `${nameOf(language)} captions are not ready yet, so ${nameOf(source)} is shown. Choose ${nameOf(language)} again in a few minutes.`
             : offered.length > 0
               ? "Choose any of the five languages under Subtitles. Languages marked auto-generated, AI translated or auto captions were made automatically. Click words in a subtitle to ask AskTutor about them."
-              : "The Tutor has not uploaded subtitles for this video."
+              : "This video has no subtitles yet."
       }
     />
   );
 }
 
-function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
+function WatchLayout({ userId, lesson, courseId, courseTitle = "", offered, language, replyLanguage = language, onPick, cuesFor, src, emptyMessage, loading, note, info, children, sideTabs = [], endTabs = [], below = null, upNext = null }) {
   // Theatre mode lasts for this video only: every video opens in the default view with the side panel.
   const [theater, setTheater] = useState(false);
   const controller = useRef(null);
   const [time, setTime] = useState(0);
-  const [phrase, setPhrase] = useState(null);
+  const [phrase, setPhrase] = useState(null); // { text, at }: words chosen for AskTutor, and the moment they are said
   const transcriptLanguage = language !== "off" ? language : offered[0]?.code;
   const cues = (transcriptLanguage && cuesFor(transcriptLanguage)) || [];
   const [tab, setTab] = useState(sideTabs[0]?.id ?? (offered.length ? "transcript" : "asktutor"));
   const dir = offered.find((l) => l.code === transcriptLanguage)?.dir ?? "ltr";
 
-  const askAbout = (text) => {
-    setPhrase(text);
+  const askAbout = (text, at) => {
+    setPhrase({ text, at });
     setTab("asktutor");
     controller.current?.pause();
   };
-  const setLanguage = (code) => api.preferences.setLanguage(userId, code);
+  const setLanguage = (code) => {
+    onPick?.(code);
+    api.preferences.setLanguage(userId, code);
+  };
+  const [downloadOpen, setDownloadOpen] = useState(false);
 
   const chapters = lesson.chapters ?? [];
   const tabs = [
@@ -187,15 +186,15 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
       label: "Transcript",
       content:
         cues.length > 0 ? (
-          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
+          <Transcript cues={cues} dir={dir} lang={transcriptLanguage} onDownload={() => setDownloadOpen(true)} time={time} onSeek={(t) => controller.current?.seek(t)} onAsk={askAbout} />
         ) : (
-          <p className="p-4 text-body-md text-muted">{loading ? "Loading the transcript…" : "No transcript: the Tutor has not uploaded subtitles for this lesson."}</p>
+          <p className="p-4 text-body-md text-muted">{loading ? "Loading the transcript…" : "No transcript yet. After a video is published, one is made from its speech within a few minutes; a video without speech has none."}</p>
         ),
     },
     {
       id: "asktutor",
       label: "AskTutor",
-      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={language} phrase={phrase} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => controller.current?.getTime()} />,
+      content: <AskTutorPanel userId={userId} lesson={lesson} courseId={courseId} subtitleLanguage={replyLanguage} phrase={phrase?.text ?? null} onClearPhrase={() => setPhrase(null)} active={tab === "asktutor"} getTime={() => phrase?.at ?? controller.current?.getTime()} />,
     },
     ...endTabs,
   ];
@@ -231,6 +230,7 @@ function WatchLayout({ userId, lesson, courseId, offered, language, cuesFor, src
         {below}
       </div>
       <div className="min-w-0 xl:col-start-1 xl:row-start-3">{children}</div>
+      <TranscriptDialog open={downloadOpen} onClose={() => setDownloadOpen(false)} lesson={lesson} course={{ id: courseId, title: courseTitle }} />
     </section>
   );
 }
@@ -272,10 +272,10 @@ function StudyPanel({ tabs, tab, onTab, fixed = false }) {
 }
 
 /** Transcript (M7-FE-1, M6-FE-4): follows the video, searchable, click a line to jump to it, ask about a line or a selection. */
-function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
+function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
   const [query, setQuery] = useState("");
   const [follow, setFollow] = useState(true);
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(null); // { text, at }
   const listRef = useRef(null);
   const activeIndex = cues.findIndex((c) => time >= c.start && time < c.end);
   const q = query.trim().toLowerCase();
@@ -292,9 +292,15 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
   }, [activeIndex, follow, q]);
 
   const readSelection = () => {
-    const sel = window.getSelection();
-    const text = sel?.toString().trim() ?? "";
-    setSelection(text && listRef.current?.contains(sel.anchorNode) ? text.slice(0, 200) : "");
+    // A moment later: a click on an old selection clears it only after the mouse button is up.
+    setTimeout(() => {
+      const sel = window.getSelection();
+      const text = trimPhrase(sel?.toString().replace(/\s+/g, " ").slice(0, 500) ?? "");
+      if (!text || !listRef.current?.contains(sel.anchorNode)) return setSelection(null);
+      const start = sel.getRangeAt(0).startContainer;
+      const line = (start.nodeType === Node.TEXT_NODE ? start.parentElement : start).closest("li");
+      setSelection({ text, at: Number(line?.dataset.at ?? time) });
+    });
   };
 
   return (
@@ -315,6 +321,9 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} className="accent-primary" />
           Follow
         </label>
+        <Button size="sm" variant="ghost" onClick={onDownload} aria-label="Download the transcript" title="Download the transcript as a text file">
+          <Download className="size-4" aria-hidden="true" />
+        </Button>
       </div>
       <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words, or use “Ask”, to ask AskTutor.</p>
       {q && shown.length === 0 && <p className="px-3 py-4 text-body-md text-muted">No line contains “{query.trim()}”.</p>}
@@ -322,14 +331,23 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
         {shown.map((cue) => {
           const current = cues[activeIndex]?.id === cue.id;
           return (
-            <li key={cue.id} aria-current={current ? "true" : undefined} className={cn("group flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", current ? "bg-primary-soft text-ink" : "hover:bg-neutral-bg")}>
-              <button type="button" onClick={() => onSeek(cue.start)} className="text-start" aria-label={`Jump to ${formatDuration(cue.start)}`}>
-                <span className={cn("me-2 text-caption-md font-medium tabular-nums", current ? "text-primary" : "text-muted")} dir="ltr">
+            <li key={cue.id} data-at={cue.start} aria-current={current ? "true" : undefined} className={cn("group flex items-start justify-between gap-2 rounded-control px-2 py-1.5 text-body-md", current ? "bg-primary-soft text-ink" : "hover:bg-neutral-bg")}>
+              <p className="min-w-0 text-start">
+                <button
+                  type="button"
+                  onClick={() => onSeek(cue.start)}
+                  aria-label={`Jump to ${formatDuration(cue.start)}`}
+                  className={cn("me-2 text-caption-md font-medium tabular-nums select-none", current ? "text-primary" : "text-muted")}
+                  dir="ltr"
+                >
                   {formatDuration(cue.start)}
+                </button>
+                {/* Plain text, so words can be selected; a click without a selection jumps like the time before it. */}
+                <span className="cursor-pointer" onClick={() => window.getSelection()?.isCollapsed !== false && onSeek(cue.start)}>
+                  {cue.text}
                 </span>
-                {cue.text}
-              </button>
-              <Button size="sm" variant="ghost" className="shrink-0" onClick={() => onAsk(cue.text)} aria-label={`Ask AskTutor about: ${cue.text}`}>
+              </p>
+              <Button size="sm" variant="ghost" className="shrink-0 select-none" onClick={() => onAsk(cue.text, cue.start)} aria-label={`Ask AskTutor about: ${cue.text}`}>
                 Ask
               </Button>
             </li>
@@ -338,8 +356,8 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk }) {
       </ol>
       {selection && (
         <div className="shrink-0 border-t border-line p-2">
-          <Button size="sm" variant="ai" onClick={() => onAsk(selection)}>
-            <MessageSquareText className="size-4" aria-hidden="true" /> Ask about “{selection.length > 40 ? `${selection.slice(0, 40)}…` : selection}”
+          <Button size="sm" variant="ai" onClick={() => onAsk(selection.text, selection.at)}>
+            <MessageSquareText className="size-4" aria-hidden="true" /> Ask about “{selection.text.length > 40 ? `${selection.text.slice(0, 40)}…` : selection.text}”
           </Button>
         </div>
       )}
@@ -383,16 +401,18 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
 
   const send = async (event) => {
     event.preventDefault();
+    const text = question.trim() || (phrase ? "Explain this." : ""); // chosen words need no typed question
+    if (!text) return setError({ message: "Type a question first. You can also click words in a subtitle to ask about them." });
     setError(null);
     setBusy(true);
-    const requested = requestedLanguage(question);
+    const requested = requestedLanguage(text);
     if (requested) setChosenLanguage(requested);
     try {
-      await api.askTutor.ask(userId, lesson, { question, phrase, language: requested ?? replyLanguage, courseId, time: getTime?.() });
+      await api.askTutor.ask(userId, lesson, { question: text, phrase, language: requested ?? replyLanguage, courseId, time: getTime?.() });
       setQuestion("");
       onClearPhrase();
     } catch (e) {
-      setError(e.message || "AskTutor could not answer right now. Please try again.");
+      setError({ message: e.message || "AskTutor could not answer right now. Please try again.", again: e.code !== "VALIDATION_ERROR" });
     } finally {
       setBusy(false);
     }
@@ -402,7 +422,7 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
     try {
       await api.askTutor.rate(userId, lesson.id, id, rating);
     } catch (e) {
-      setError(e.message);
+      setError({ message: e.message });
     }
   };
 
@@ -470,7 +490,16 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
             </button>
           </p>
         )}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error && (
+          <Alert tone="danger">
+            {error.message}{" "}
+            {error.again && (
+              <button type="submit" disabled={busy} className="font-semibold underline">
+                Try again
+              </button>
+            )}
+          </Alert>
+        )}
         <label htmlFor="asktutor-question" className="sr-only">
           Your question
         </label>
@@ -487,7 +516,7 @@ function AskTutorPanel({ userId, lesson, courseId, subtitleLanguage = "off", phr
               e.currentTarget.form.requestSubmit();
             }
           }}
-          placeholder={phrase ? "What would you like to know about this phrase?" : "Ask about this lesson…"}
+          placeholder={phrase ? "Press Enter to have this explained, or type a question…" : "Ask about this lesson…"}
           className="w-full resize-none rounded-control border border-line bg-surface px-3 py-2 text-body-md focus:border-primary focus:ring-2 focus:ring-primary/30 focus:outline-none"
         />
         <div className="flex items-center justify-between gap-2">

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { requestedLanguage } from "@/components/watch/WatchExperience";
+import { requestedLanguage } from "@/lib/replyLanguage";
 import { httpUploads } from "@/lib/api/http/uploads";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -11,6 +11,9 @@ describe("reply language asked for in the chat (M6-FE-9)", () => {
     ["Urdu mein batao", "ur"],
     ["In Chinese please", "zh"],
     ["switch to Bangla", "bn"],
+    ["اسے ہندی میں سمجھائیں", "hi"],
+    ["इसे उर्दू में समझाओ", "ur"],
+    ["请用中文回答", "zh"],
   ])("%s", (question, code) => expect(requestedLanguage(question)).toBe(code));
 
   it.each(["How do I print Urdu text in Python?", "What is a closure?", "Which encoding do Chinese characters use in Java?", ""])("does not switch for: %s", (question) => expect(requestedLanguage(question)).toBeNull());

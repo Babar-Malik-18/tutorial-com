@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/interactive";
-import { ProgressBar } from "@/components/ui/display";
+import { Avatar, ProgressBar } from "@/components/ui/display";
 import { CourseCard } from "@/components/course/CourseCard";
 import { catalog } from "@/lib/api/mock";
 import { ViewsChart } from "@/components/studio/ViewsChart";
@@ -38,6 +38,15 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: /done/i })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "All" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("Avatar", () => {
+  it("has one text colour and one background, so the initials can be read on light and dark", () => {
+    render(<><Avatar name="Dr. Alan Smith" /><Avatar name="Sara Khan" tone="light" /></>);
+    const colours = (initials) => screen.getByText(initials).className.split(" ").filter((c) => /^(bg-|text-(white|navy))/.test(c));
+    expect(colours("AS")).toEqual(["bg-primary", "text-white"]);
+    expect(colours("SK")).toEqual(["bg-white", "text-navy"]);
   });
 });
 

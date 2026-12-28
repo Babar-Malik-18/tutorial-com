@@ -119,10 +119,13 @@ test("learners report content; the Admin removes it after reports and the Tutor 
 
   await signIn(page, "tutor");
   await page.goto("/studio/content");
+  const removed = page.getByRole("table", { name: "Content removed by an administrator" });
+  await expect(removed).toContainText(/Deleted for good on \d/);
   await page.getByRole("button", { name: "Appeal the removal of Python for Data Analysis with Pandas" }).click();
   await page.getByLabel("Why should it come back?").fill("I recorded every lesson myself; the drafts are attached to my profile.");
   await page.getByRole("button", { name: "Send appeal" }).click();
   await expect(page.getByText("Your appeal was sent.", { exact: false })).toBeVisible();
+  await expect(removed).not.toContainText("Deleted for good"); // kept while the appeal waits
   await signOut(page);
 
   await signIn(page, "admin");

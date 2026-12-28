@@ -329,7 +329,7 @@ export function learningRouter({ config }) {
         // Only the Tutor's own published content counts as where a follow came from; anything else is "from the profile".
         const source = from && isId(from) ? await Content.exists({ _id: from, tutorId: tutor.tutorId, status: "Published" }) : null;
         const created = await Follow.updateOne(key, { $setOnInsert: { ...key, sourceContentId: source ? String(source._id) : null } }, { upsert: true });
-        if (created.upsertedCount) await notify(tutor._id, { category: "account", title: `${req.user.name} started following you` });
+        if (created.upsertedCount) await notify(tutor._id, { category: "account", title: `${req.user.name} started following you`, href: "/studio/followers" });
       } else await Follow.deleteOne(key);
       ok(res, { following, followers: await Follow.countDocuments({ tutorId: tutor.tutorId }) });
     }),

@@ -7,7 +7,7 @@ import { BarChart3, CalendarDays, CheckCircle2, Clock, Globe, PlayCircle, Search
 import { api } from "@/lib/api";
 import { useCourse } from "@/lib/hooks";
 import { Button } from "@/components/ui/Button";
-import { formatCount, formatDate, formatDurationLong, pluralize } from "@/lib/format";
+import { countOf, formatDate, formatDurationLong, pluralize } from "@/lib/format";
 import { Alert, Avatar, Card, EmptyState, Skeleton } from "@/components/ui/display";
 import { CourseCard } from "@/components/course/CourseCard";
 import { CourseEnrollment } from "@/components/course/EnrollPanel";
@@ -73,13 +73,13 @@ export function CourseDetail({ courseId }) {
           <ReportButton user={user} contentId={course.id} title={course.title} label="Report course" />
         </div>
         <div className="mt-4 flex items-center gap-3">
-          <Avatar name={tutor.name} className="bg-white text-navy" />
+          <Avatar name={tutor.name} tone="light" />
           <div>
             <p className="font-semibold">
               <TutorLink tutorId={course.tutorId} name={tutor.name} className="hover:text-white" />
             </p>
             <p className="text-caption-md text-white/75">
-              {tutor.headline ? `${tutor.headline} · ` : ""}{formatCount(course.enrolledCount)} students
+              {tutor.headline ? `${tutor.headline} · ` : ""}{countOf(course.enrolledCount, "student")}
             </p>
           </div>
         </div>

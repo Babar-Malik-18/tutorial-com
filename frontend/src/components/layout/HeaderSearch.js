@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BookOpen, PlayCircle, Search, User } from "lucide-react";
 import { useSearchSuggestions } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
+import { SEARCH_MAX } from "@/lib/search";
 
 const KINDS = {
   course: { icon: BookOpen, label: "Course", href: (id) => `/courses/${encodeURIComponent(id)}` },
@@ -65,6 +66,7 @@ export function HeaderSearch() {
           name="q"
           type="search"
           autoComplete="off"
+          maxLength={SEARCH_MAX}
           role="combobox"
           aria-expanded={shown.length > 0}
           aria-controls="header-suggestions"

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { formatDate } from "@/lib/format";
 import { WARNING_LIMIT, activeCount, stageById, warningStage } from "@/lib/governance";
 import { Alert, Badge, Card } from "@/components/ui/display";
@@ -10,6 +11,7 @@ import { Alert, Badge, Card } from "@/components/ui/display";
 /** A Content Checker's own warnings, one point each: 1 Warning, 2 Critical, 3 Serious, 4 suspended (owner's decision, 2026-12-13). */
 export function MyWarnings() {
   const { user } = useSession();
+  const news = useNewestNotice(user.id); // a new notification may be about this list: load it again
   const [data, setData] = useState(null);
   useEffect(() => {
     let live = true;
@@ -20,7 +22,7 @@ export function MyWarnings() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, news]);
   if (!data) return null;
   const count = activeCount(data.items);
   const stage = warningStage(count);

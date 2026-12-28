@@ -39,6 +39,7 @@ export function AllContent() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(null);
+  const [deleting, setDeleting] = useState(null); // removed content the Admin is about to delete for good
   const count = (id) => (id === "all" ? all.length : all.filter((s) => s.status === id).length);
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -55,6 +56,20 @@ export function AllContent() {
       setReason("");
     } catch (e) {
       setError(e.details?.reason ?? e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteForGood = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.review.deleteForever(user, deleting.id);
+      setNotice(`“${deleting.title}” was deleted for good.`);
+      setDeleting(null);
+    } catch (e) {
+      setError(e.message);
     } finally {
       setBusy(false);
     }
@@ -83,7 +98,12 @@ export function AllContent() {
               </Link>
             ) },
           { key: "submittedAt", header: "Submitted", render: (s) => formatDate(s.submittedAt) },
-          { key: "status", header: "Status", render: (s) => <StatusPill status={s.status} /> },
+          { key: "status", header: "Status", render: (s) => (
+              <>
+                <StatusPill status={s.status} />
+                {s.deletesAt && <span className="mt-1 block text-caption-md whitespace-nowrap text-muted">Deletes on {formatDate(s.deletesAt)}</span>}
+              </>
+            ) },
           {
             key: "action",
             header: <span className="sr-only">Action</span>,
@@ -109,6 +129,19 @@ export function AllContent() {
                     }}
                   >
                     Remove
+                  </Button>
+                )}
+                {s.status === "Removed" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Delete ${s.title} for good`}
+                    onClick={() => {
+                      setDeleting(s);
+                      setError(null);
+                    }}
+                  >
+                    Delete
                   </Button>
                 )}
               </div>
@@ -140,6 +173,33 @@ export function AllContent() {
           </Alert>
         )}
         <TextAreaField label="Reason (recorded, and shown to the Tutor)" required rows={3} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+      <Modal
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        title="Delete for good"
+        description={deleting ? `“${deleting.title}” is deleted now, with its files, subtitles, comments and learners' progress. This can't be undone.` : undefined}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleting(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" loading={busy} onClick={deleteForGood}>
+              Delete for good
+            </Button>
+          </>
+        }
+      >
+        {error && (
+          <Alert tone="danger" className="mb-3">
+            {error}
+          </Alert>
+        )}
+        {deleting && (
+          <p className="text-body-md text-body">
+            {deleting.deletesAt ? `If you wait, it is deleted by itself on ${formatDate(deleting.deletesAt)}. Until then the Tutor may appeal; deleting it now ends that.` : "It stays in this list until you delete it."}
+          </p>
+        )}
       </Modal>
     </div>
   );

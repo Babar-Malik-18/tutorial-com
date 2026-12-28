@@ -46,6 +46,12 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await chat.getByRole("button", { name: "Helpful", exact: true }).click();
     await expect(chat.getByRole("button", { name: "Helpful", exact: true })).toHaveAttribute("aria-pressed", "true");
 
+    // The transcript downloads in any of the five languages (owner's request, 2026-12-28)
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    await page.getByRole("button", { name: "Download the transcript" }).click();
+    const [transcript] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Download in .*Urdu/ }).click()]);
+    expect(transcript.suggestedFilename()).toMatch(/-transcript-ur\.txt$/);
+
     // Progress: complete a lesson, persists after reload
     const lessonUrl = page.url();
     await page.getByRole("button", { name: /Mark as completed/ }).click();
@@ -57,6 +63,47 @@ test.describe("Student watch experience (M4, M5, M6, M7)", () => {
     await page.reload();
     expect(await page.getByRole("progressbar").first().getAttribute("aria-valuenow")).toBe(before);
     expect(errors).toEqual([]);
+  });
+
+  test("words picked in a subtitle or selected in the transcript go to AskTutor", async ({ page }) => {
+    await signIn(page, "student");
+    await page.goto(COURSE);
+    await page.getByRole("button", { name: "Enroll for free" }).click();
+    await page.getByRole("link", { name: /Start|Continue|Resume/ }).first().click();
+    await page.getByLabel("Subtitles").selectOption("en");
+    await page.getByLabel("Seek").fill("5");
+
+    // The subtitle on the video: first and last word of a phrase. Enter without a question explains it.
+    const subtitle = page.getByTestId("subtitle");
+    const words = await subtitle.getByRole("button").allInnerTexts();
+    await subtitle.getByRole("button").first().click();
+    await subtitle.getByRole("button").last().click();
+    await page.getByRole("button", { name: /Ask AskTutor about “/ }).click();
+    const phrase = words.join(" ").replace(/[.,!?]+$/, "");
+    const panel = page.locator("#asktutor");
+    await expect(panel.getByText(`About: “${phrase}”`)).toBeVisible();
+    await panel.getByLabel("Your question").press("Enter");
+    await expect(panel.getByText("Explain this.")).toBeVisible();
+
+    // The transcript: select words with the mouse, or click a line to jump to it.
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    const line = page.getByRole("tabpanel", { name: "Transcript" }).getByRole("listitem").nth(1);
+    const text = await line.locator("span").first().innerText();
+    const box = await line.locator("span").first().evaluate((el) => el.getClientRects()[0].toJSON());
+    await page.mouse.move(box.x + 1, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 90, box.y + 8, { steps: 6 });
+    await page.mouse.up();
+    const askSelection = page.getByRole("button", { name: /^Ask about “/ });
+    await expect(askSelection).toBeVisible();
+    const chosen = /“(.+?)…?”/.exec(await askSelection.innerText())[1];
+    expect(text).toContain(chosen);
+    await askSelection.click();
+    await expect(panel.getByText(`About: “${chosen}`)).toBeVisible();
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    const before = await page.getByLabel("Seek").inputValue();
+    await line.locator("span").first().click();
+    await expect(page.getByLabel("Seek")).not.toHaveValue(before);
   });
 
   test("a paid course is locked until the sandbox payment succeeds; a declined card enrolls nothing", async ({ page }) => {

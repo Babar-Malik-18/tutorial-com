@@ -11,6 +11,7 @@ import { formatPrice } from "@/lib/format";
 import { LEVELS, VIDEO_MAX_BYTES, parsePriceToMinor, validateAttachment, validateCurriculum, validateSubmission, validateVideoFile } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { ThumbnailPicker } from "@/components/studio/ThumbnailPicker";
+import { submittedText } from "@/components/studio/submittedText";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/Field";
 import { Alert, Badge, Card, EmptyState, PageHeader, ProgressBar } from "@/components/ui/display";
 import { Stepper } from "@/components/ui/Stepper";
@@ -206,7 +207,7 @@ function Wizard({ initial, onFinished }) {
         <EmptyState
           icon={CheckCircle2}
           title="Submitted for review"
-          description={done.minorEdit ? `Your changes to “${done.title}” are a minor edit, so they go straight to an administrator. The published version stays live until they publish them.` : done.revisionOf ? `Your changes to “${done.title}” are waiting for review. The published version stays live until an administrator publishes them.` : `“${done.title}” is now waiting for an administrator to forward it to a Content Checker. You'll see feedback on your dashboard.`}
+          description={submittedText(done)}
           action={<Button href="/studio">Back to dashboard</Button>}
         />
       </div>

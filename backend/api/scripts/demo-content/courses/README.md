@@ -1,6 +1,6 @@
 # Narrated demo courses
 
-Five courses and three standalone videos for the live catalogue. Each lesson and video is a narrated slide video with English captions, chapters and a thumbnail. It is published through the real workflow: the Tutor uploads and submits, and the Admin publishes.
+Nine courses and three standalone videos for the live catalogue. Each lesson and video is a narrated slide video with English captions, chapters and a thumbnail. It is published through the real workflow: the Tutor uploads and submits, and the Admin publishes.
 
 | Course | Category | Level | Price | Lessons |
 |---|---|---|---|---|
@@ -9,13 +9,17 @@ Five courses and three standalone videos for the live catalogue. Each lesson and
 | Data Analyst Fundamentals with Python and pandas | Python | Beginner | Free | 3 |
 | Using AI Tools Effectively: A Practical Guide for Programmers | Python | Beginner | Free | 3 |
 | Learn PHP from Scratch: Build Dynamic Web Pages | PHP | Beginner | Free | 4 |
+| JavaScript Essentials: Make Web Pages Interactive | JavaScript | Beginner | Free | 3 |
+| Java Fundamentals: Write Your First Programs | Java | Beginner | Free | 3 |
+| C++ Basics: From Hello World to Functions | C++ | Beginner | Free | 3 |
+| C# Basics: Build Your First Console App | C# | Beginner | Free | 3 |
 
 Videos: *Neural Networks Explained Simply*, *NumPy Essentials for Data and AI*, *PHP Sessions and Secure Login Basics*.
 
 The AI, ML and data courses are filed under Python because the catalogue holds programming languages only (CON-11). The first lesson of every course is a free preview.
 
 ## Files
-- `c_*.py`, `exercises.py`, `content.py`: the slides, code and narration.
+- `c_*.py`, `exercises.py`, `content.py`: the slides, code and narration. `c_languages.py` holds the four short language courses.
 - `make_courses.py` makes `out/<key>.mp4`, `.vtt` and `.jpg`, plus `out/manifest.json` (durations and chapters).
   - It uses Pillow for the slides, Piper for the narration and ffmpeg for the video. All three are free and run offline.
 - `export_catalog.py` writes `out/catalog.json` (titles, prices and lesson order).
@@ -51,6 +55,8 @@ SEED_ADMIN_PASSWORD=...
 node scripts/demo-content/courses/seed-courses.js --dry-run   # signs in and lists what it would publish
 node scripts/demo-content/courses/seed-courses.js
 ```
+`--live` uses the deployed API. In a terminal the script asks for any account that is not set, so the file is optional.
+`--remove "Title"` lets the Admin take a published item off the site first. Repeat it for more items. It is the same removal as on the Content page: nothing is deleted, and the Tutor can appeal.
 If the Tutor already has content with the same title, the script skips it, so running it twice is safe.
 
 ## Checks

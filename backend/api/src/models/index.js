@@ -19,6 +19,7 @@ const userSchema = new Schema(
     suspendedAt: { type: Date, default: null }, // set by an Admin (K07): the account cannot sign in or use the API until reactivated
     suspendReason: { type: String, default: "", maxlength: 300 },
     accountRemovedAt: { type: Date, default: null }, // a Tutor's account removed by an Admin: suspended, content down, may be appealed (lib/accounts.js)
+    suspendedBefore: { at: { type: Date, default: null }, reason: { type: String, default: "" } }, // a suspension already in force at the removal; it returns with the account
     warningSuspended: { type: Boolean, default: false }, // suspended automatically at the 4th active warning (Checkers)
     // Staff records: the Admin adds, removes and manages the Content Checkers (owner's decision, 2026-12-13)
     staffRemovedAt: { type: Date, default: null }, // removed from staff: the account is also suspended until restored
@@ -108,6 +109,7 @@ const contentSchema = new Schema(
     publishedAt: { type: Date, default: null },
     status: { type: String, enum: CONTENT_STATUSES, default: "Draft", index: true },
     submittedAt: { type: Date, default: null },
+    preparingSince: { type: Date, default: null }, // its subtitles are being made; the Admin sees it after that (lib/preparation.js)
     checkerId: { type: Schema.Types.ObjectId, ref: "User", default: null, index: true },
     recommendation: { type: String, enum: ["Approve", "Reject", null], default: null },
     checkerComments: { type: String, default: null },
@@ -308,6 +310,7 @@ const captionSchema = new Schema(
     sourceLanguage: { type: String, required: true },
     cues: { type: [Schema.Types.Mixed], default: [] }, // empty while no attempt has succeeded
     failures: { type: Number, default: 0 },
+    repairs: { type: Number, default: 0 }, // tries to replace lines with broken words
     failedAt: { type: Date, default: null },
   },
   { timestamps: true },
@@ -336,6 +339,8 @@ const subtitleJobSchema = new Schema(
     detectedLanguage: { type: String, default: null },
     cues: { type: Number, default: 0 },
     resultUploadId: { type: Schema.Types.ObjectId, default: null },
+    auto: { type: Boolean, default: false }, // started by the platform for published content without subtitles (2026-12-28)
+    final: { type: Boolean, default: false }, // failed for a reason that trying again cannot change, such as no speech
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },
   },

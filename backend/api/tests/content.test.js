@@ -132,6 +132,32 @@ describe("review workflow (M3-FE-2…5, D3)", () => {
     expect((await Notification.find({ userId: tutor._id })).map((n) => n.title)).toEqual(expect.arrayContaining([expect.stringMatching(/published/), expect.stringMatching(/now with a Content Checker/)]));
   });
 
+  it("tells each person what happened, with a link they can open, and the quick check notices it (M9-FE-3)", async () => {
+    const w = await world();
+    const pulse = async (who) => (await who.get("/notifications/pulse").expect(200)).body.data;
+    const newest = async (who) => (await who.get("/notifications").expect(200)).body.data.items[0];
+    const before = await pulse(w.admin);
+    const visitorBefore = await pulse(w.student);
+    expect(await pulse(w.admin)).toEqual(before); // nothing happened: the same answer
+    expect(visitorBefore.work).toBeNull(); // review work is not a student's business
+
+    const sub = await submit(w);
+    const seen = await pulse(w.admin);
+    expect(seen).toMatchObject({ unread: before.unread + 1, catalog: before.catalog });
+    expect(seen.latest).not.toBe(before.latest);
+    expect(seen.work).not.toBe(before.work);
+    expect(await newest(w.admin)).toMatchObject({ href: "/admin/approvals", body: expect.stringMatching(/^Video, from /) });
+    expect((await pulse(w.student)).catalog).toBe(visitorBefore.catalog); // not public yet
+
+    await w.admin.post(`/reviews/${sub.id}/assign`, { checkerId: w.checker.id }).expect(200);
+    expect(await newest(w.checker)).toMatchObject({ href: `/checker/review/${sub.id}` });
+    await w.checker.post(`/reviews/${sub.id}/recommendation`, { recommendation: "Approve", comments: "Accurate and clear throughout." }).expect(200);
+    await w.admin.post(`/reviews/${sub.id}/decision`, { decision: "Publish" }).expect(200);
+    expect((await pulse(w.student)).catalog).not.toBe(visitorBefore.catalog);
+    expect(await newest(w.tutor)).toMatchObject({ title: expect.stringMatching(/was published/), href: `/videos/${sub.id}` });
+    expect(await newest(w.checker)).toMatchObject({ title: expect.stringMatching(/was published/), body: "You recommended approval.", href: "/checker/history" });
+  });
+
   it("returns content after a Reject recommendation with a note", async () => {
     const w = await world();
     const sub = await submit(w);

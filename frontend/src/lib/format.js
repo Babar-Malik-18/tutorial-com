@@ -47,6 +47,9 @@ export function pluralize(n, word, plural = `${word}s`) {
   return `${n} ${n === 1 ? word : plural}`;
 }
 
+/** A shortened count with its word: "1 view", "1.2K views". */
+export const countOf = (n, word) => `${formatCount(n ?? 0)} ${n === 1 ? word : `${word}s`}`;
+
 const relativeFormatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
 const RELATIVE_STEPS = [
   ["year", 365 * 24 * 3600],

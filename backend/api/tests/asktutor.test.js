@@ -1,11 +1,15 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { ApiError } from "../src/lib/errors.js";
 import { LIMITATION_MESSAGE, createAiTutor } from "../src/lib/ai.js";
+import { createCaptionService } from "../src/lib/captions.js";
+import { inLanguage } from "../src/lib/replyLanguage.js";
+import { createStorage } from "../src/lib/storage.js";
+import { brokenWords } from "../src/lib/translate.js";
 import { hashPassword } from "../src/lib/security.js";
 import { Caption, CaptionBudget, ChatMessage, Content, Enrollment, User } from "../src/models/index.js";
 import { TEST_UPLOAD_DIR, fill } from "./helpers.js";
@@ -85,14 +89,45 @@ describe("AskTutor (M6-FE-1…9)", () => {
     expect(sent.system).toMatch(/A closure keeps its variables alive/); // the transcript around the current moment
     expect(sent.system).not.toMatch(/This line is far away/); // outside ±30 s
     expect(sent.system).toMatch(/Reply in Urdu, the language the student chose/);
-    expect(sent.messages.at(-1).content).toMatch(/About this phrase from the lesson: "keeps its variables alive"/);
+    expect(sent.messages.at(-1).content).toContain('"keeps its variables alive"');
+    expect(sent.system).toContain("<selected_line>A closure keeps its variables alive</selected_line>"); // the Tutor's text stays out of the student's turn
     expect(JSON.stringify(sent)).not.toMatch(/Secret-Name|ann@example\.com/); // no personal data leaves the server (NFR-16)
 
     await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "And a second question?" }).expect(201);
-    expect(calls[1].messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]); // earlier turns are remembered
+    expect(calls.at(-1).messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]); // earlier turns are remembered
     const history = (await w.ann.get(`/asktutor/history?lessonId=${id}`).expect(200)).body.data.items;
     expect(history).toHaveLength(4);
     expect((await w.bob.get(`/asktutor/history?lessonId=${id}`).expect(200)).body.data.items).toEqual([]); // private to each student
+  });
+
+  it("asks once more when the answer is not in the chosen language, unless the student asked for another", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const english = "A closure is a function that remembers the variables around it.";
+    const urdu = "کلوژر ایک ایسا فنکشن ہے جو اپنے اردگرد کے ویری ایبلز کو یاد رکھتا ہے۔";
+    const answers = [english, urdu, english, english];
+    fake = async (input) => {
+      calls.push(input);
+      return answers.shift();
+    };
+    const ask = async (body) => (await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, ...body }).expect(201)).body.data.items;
+    const [asked, replied] = await ask({ question: "What is a closure?", language: "ur" });
+    expect(replied.text).toBe(urdu);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].messages.at(-1).content).toMatch(/Write the whole reply in Urdu/);
+    expect(asked.text).toBe("What is a closure?"); // the note to the model is not part of the conversation
+    expect((await ask({ question: "Tell me in English", language: "ur" }))[1].text).toBe(english);
+    expect(calls).toHaveLength(3);
+    expect((await ask({ question: "What is a closure?", language: "en" }))[1].text).toBe(english);
+    expect(calls).toHaveLength(4);
+  });
+
+  it("knows which language prose is written in, whatever the code in it", () => {
+    const code = "```js\nconst numbers = [1, 2, 3]; // a long comment in English about the numbers\n```";
+    expect(inLanguage(`کلوژر ایک ایسا فنکشن ہے جو variables یاد رکھتا ہے۔ ${code}`, "ur")).toBe(true);
+    expect(inLanguage("Closure aik aisa function hota hai jo variables yaad rakhta hai.", "ur")).toBe(false);
+    expect(inLanguage("数组（Array）是一种把多个值存放在一个变量里的数据结构。", "zh")).toBe(true);
+    expect(inLanguage("کلوژر ایک ایسا فنکشن ہے جو اپنے ویری ایبلز یاد رکھتا ہے۔", "en")).toBe(false);
   });
 
   it("validates questions and languages, and follows the lesson's access rule", async () => {
@@ -137,6 +172,15 @@ describe("AskTutor (M6-FE-1…9)", () => {
     for (let i = 0; i < 4; i += 1) await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: `Q${i}` }).expect(201);
     expect((await w.ann.post("/asktutor/messages", { courseId: id, lessonId: id, question: "One too many" }).expect(429)).body.error.code).toBe("RATE_LIMITED");
     await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Bob is separate" }).expect(201);
+    // A second try for the language counts too: with the limit reached, the first answer is returned as it is.
+    fake = async (input) => {
+      calls.push(input);
+      return "An answer in English although Urdu was chosen by the student.";
+    };
+    const before = calls.length;
+    await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Q", language: "ur" }).expect(201); // two calls: 3 of 4 used
+    await w.bob.post("/asktutor/messages", { courseId: id, lessonId: id, question: "Q", language: "ur" }).expect(201); // the last one
+    expect(calls.length - before).toBe(3);
   });
 
   it("without an AI key the service says it is not set up", async () => {
@@ -147,6 +191,61 @@ describe("AskTutor (M6-FE-1…9)", () => {
     const solo = await signIn("solo@example.com", bare);
     expect((await solo.get("/asktutor/status").expect(200)).body.data.available).toBe(false);
     expect((await solo.post("/asktutor/messages", { courseId: "a".repeat(24), lessonId: "a".repeat(24), question: "Hello?" }).expect(503)).body.error.code).toBe("AI_UNAVAILABLE");
+  });
+});
+
+describe("Gemini adapter (SI-04, D9)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const answer = (text) => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] });
+  const refuse = (status, code) => Response.json({ error: { status: code } }, { status });
+  /** Answers with `replies` in turn, and records which model was asked. */
+  const service = (replies, over = {}) => {
+    const asked = [];
+    vi.stubGlobal("fetch", async (url) => {
+      asked.push(/models\/([^:]+):/.exec(url)[1]);
+      return replies.shift();
+    });
+    return { asked, ask: () => createAiTutor(config({ GEMINI_API_KEY: "k", ...over })).answer({ system: "s", messages: [{ role: "user", content: "q" }] }) };
+  };
+
+  it("asks another model when the first is overloaded, and the first once more at the end", async () => {
+    const busy = service([refuse(503, "UNAVAILABLE"), answer("from the second")]);
+    await expect(busy.ask()).resolves.toBe("from the second");
+    expect(busy.asked).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+
+    const all = service([refuse(503), refuse(429), refuse(404), refuse(503)]);
+    await expect(all.ask()).rejects.toMatchObject({ code: "AI_LIMITATION", providerStatus: 503 });
+    expect(all.asked).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]);
+  });
+
+  it("asks the next model as well when the first one hangs, and gives up at the time limit", async () => {
+    const asked = [];
+    let answers = true;
+    vi.stubGlobal("fetch", (url, { signal }) => {
+      asked.push(/models\/([^:]+):/.exec(url)[1]);
+      if (answers && asked.length === 2) return Promise.resolve(answer("from the second"));
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+    });
+    const tutor = createAiTutor(config({ GEMINI_API_KEY: "k", AI_TIMEOUT_MS: "500" }));
+    const ask = () => tutor.answer({ system: "s", messages: [{ role: "user", content: "q" }] });
+    await expect(ask()).resolves.toBe("from the second");
+    expect(asked).toEqual(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
+    answers = false;
+    asked.length = 0;
+    await expect(ask()).rejects.toMatchObject({ code: "AI_LIMITATION", providerStatus: 504 }); // captions pause instead of blaming the lesson
+    expect(asked).toHaveLength(4);
+  });
+
+  it("does not repeat a wrong key or a blocked answer, and works without fallbacks", async () => {
+    const wrongKey = service([refuse(403, "PERMISSION_DENIED")]);
+    await expect(wrongKey.ask()).rejects.toMatchObject({ providerStatus: 403 });
+    expect(wrongKey.asked).toHaveLength(1);
+    const blocked = service([Response.json({ promptFeedback: { blockReason: "SAFETY" } })]);
+    await expect(blocked.ask()).rejects.toMatchObject({ code: "AI_LIMITATION", providerStatus: null });
+    expect(blocked.asked).toHaveLength(1);
+    const alone = service([refuse(503), answer("second try")], { GEMINI_FALLBACK_MODELS: "none" });
+    await expect(alone.ask()).resolves.toBe("second try");
+    expect(alone.asked).toEqual(["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
   });
 });
 
@@ -319,7 +418,7 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     };
     expect((await w.ann.get(`/captions/${id}?language=hi`).expect(502)).body.error.code).toBe("AI_LIMITATION");
     await w.bob.get(`/captions/${id}?language=hi`).expect(502);
-    expect(asked).toBe(1); // a track that just failed is not sent to the AI service again straight away
+    expect(asked).toBe(2); // tried twice; a track that just failed is not sent to the AI service again straight away
   });
 
   it("only reports what is ready when asked for saved captions", async () => {
@@ -330,6 +429,50 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     expect(calls).toHaveLength(0);
     await w.ann.get(`/captions/${id}?language=ur`).expect(200);
     expect((await w.bob.get(`/captions/${id}?language=ur&saved=1`).expect(200)).body.data.cues).toHaveLength(2);
+  });
+
+  it("asks again for lines with words in two alphabets, also in captions that are already saved", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const good = { "A closure keeps its variables alive": "یہ closure ہے", "This line is far away": "یہ لائن دور ہے" };
+    let broken = true;
+    fake = async (input) => {
+      calls.push(input);
+      const lines = JSON.parse(input.messages[0].content);
+      const first = broken && lines.length === 2;
+      return JSON.stringify(lines.map((line, i) => (first && i === 0 ? "یہ پrogram ہے" : (good[line] ?? line))));
+    };
+    const cues = (await w.ann.get(`/captions/${id}?language=ur`).expect(200)).body.data.cues;
+    expect(cues.map((c) => c.text)).toEqual(Object.values(good));
+    expect(calls).toHaveLength(2);
+    expect(JSON.parse(calls[1].messages[0].content)).toEqual(["A closure keeps its variables alive"]); // only the broken line
+
+    broken = false;
+    await Caption.updateOne({ contentId: id, language: "ur" }, { $set: { "cues.1.text": "اگਲے لائن" } }); // saved before the check existed
+    await app.locals.captions.fill();
+    const after = await Caption.findOne({ contentId: id, language: "ur" });
+    expect(after.cues.map((c) => c.text)).toEqual(Object.values(good));
+    expect(after.repairs).toBe(1);
+  });
+
+  it("asks once more when a line is missing from the translation", async () => {
+    const w = await world();
+    const id = await videoWithSubtitles(w);
+    const good = echo("HI: ");
+    fake = async (input) => (calls.length ? good(input) : (calls.push(input), JSON.stringify(["both lines joined"])));
+    const { cues } = (await w.ann.get(`/captions/${id}?language=hi`).expect(200)).body.data;
+    expect(cues).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+    expect(calls[1].system).toMatch(/return exactly 2 strings/);
+  });
+
+  it("tells broken words from normal ones", () => {
+    expect(brokenWords("PHP میں for لوپ، $x === 5", "ur")).toEqual([]);
+    expect(brokenWords("پrograms اور اگਲے", "ur")).toHaveLength(2);
+    expect(brokenWords("इस loop में list है।", "hi")).toEqual([]);
+    expect(brokenWords("使用Python编写代码", "zh")).toEqual([]);
+    expect(brokenWords("使用пример", "zh")).toHaveLength(1);
+    expect(brokenWords("Any text", "en")).toEqual([]);
   });
 
   it("goes on after one bad track, but stops when the AI service itself refuses", async () => {
@@ -356,6 +499,25 @@ describe("automatic captions (owner's request, 2026-12-28)", () => {
     fake = async () => "not json";
     await app.locals.captions.fill();
     expect(new Set((await Caption.find()).map((c) => String(c.contentId))).size).toBe(3); // nothing works: it stops instead of trying all five videos
+  });
+
+  it("goes on by itself after the AI service was busy, with Urdu for every lesson first", async () => {
+    const w = await world();
+    await videoWithSubtitles(w);
+    await videoWithSubtitles(w);
+    const good = echo("T: ");
+    const order = [];
+    let refuse = 2;
+    const generate = async (input) => {
+      if (refuse-- > 0) throw Object.assign(new ApiError(502, "AI_LIMITATION", LIMITATION_MESSAGE), { providerStatus: 503 });
+      order.push(/into (\w+)/.exec(input.system)[1]);
+      return good(input);
+    };
+    const service = createCaptionService({ config: config(), storage: createStorage(config()), aiTutor: { configured: true, generate }, logger: { error: () => {} }, pausesMs: [30, 60], paceMs: 0 });
+    await service.fill();
+    expect(await Caption.countDocuments()).toBe(0);
+    await expect.poll(() => Caption.countDocuments(), { timeout: 5000 }).toBe(8);
+    expect(order.slice(0, 2)).toEqual(["Urdu", "Urdu"]);
   });
 
   it("keeps to the platform's and the viewer's daily limits", async () => {

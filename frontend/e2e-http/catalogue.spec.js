@@ -53,7 +53,16 @@ test.describe("the catalog comes from the real API (M8, M5-FE-1)", () => {
     await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toHaveCount(0);
     await page.goto("/explore?q=zzzznothing");
-    await expect(page.getByText("No courses match your search")).toBeVisible();
+    await expect(page.getByText("No results match your search")).toBeVisible();
+    await page.goto("/explore?q=catalg%20advnced"); // misspelt
+    await expect(page.getByText(/the spelling was corrected/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
+    await page.goto("/explore?q=catalog&duration=long"); // the test lessons are seconds long
+    await expect(page.getByText("Nothing found for “catalog”")).toBeVisible();
+    await page.goto("/explore?q=catalog&uploaded=hour");
+    await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toBeVisible();
+    await page.goto(`/explore?q=${"x".repeat(150)}`);
+    await expect(page.getByText("No results match your search")).toBeVisible();
     await page.goto("/explore?category=python");
     await expect(page.getByRole("link", { name: "Catalog Python Basics" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Catalog Advanced Java" })).toHaveCount(0);

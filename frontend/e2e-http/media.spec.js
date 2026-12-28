@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { signIn, signOut, watchErrors } from "../e2e/helpers";
 import { apiAs, approve, courseBody, publishContent, realWebm } from "./support";
@@ -76,9 +77,19 @@ test("a Tutor uploads a video and subtitles in the wizard; learners watch that f
   await expect(transcript.getByText("पाठ में स्वागत है")).toBeVisible();
   await expect(page.getByTestId("subtitle")).toHaveText(/पाठ में स्वागत है/);
   await expect(transcript.locator('[aria-current="true"]')).toHaveCount(1);
-  // One that can't be made right now says so.
-  await page.getByLabel("Subtitles").selectOption("bn");
-  await expect(page.getByText("These captions could not be made right now.")).toBeVisible();
+  // The transcript can be downloaded in any language, also one the Tutor did not provide (owner's request, 2026-12-28).
+  await page.getByRole("button", { name: "Download the transcript" }).click();
+  const [hindi] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download in हिन्दी (Hindi)" }).click()]);
+  expect(hindi.suggestedFilename()).toMatch(/-transcript-hi\.txt$/);
+  expect(await readFile(await hindi.path(), "utf8")).toContain("[0:00] पाठ में स्वागत है");
+  // One that can't be made right now says so and shows the reviewed subtitles; choosing it again asks again.
+  for (let n = 0; n < 2; n += 1) {
+    const [asked] = await Promise.all([page.waitForResponse((r) => /captions\/.*language=bn/.test(r.url()) && !r.url().includes("saved=1")), page.getByLabel("Subtitles").selectOption("bn")]);
+    expect(asked.status()).toBe(503);
+    await expect(page.getByText("বাংলা (Bengali) captions are not ready yet, so English is shown.")).toBeVisible();
+    await expect(transcript.getByText("This line was typed by the tutor")).toBeVisible();
+    await expect(page.getByLabel("Subtitles")).toHaveValue("en");
+  }
   // The home page lists it with its thumbnail, served publicly (a signed-out visitor sees it too).
   const guest = await browser.newPage();
   await guest.goto("/");
@@ -105,7 +116,7 @@ test("a course lesson plays after enrollment, and a stranger cannot stream it", 
   await page.goto(`/courses/${courseId}/learn/${lessons[1].id}`);
   await loaded(page);
   await expect(page.locator("video")).toHaveAttribute("src", new RegExp(lessons[1].videoId));
-  await expect(page.getByText("The Tutor has not uploaded subtitles for this video.")).toBeVisible();
+  await expect(page.getByText("This video has no subtitles yet.")).toBeVisible();
   // No AI key on the test server: AskTutor says so instead of inventing an answer (M6).
   await page.getByRole("tab", { name: "AskTutor" }).click();
   await expect(page.getByText(/AskTutor is not set up on this server yet/)).toBeVisible();

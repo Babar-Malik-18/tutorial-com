@@ -5,6 +5,18 @@
 export const APPEAL_WINDOW = 30 * 24 * 60 * 60 * 1000;
 export const MAX_APPEALS = 2;
 
+/**
+ * When content an Admin removed is deleted for good (owner's request, 2026-12-28), or null while an appeal waits: when the time
+ * for the first appeal ends, or 30 days after the last one was rejected. After a rejected first appeal the Tutor waits 30 days
+ * and then has 30 days to send the second.
+ */
+export function deletionDate(removedAt, appeals) {
+  if (appeals.some((a) => a.status === "Pending")) return null;
+  const last = appeals.at(-1);
+  const from = last ? last.decidedAt : removedAt;
+  return new Date(from.getTime() + APPEAL_WINDOW * (last && appeals.length < MAX_APPEALS ? 2 : 1));
+}
+
 /** Whether an appeal of this removal may be sent now, and if not, why and from when. `appeals`: those of this removal, oldest first. */
 export function nextAppeal(removedAt, appeals) {
   if (appeals.some((a) => a.status === "Pending")) return { canAppeal: false, why: "Your appeal is waiting for a decision.", nextAppealAt: null };

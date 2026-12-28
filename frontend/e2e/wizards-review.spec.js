@@ -256,7 +256,19 @@ test.describe("review workflow: Tutor, Admin, Checker (M3-FE-2 to M3-FE-5)", () 
     await page.getByRole("button", { name: "Remove", exact: true }).click();
     await expect(page.getByText(/was removed and the Tutor was notified/)).toBeVisible();
     await page.getByRole("tab", { name: /Removed/ }).click();
-    await expect(page.getByRole("row", { name: new RegExp(title) })).toBeVisible();
+    const row = page.getByRole("row", { name: new RegExp(title) });
+    await expect(row).toContainText(/Deletes on \d/);
+
+    // The Admin deletes it for good (owner's request, 2026-12-28); Cancel keeps it.
+    const dialog = page.getByRole("dialog", { name: "Delete for good" });
+    await row.getByRole("button", { name: `Delete ${title} for good` }).click();
+    await expect(dialog).toContainText("can't be undone");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(row).toBeVisible();
+    await row.getByRole("button", { name: `Delete ${title} for good` }).click();
+    await dialog.getByRole("button", { name: "Delete for good" }).click();
+    await expect(page.getByText(`“${title}” was deleted for good.`)).toBeVisible();
+    await expect(row).toHaveCount(0);
   });
 
   test("a Checker cannot open a submission assigned to someone else", async ({ page }) => {
