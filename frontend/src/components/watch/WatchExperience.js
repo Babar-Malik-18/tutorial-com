@@ -324,7 +324,7 @@ function Transcript({ cues, dir, lang, time, onSeek, onAsk, onDownload }) {
           <Download className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words with the mouse, or use “Ask”, to ask AskTutor.</p>
+      <p className="shrink-0 px-3 pt-2 text-caption-md text-muted">Click a line to jump to it. Select words, or use “Ask”, to ask AskTutor.</p>
       {q && shown.length === 0 && <p className="px-3 py-4 text-body-md text-muted">No line contains “{query.trim()}”.</p>}
       <ol ref={listRef} onMouseUp={readSelection} onKeyUp={readSelection} dir={dir} lang={lang} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {shown.map((cue) => {
