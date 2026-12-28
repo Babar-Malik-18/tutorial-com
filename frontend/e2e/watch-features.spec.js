@@ -36,6 +36,8 @@ test("chapters, shortcuts, follow, comment likes, autoplay setting, mini player,
   await page.getByRole("button", { name: "Player settings" }).click();
   const settings = page.getByRole("dialog", { name: "Player settings" });
   await expect(settings.getByRole("button", { name: /Keyboard shortcuts/ })).toBeVisible();
+  await expect(settings.getByRole("button", { name: /Subtitles\/CC/ })).toHaveCount(1);
+  await expect(settings.getByRole("button", { name: /Second subtitles/ })).toHaveCount(0); // one subtitle language at a time (owner's decision, 2026-12-28)
   await settings.getByRole("button", { name: /Playback speed/ }).click();
   await settings.getByRole("button", { name: "1.5x" }).click();
   await expect(settings.getByRole("button", { name: /Playback speed.*1\.5x/ })).toBeVisible();
