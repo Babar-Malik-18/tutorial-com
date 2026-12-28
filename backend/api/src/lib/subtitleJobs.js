@@ -60,7 +60,7 @@ export function createSubtitleWorker({ storage, languageService, logger = consol
     const video = await Upload.findOne({ _id: job.videoUploadId, ownerId: job.ownerId, kind: "video" });
     if (!video) throw userError("The video file is no longer available.");
     await awake();
-    const result = await languageService.transcribe(storage.read(video.storageKey), video.sizeBytes, job.language);
+    const result = await languageService.transcribe(storage.read(video.storageKey), video.sizeBytes, job.language, job.auto ? { maxSeconds: AUTO_MAX_SEC } : {});
     const language = result?.language;
     if (!SPOKEN_LANGUAGES.includes(language)) {
       throw userError("The speech seems to be in a language Tutorial.com doesn't make subtitles for. Choose the spoken language and try again.");
@@ -92,7 +92,7 @@ export function createSubtitleWorker({ storage, languageService, logger = consol
         } catch (error) {
           const message =
             error.userMessage ??
-            (error.status === 429 ? "The language service is busy. Try again in a few minutes." : error.status === 422 ? "The audio in this video could not be read." : "Automatic subtitles failed. Try again later.");
+            (error.status === 429 ? "The language service is busy. Try again in a few minutes." : error.code === "TOO_LONG" ? "This video is too long for automatic subtitles." : error.status === 422 ? "The audio in this video could not be read." : "Automatic subtitles failed. Try again later.");
           if (!error.userMessage) logger.error?.(`Subtitle job failed: ${String(error.code ?? error.status ?? "error").replace(/[^A-Za-z0-9_.-]/g, "")}`);
           await SubtitleJob.updateOne({ _id: job._id }, { status: "failed", error: message, final: Boolean(error.userMessage) || error.status === 422, finishedAt: new Date() });
         }
@@ -115,7 +115,7 @@ export function createSubtitleWorker({ storage, languageService, logger = consol
           await attach(upload, videoUploadId); // made before, for example for the version this edit replaced
           continue;
         }
-        if ((item.durationSec ?? 0) > AUTO_MAX_SEC) continue;
+        if ((item.durationSec ?? 0) > AUTO_MAX_SEC) continue; // the browser's figure, to save a job; the service checks the real length
         if (await SubtitleJob.exists({ videoUploadId, $or: [{ status: { $in: ["queued", "running"] } }, { status: "failed", final: true }] })) continue;
         if ((await SubtitleJob.countDocuments({ videoUploadId, auto: true, status: "failed" })) >= AUTO_TRIES) continue;
         await SubtitleJob.create({ ownerId: content.ownerId, videoUploadId, language: null, auto: true });

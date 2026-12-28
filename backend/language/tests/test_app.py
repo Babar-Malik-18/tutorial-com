@@ -1,7 +1,7 @@
 import pytest
 
 from app import create_app
-from transcriber import Word, chunk_words
+from transcriber import TooLong, Word, chunk_words
 
 KEY = "k" * 24
 
@@ -12,10 +12,10 @@ class FakeTranscriber:
     def __init__(self):
         self.calls = []
 
-    def transcribe(self, path, language=None):
+    def transcribe(self, path, language=None, max_seconds=None):
         with open(path, "rb") as handle:
             size = len(handle.read())
-        self.calls.append((size, language))
+        self.calls.append((size, language, max_seconds))
         return {"language": language or "en", "probability": 0.99, "duration": 2.0, "cues": [{"start": 0.0, "end": 1.5, "text": "Hello world"}]}
 
 
@@ -48,7 +48,7 @@ def test_transcribe_returns_cues(client, fake):
     response = client.post("/v1/transcribe?language=ur", data=b"\x00" * 1000, headers={"X-Service-Key": KEY})
     assert response.status_code == 200
     assert response.get_json()["data"]["cues"][0]["text"] == "Hello world"
-    assert fake.calls == [(1000, "ur")]
+    assert fake.calls == [(1000, "ur", None)]
 
 
 def test_rejects_bad_input(client):
@@ -58,8 +58,23 @@ def test_rejects_bad_input(client):
     assert client.post("/v1/transcribe", data=b"x" * (1024 * 1024 + 1), headers=headers).status_code == 413
 
 
+def test_a_length_limit_is_checked_on_the_audio_itself(client, fake):
+    headers = {"X-Service-Key": KEY}
+    assert client.post("/v1/transcribe?maxSeconds=1800", data=b"x", headers=headers).status_code == 200
+    assert fake.calls == [(1, None, 1800)]
+    for wrong in ("0", "-5", "1.5", "abc", "999999"):
+        assert client.post(f"/v1/transcribe?maxSeconds={wrong}", data=b"x", headers=headers).status_code == 400
+
+    def too_long(path, language=None, max_seconds=None):
+        raise TooLong("longer")
+
+    fake.transcribe = too_long
+    response = client.post("/v1/transcribe?maxSeconds=1800", data=b"x", headers=headers)
+    assert response.status_code == 422 and response.get_json()["error"]["code"] == "TOO_LONG"
+
+
 def test_unreadable_audio_is_a_clear_error(fake):
-    def broken(path, language=None):
+    def broken(path, language=None, max_seconds=None):
         raise ValueError("decode failed")
 
     fake.transcribe = broken

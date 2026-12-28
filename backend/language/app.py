@@ -6,6 +6,7 @@ browsers: every request must carry the shared key in `X-Service-Key`, and it sho
 Endpoints:
   GET  /health                     liveness, plus whether the model is loaded
   POST /v1/transcribe?language=xx  raw video bytes in the body; returns { language, probability, duration, cues }
+                                   optional maxSeconds=n: audio longer than n seconds is refused (422 TOO_LONG)
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import threading
 
 from flask import Flask, jsonify, request
 
-from transcriber import SUPPORTED, WhisperTranscriber
+from transcriber import SUPPORTED, TooLong, WhisperTranscriber
 
 CHUNK = 1024 * 1024
 log = logging.getLogger("language")
@@ -63,6 +64,9 @@ def create_app(transcriber=None, settings: dict | None = None) -> Flask:
         language = request.args.get("language") or None
         if language and language not in SUPPORTED:
             return error(400, "VALIDATION_ERROR", f"Unsupported language. Use one of: {', '.join(SUPPORTED)}.")
+        limit = request.args.get("maxSeconds")
+        if limit is not None and not (limit.isascii() and limit.isdigit() and 0 < int(limit) <= 86_400):
+            return error(400, "VALIDATION_ERROR", "maxSeconds must be a whole number of seconds, up to one day.")
         if request.content_length is not None and request.content_length > max_bytes:
             return error(413, "FILE_TOO_LARGE", "That file is larger than the allowed size.")
         if not busy.acquire(blocking=False):
@@ -83,7 +87,9 @@ def create_app(transcriber=None, settings: dict | None = None) -> Flask:
             if total == 0:
                 return error(400, "VALIDATION_ERROR", "Send the video file in the request body.")
             try:
-                result = transcriber.transcribe(path, language)
+                result = transcriber.transcribe(path, language, int(limit) if limit else None)
+            except TooLong:
+                return error(422, "TOO_LONG", "The audio in this file is longer than allowed.")
             except Exception:  # undecodable media and model errors; details stay in the service log
                 log.exception("Transcription failed")
                 return error(422, "UNPROCESSABLE", "The audio in this file could not be read.")
