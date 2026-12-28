@@ -616,7 +616,7 @@ export const review = {
     if (_replaced) writeKey(REVIEW_KEY, remaining);
     writeKey(CREATED_KEY, [record, ...created.filter((s) => s.id !== record.id)]);
     if (submit) {
-      notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, href: "/studio" });
+      notify(tutorUserId(tutorId), { category: "content", title: `“${record.title}” was submitted for review`, body: "You will be told as soon as there is a decision.", href: "/studio/content" });
       notify(adminIds(), { category: "content", title: minorEdit ? `Minor edit waiting for your decision: ${record.title}` : original ? `Edit awaiting forwarding: ${record.title}` : `New submission awaiting forwarding: ${record.title}`, href: "/admin/approvals" });
     }
     return record;
@@ -671,7 +671,7 @@ export const review = {
     if (!contentCheckers.some((c) => c.id === checkerId)) throw new ApiError("VALIDATION_ERROR", "Choose a Content Checker.");
     governance.team.ensureRoom(checkerId, current);
     patchSubmission(submissionId, { status: "WithChecker", checkerId, assignedAt: new Date().toISOString(), reviewedLessons: [] });
-    notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio" });
+    notify(tutorUserId(current.tutorId), { category: "content", title: `“${current.title}” is now with a Content Checker`, href: "/studio/content" });
     notify(checkerId, { category: "content", title: `New content assigned to you: ${current.title}`, href: `/checker/review/${submissionId}` });
   },
   /** The assigned Checker ticks a course lesson as reviewed, or unticks it (owner's request, 2026-12-15). */
@@ -740,6 +740,9 @@ export const review = {
     if (input.decision !== "Reassign" && current.status === "WithChecker" && current.checkerId) {
       notify(current.checkerId, { category: "content", title: `Review no longer needed: ${current.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
     }
+    if (input.decision !== "Reassign" && current.status === "AwaitingAdmin" && current.checkerId && current.recommendation) {
+      notify(current.checkerId, { category: "content", title: `“${current.title}” was ${input.decision === "Publish" ? "published" : "returned to the Tutor"}`, body: `You recommended ${current.recommendation === "Approve" ? "approval" : "rejection"}.`, href: "/checker/history" });
+    }
     const tutorUser = tutorUserId(current.tutorId);
     const original = input.decision === "Publish" && current.revisionOf ? review.getSubmission(current.revisionOf) : null;
     // An edit is never published on its own: without its live original it can only be returned.
@@ -753,13 +756,13 @@ export const review = {
     }
     if (input.decision === "Publish") {
       patchSubmission(submissionId, { status: "Published", urgent: false, adminNote: input.note?.trim() || null, decidedAt, directDecision });
-      notify(tutorUser, { category: "content", title: `“${current.title}” was published`, href: "/studio" });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was published`, body: "It is live now, and learners can find it.", href: "/studio/content" });
     }
     if (input.decision === "Return") {
       // Declined: the Admin's message, or else the Checker's remarks, is sent to the Tutor.
       const message = input.note?.trim() || (current.status === "AwaitingAdmin" ? current.checkerComments : "") || "";
       patchSubmission(submissionId, { status: "Rejected", urgent: false, reviewedLessons: [], adminNote: message, decidedAt, directDecision });
-      notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio" });
+      notify(tutorUser, { category: "content", title: `“${current.title}” was declined`, body: message, href: "/studio/content" });
     }
     if (input.decision === "Reassign") {
       patchSubmission(submissionId, { status: "WithChecker", checkerId: input.checkerId, assignedAt: decidedAt, reviewedLessons: [], recommendation: null, checkerComments: null, reviewedAt: null });

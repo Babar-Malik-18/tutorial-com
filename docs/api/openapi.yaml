@@ -125,6 +125,8 @@ paths:
     get: { tags: [Profile], summary: Own account activity (M2-FE-7), parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /notifications:
     get: { tags: [Profile], summary: Own notifications, parameters: [{ $ref: "#/components/parameters/page" }, { $ref: "#/components/parameters/limit" }], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /notifications/pulse:
+    get: { tags: [Profile], summary: "Has anything changed? The newest notification's id, the unread count, and opaque marks for the public catalog and (Tutor, Checker, Admin) content under review", responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /notifications/read-all:
     post: { tags: [Profile], summary: Mark all read, responses: { "200": { $ref: "#/components/responses/Ok" } } }
   /notifications/{id}/read:

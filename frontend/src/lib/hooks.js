@@ -114,6 +114,17 @@ export function useEnrolledCourses(userId) {
     .filter((row) => row.course);
 }
 
+/** True while the enrolled courses are still on their way, so "you have no courses" is never shown too early. */
+export function useEnrolledCoursesLoading(userId) {
+  useCatalog();
+  const { enrollments } = useMyLearning(userId);
+  if (!api.catalog.isAsync) return false;
+  return !api.learning.isLoaded(userId) || Object.keys(enrollments).some((id) => api.catalog.courseState(id) === "loading");
+}
+
+/** The id of the user's newest notification. As an effect dependency, it reloads a list that the notification is about. */
+export const useNewestNotice = (userId) => useStoredValue(api.notifications.key(userId), NONE)[0]?.id ?? null;
+
 const PAGE_SIZE = 24;
 const VIDEO_PREVIEW = 12;
 /**
@@ -123,6 +134,7 @@ const VIDEO_PREVIEW = 12;
  */
 export function useCatalogSearch(filters, { type = "", fixtureVideos = NONE } = {}) {
   const asyncMode = api.catalog.isAsync;
+  const published = useCatalog(); // the search runs again when something is published or removed
   const key = JSON.stringify([type, filters]);
   const [pages, setPages] = useState({ key, count: 1 });
   const count = pages.key === key ? pages.count : 1;
@@ -138,7 +150,7 @@ export function useCatalogSearch(filters, { type = "", fixtureVideos = NONE } = 
     return () => {
       current = false;
     };
-  }, [asyncMode, key, count]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [asyncMode, key, count, published.courses, published.videos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sync = useMemo(() => {
     if (asyncMode) return null;

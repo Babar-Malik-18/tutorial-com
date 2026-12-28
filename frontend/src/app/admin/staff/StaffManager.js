@@ -7,6 +7,7 @@ import { WARNING_LIMIT, stageById } from "@/lib/governance";
 import { StaffRequests } from "./StaffRequests";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { formatDate, formatMoney, formatTimeAgo } from "@/lib/format";
 import { passwordIssues } from "@/lib/validation";
 import { Alert, Badge, EmptyState, KpiCard, PageHeader, Skeleton } from "@/components/ui/display";
@@ -92,6 +93,7 @@ function CopyId({ id }) {
  */
 export function StaffManager() {
   const { user } = useSession();
+  const news = useNewestNotice(user.id); // a new notification may be about this list: load it again
   const params = useSearchParams();
   const [staff, setStaff] = useState(null);
   const [loadError, setLoadError] = useState(null);
@@ -125,7 +127,7 @@ export function StaffManager() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, news]);
 
   const rows = useMemo(() => {
     if (!staff) return [];

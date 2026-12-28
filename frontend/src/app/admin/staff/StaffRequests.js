@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Inbox } from "lucide-react";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { REQUEST_KINDS } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, Skeleton } from "@/components/ui/display";
@@ -17,6 +18,7 @@ const TONE = { Pending: "warning", Done: "success", Declined: "neutral" };
  * and then marks the request done, or declines it with a reason.
  */
 export function StaffRequests({ actor, staff, onChanged, onManage }) {
+  const news = useNewestNotice(actor.id); // a new notification may be about this list: load it again
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [replies, setReplies] = useState({});
@@ -32,7 +34,7 @@ export function StaffRequests({ actor, staff, onChanged, onManage }) {
     return () => {
       live = false;
     };
-  }, [actor]);
+  }, [actor, news]);
 
   const decide = async (request, status) => {
     const response = (replies[request.id] ?? "").trim();

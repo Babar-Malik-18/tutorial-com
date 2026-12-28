@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { Router } from "express";
 import express from "express";
 import { z } from "zod";
-import { Activity, Notification, User } from "../models/index.js";
+import { Activity, Content, Notification, User } from "../models/index.js";
 import { ApiError, forbidden } from "../lib/errors.js";
 import { authenticate, requireCsrf } from "../lib/auth.js";
 import { handler, ok, paginate, parse } from "../lib/http.js";
@@ -124,6 +125,39 @@ export function profileRouter({ config }) {
     handler(async (req, res) => {
       const { items, meta } = await paginate(Notification, { userId: req.user._id }, { createdAt: -1 }, req.query, { defaultLimit: 100 });
       ok(res, { items: items.map(notificationOf) }, 200, meta);
+    }),
+  );
+
+  /**
+   * A cheap "has anything changed?" that open tabs ask every few seconds, so a new submission reaches the Admin and a new
+   * publication reaches everyone within seconds without loading every list again. The marks mean nothing by themselves: a
+   * tab only compares them with the ones it had. `work` covers content under review and is for the people who work with it.
+   */
+  router.get(
+    "/notifications/pulse",
+    handler(async (req, res) => {
+      const [latest, unread, [content]] = await Promise.all([
+        Notification.findOne({ userId: req.user._id }).sort({ createdAt: -1, _id: -1 }).select("_id").lean(),
+        Notification.countDocuments({ userId: req.user._id, readAt: null }),
+        Content.aggregate([
+          {
+            $group: {
+              _id: null,
+              live: { $sum: { $cond: [{ $eq: ["$status", "Published"] }, 1, 0] } },
+              all: { $sum: 1 },
+              decided: { $max: "$decidedAt" },
+              removed: { $max: "$removedAt" },
+              submitted: { $max: "$submittedAt" },
+              assigned: { $max: "$assignedAt" },
+              reviewed: { $max: "$reviewedAt" },
+            },
+          },
+        ]),
+      ]);
+      const { live = 0, all = 0, decided = null, removed = null, submitted = null, assigned = null, reviewed = null } = content ?? {};
+      const mark = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 16);
+      const staffOrTutor = ["tutor", "checker", "admin"].some((r) => req.user.roles.includes(r));
+      ok(res, { latest: latest ? String(latest._id) : null, unread, catalog: mark(live, decided, removed), work: staffOrTutor ? mark(all, submitted, assigned, reviewed, decided, removed) : null });
     }),
   );
 

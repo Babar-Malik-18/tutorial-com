@@ -7,13 +7,14 @@ import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
 import { useStoredValue } from "@/lib/hooks";
 import { cn } from "@/lib/cn";
+import { formatTimeAgo } from "@/lib/format";
+import { NoticeIcon, noticeKind } from "@/components/notifications/notice";
 import { Button } from "@/components/ui/Button";
 import { Tabs } from "@/components/ui/interactive";
 import { Badge, Card, EmptyState, PageHeader } from "@/components/ui/display";
 import { Pagination, usePaged } from "@/components/ui/Table";
 
 const NONE = [];
-const LABEL = { content: "Content", account: "Account", course: "Course" };
 const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
 export function NotificationsList() {
@@ -44,14 +45,17 @@ export function NotificationsList() {
             {shown.map((n) => (
               <li key={n.id}>
                 <Card className={cn("flex items-start justify-between gap-3 p-4", !n.readAt && "border-primary/40 bg-primary-soft/40")}>
-                  <div className="min-w-0">
+                  <NoticeIcon category={n.category} />
+                  <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-2">
-                      <Badge>{LABEL[n.category]}</Badge>
-                      <span className={cn("text-body-md text-ink", !n.readAt && "font-semibold")}>{n.title}</span>
+                      <span className={cn("text-body-md break-words text-ink", !n.readAt && "font-semibold")}>{n.title}</span>
+                      <Badge>{noticeKind(n.category).label}</Badge>
                     </p>
-                    {n.body && <p className="mt-1 text-body-md text-body">{n.body}</p>}
+                    {n.body && <p className="mt-1 text-body-md break-words text-body">{n.body}</p>}
                     <p className="mt-1 text-caption-md text-muted">
-                      {when.format(new Date(n.createdAt))}
+                      <time dateTime={n.createdAt} title={when.format(new Date(n.createdAt))}>
+                        {formatTimeAgo(n.createdAt)}
+                      </time>
                       {n.href && (
                         <>
                           {" · "}

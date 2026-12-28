@@ -9,6 +9,7 @@ import { httpLearning } from "./learning";
 import { httpUploads } from "./uploads";
 import { httpAskTutor } from "./asktutor";
 import { cacheKey, clearCache, hydrate, putCache, refresh, request, SESSION_KEY } from "./remote";
+import { pulse } from "./pulse";
 
 /**
  * HTTP adapter: the mock adapter's interface, backed by backend/api (paths under /api/v1). Synchronous reads come from the
@@ -170,6 +171,7 @@ const wired = {
     },
   },
   hydrate,
+  pulse,
   auth: {
     signsInOnVerify: false,
     listDemoUsers: () => [],

@@ -190,7 +190,12 @@ const removeBody = z.object({ reason: z.string().trim().max(REVIEW_COMMENT_MAX).
  */
 const DECIDABLE = ["Submitted", "WithChecker", "AwaitingAdmin"];
 
-/** A Checker who was still reviewing is told that the Admin decided, so they do not keep working on it. */
+/** After a publish, in the background: subtitles for videos that have none, then the other caption languages. */
+function captionsFor(req) {
+  req.app.locals.subtitleWorker?.kickPublished();
+  req.app.locals.captions?.kick();
+}
+
 /**
  * A Checker can take this item only if its weight fits under the limit (owner's decisions, 2026-12-13 and 2026-12-15): a video
  * takes 1, a course one per lesson up to the whole limit. `item` itself is left out of the count when it is being reassigned.
@@ -205,9 +210,24 @@ async function ensureRoom(checker, item) {
   throw new ApiError(409, "CHECKER_FULL", `${busy}. ${what}. Choose another Content Checker, or wait until a review comes back.`, { checkerId: `${busy} (${work.load}/${CHECKER_LIMIT}).` });
 }
 
-async function releaseChecker(c, stage) {
-  if (stage === "WithChecker" && c.checkerId) await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body: "The administrator decided on this content directly.", href: "/checker/queue" });
+/** A Checker who was still reviewing is told to stop, and one who had recommended hears what the Admin decided. */
+async function tellChecker(c, stage, decision) {
+  if (!c.checkerId) return;
+  if (stage === "WithChecker") {
+    const body = decision === "Reassign" ? "The administrator gave this review to another Content Checker." : "The administrator decided on this content directly.";
+    await notify(c.checkerId, { category: "content", title: `Review no longer needed: ${c.title}`, body, href: "/checker/queue" });
+  } else if (stage === "AwaitingAdmin" && c.recommendation && decision !== "Reassign") {
+    await notify(c.checkerId, { category: "content", title: `“${c.title}” was ${decision === "Publish" ? "published" : "returned to the Tutor"}`, body: `You recommended ${c.recommendation === "Approve" ? "approval" : "rejection"}.`, href: "/checker/history" });
+  }
 }
+
+/** One line about an item, so a notification says what it is: "Beginner course, 3 lessons" or "Video". */
+const kindOf = (c) => {
+  if (c.type === "Video") return "Video";
+  const lessons = lessonKeys(c).length;
+  return `${c.level ? `${c.level} course` : "Course"}, ${lessons} ${lessons === 1 ? "lesson" : "lessons"}`;
+};
+const publicHref = (c) => (c.type === "Course" ? `/courses/${c._id}` : `/videos/${c._id}`);
 
 export function contentRouter({ config }) {
   const router = Router();
@@ -319,8 +339,8 @@ export function contentRouter({ config }) {
       throw err;
     }
     if (input.submit) {
-      await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, href: "/studio" });
-      await notify(await adminIds(), { category: "content", title: minor ? `Minor edit waiting for your decision: ${c.title}` : original ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, href: "/admin/approvals" });
+      await notify(req.user._id, { category: "content", title: `“${c.title}” was submitted for review`, body: "You will be told as soon as there is a decision.", href: "/studio/content" });
+      await notify(await adminIds(), { category: "content", title: minor ? `Minor edit waiting for your decision: ${c.title}` : original ? `Edit awaiting forwarding: ${c.title}` : `New submission awaiting forwarding: ${c.title}`, body: `${kindOf(c)}, from ${c.tutorName}.`, href: "/admin/approvals" });
       await recordActivity(req.user._id, `Submitted “${c.title}” for review`);
     }
     ok(res, submissionOf(c), existing ? 200 : 201);
@@ -441,8 +461,8 @@ export function contentRouter({ config }) {
       await ensureRoom(checker, c);
       Object.assign(c, { status: "WithChecker", checkerId: checker._id, assignedAt: new Date(), reviewedLessons: [] });
       await c.save();
-      await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio" });
-      await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
+      await notify(c.ownerId, { category: "content", title: `“${c.title}” is now with a Content Checker`, href: "/studio/content" });
+      await notify(checker._id, { category: "content", title: `New content assigned to you: ${c.title}`, body: `${kindOf(c)}, from ${c.tutorName}.`, href: `/checker/review/${c._id}`, email: true });
       await recordActivity(req.user._id, `Forwarded “${c.title}” to ${checker.name}`);
       ok(res, submissionOf(c));
     }),
@@ -505,7 +525,7 @@ export function contentRouter({ config }) {
         { returnDocument: "after" },
       );
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This submission is no longer waiting for your review.");
-      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `Recommendation: ${input.recommendation}`, href: "/admin/approvals" });
+      await notify(await adminIds(), { category: "content", title: `Review recommendation received: ${c.title}`, body: `${req.user.name} recommends ${input.recommendation === "Approve" ? "approval" : "rejection"}.`, href: "/admin/approvals" });
       await recordActivity(req.user._id, `Reviewed “${c.title}”: recommended ${input.recommendation === "Approve" ? "approval" : "rejection"}`);
       ok(res, submissionOf(updated));
     }),
@@ -541,9 +561,10 @@ export function contentRouter({ config }) {
           if (!claimed) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
           original.set({ ...Object.fromEntries(REVISED_FIELDS.map((k) => [k, claimed[k]])), ...(original.type === "Course" ? { sections: withStableIds(claimed.sections, idsOf(claimed.sections)) } : {}), adminNote: note || null, decidedAt: now, directDecision: direct });
           await original.save();
-          await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, href: "/studio/content", email: true });
+          await notify(c.ownerId, { category: "content", title: `Your changes to “${original.title}” were published`, body: "They are live now.", href: publicHref(original), email: true });
           await recordActivity(req.user._id, `Published changes to “${original.title}”${direct ? " (direct decision)" : ""}`);
-          await releaseChecker(c, stage);
+          await tellChecker(c, stage, "Publish");
+          captionsFor(req); // the changed version may have other subtitles, or none
           return ok(res, submissionOf(original));
         }
         // Lessons get stable ids when a course is published, so links and later progress never depend on position.
@@ -566,19 +587,19 @@ export function contentRouter({ config }) {
       if (!updated) throw new ApiError(409, "INVALID_STATE", "This content is not waiting for a decision.");
       if (input.decision !== "Reassign") {
         await recordActivity(req.user._id, `${input.decision === "Publish" ? "Published" : "Returned"} “${c.title}”${direct ? " (direct decision)" : ""}`);
-        await releaseChecker(c, stage);
-      } else if (stage === "WithChecker" && c.checkerId) {
-        await releaseChecker(c, stage);
+        await tellChecker(c, stage, input.decision);
+      } else if (String(c.checkerId) !== String(updated.checkerId)) {
+        await tellChecker(c, stage, "Reassign");
       }
       if (input.decision === "Publish") {
-        req.app.locals.captions?.kick(); // prepare the other caption languages in the background
-        await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, href: "/studio", email: true });
+        captionsFor(req);
+        await notify(c.ownerId, { category: "content", title: `“${c.title}” was published`, body: "It is live now, and learners can find it.", href: publicHref(c), email: true });
         // Followers hear about new content from the Tutors they follow (owner's request, 2026-12-14).
         const followers = (await Follow.find({ tutorId: c.tutorId }).select("userId")).map((f) => f.userId).filter((id) => String(id) !== String(c.ownerId));
-        if (followers.length) await notify(followers, { category: "content", title: `${c.tutorName || "A Tutor you follow"} published “${c.title}”`, href: c.type === "Course" ? `/courses/${c._id}` : `/videos/${c._id}` });
+        if (followers.length) await notify(followers, { category: "content", title: `${c.tutorName || "A Tutor you follow"} published “${c.title}”`, body: `${kindOf(c)}.`, href: publicHref(c) });
       }
-      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was declined`, body: updated.adminNote, href: "/studio", email: true });
-      if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, href: `/checker/review/${c._id}`, email: true });
+      if (input.decision === "Return") await notify(c.ownerId, { category: "content", title: `“${c.title}” was declined`, body: updated.adminNote, href: "/studio/content", email: true });
+      if (input.decision === "Reassign") await notify(updated.checkerId, { category: "content", title: `New content assigned to you: ${c.title}`, body: `${kindOf(c)}, from ${c.tutorName}.`, href: `/checker/review/${c._id}`, email: true });
       ok(res, submissionOf(updated));
     }),
   );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Flag } from "lucide-react";
 import { useSession } from "@/lib/session/SessionProvider";
 import { api } from "@/lib/api";
+import { useNewestNotice } from "@/lib/hooks";
 import { SEVERITY, opinionLabel, reasonLabel, severityLabel, workLabel } from "@/lib/governance";
 import { formatDate, formatTimeAgo } from "@/lib/format";
 import { Alert, Badge, Card, EmptyState, PageHeader, Skeleton } from "@/components/ui/display";
@@ -24,6 +25,7 @@ const TABS = [{ id: "all", label: "All" }, ...SEVERITY.toReversed().map((s) => (
  */
 export function ReportsManager() {
   const { user } = useSession();
+  const news = useNewestNotice(user.id); // a new notification may be about this list: load it again
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -47,7 +49,7 @@ export function ReportsManager() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, news]);
 
   const done = async (text) => {
     setOpenId(null);
