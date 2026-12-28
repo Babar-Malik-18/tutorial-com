@@ -309,6 +309,7 @@ const captionSchema = new Schema(
     sourceLanguage: { type: String, required: true },
     cues: { type: [Schema.Types.Mixed], default: [] }, // empty while no attempt has succeeded
     failures: { type: Number, default: 0 },
+    repairs: { type: Number, default: 0 }, // tries to replace lines with broken words
     failedAt: { type: Date, default: null },
   },
   { timestamps: true },
