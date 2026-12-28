@@ -87,6 +87,8 @@ async function sendWithRetry(path, options) {
   }
 }
 
+const unreachable = () => new ApiError("NETWORK", "The server is starting up or can't be reached. Please try again in a minute.");
+
 /** JSON request against the API. An expired access token is renewed once, transparently. */
 export async function request(path, options = {}) {
   let res;
@@ -97,9 +99,13 @@ export async function request(path, options = {}) {
       if (renewed.ok) res = await sendWithRetry(path, options);
     }
   } catch {
-    throw new ApiError("NETWORK", "The server is starting up or can't be reached. Please try again in a minute.");
+    throw unreachable();
   }
-  const payload = await res.json().catch(() => ({}));
+  // An error page without JSON still has its status. A success that can't be read was cut off on the way: a failure, not empty data.
+  const payload = await res.json().catch(() => {
+    if (res.ok) throw unreachable();
+    return {};
+  });
   if (!res.ok || payload.success === false) {
     throw new ApiError(payload.error?.code ?? `HTTP_${res.status}`, payload.error?.message ?? "Request failed.", payload.error?.details);
   }
