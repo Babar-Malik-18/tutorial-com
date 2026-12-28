@@ -1,7 +1,7 @@
 import { Caption, CaptionBudget, Content, Upload } from "../models/index.js";
 import { ApiError } from "./errors.js";
 import { SPOKEN_LANGUAGES } from "./subtitleJobs.js";
-import { callsFor, isBroken, repairCues, translateCues } from "./translate.js";
+import { callsFor, inOwnScript, isBroken, repairCues, translateCues } from "./translate.js";
 import { parseVtt } from "./vtt.js";
 
 export const CAPTION_MAX_CUES = 2000;
@@ -61,11 +61,14 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
     return source && { contentId: content._id, lessonId: content.type === "Video" ? null : lessonId, language, sourceUploadId: String(source.uploadId) };
   }
 
+  /** Captions in Roman letters, saved before translations were checked for it, count as missing and are made again. */
+  const usable = (caption, language) => Boolean(caption?.cues.length) && inOwnScript(caption.cues, language);
+
   /** Captions that are ready, or null. Never calls the AI service. */
   async function saved(content, lessonId, language) {
     const key = keyFor(content, lessonId, language);
     const found = key && (await Caption.findOne(key).lean());
-    return found?.cues.length ? found : null;
+    return usable(found, language) ? found : null;
   }
 
   async function spend(calls) {
@@ -81,7 +84,7 @@ export function createCaptionService({ config, storage, aiTutor, logger = consol
     const source = sourceTrack(tracksFor(content, lessonId) ?? []);
     const key = keyFor(content, lessonId, language);
     const before = await Caption.findOne(key).lean();
-    if (before?.cues.length) return before;
+    if (usable(before, language)) return before;
     if (before?.failures && (before.failures >= MAX_FAILURES || Date.now() - before.failedAt < RETRY_AFTER_MS * before.failures)) {
       throw Object.assign(new ApiError(502, "AI_LIMITATION", "These captions could not be made. Please choose another language."), { skipped: true });
     }
